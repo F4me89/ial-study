@@ -1,0 +1,194 @@
+# IAL Study
+
+A personal learning platform for Pearson Edexcel International Advanced Level History, Business, Mathematics and Further Mathematics, built for an iPad with Apple Pencil.
+
+It comes in two versions from the same code:
+
+- **iPad-only version.** Runs entirely in Safari on the iPad, published free on GitHub Pages. No computer or server. Your work is stored on the iPad and you save backup files to Files. See [docs/ipad-only.md](docs/ipad-only.md).
+- **Server version.** Runs on a computer that stays on. You open it from the iPad or any browser. The rest of this README describes it.
+
+This is a personal project. Pearson did not make it and does not endorse it.
+
+## What it covers
+
+| Subject | Qualification | Units in the app |
+|---|---|---|
+| Mathematics | YMA01 | P1 (WMA11), P2 (WMA12), P3 (WMA13), P4 (WMA14), S1 (WST01), M1 (WME01) |
+| Further Mathematics | YFM01 | FP1 (WFM01), FP2 (WFM02), FP3 (WFM03), S2 (WST02), M2 (WME02), D1 (WDM11) |
+| History | YHI01 | WHI01 to WHI04, each with options 1A to 1D |
+| Business | YBS11 | WBS11 to WBS14 |
+
+Every topic list was checked line by line against Pearson's current specifications, listed under [Sources](#sources). Specification points are paraphrased, not copied. S1, M1, S2, M2 and D1 are separate units, each with its own topics, questions, papers, flashcards and progress. AS and A2 units are labelled.
+
+Choose your units on the Subjects page. Each unit is Taking, Maybe or Not taking, and each History unit needs the option your school teaches. The page warns when a choice breaks the qualification rules:
+
+- Further Mathematics is FP1, then FP2 or FP3, then four more units, six in all. With S2, M2 and D1, the sixth unit is the other Further Pure unit, M3 or S3. M3 and S3 are not in the app. FP2 and FP3 start as Maybe until you confirm them.
+- Pearson does not allow three History option pairs: Unit 1 1B with Unit 2 1C, Unit 1 1C with Unit 3 1C, and Unit 3 1B with Unit 4 1A.
+
+The curriculum lives in `src/shared/curriculum/`. If Pearson changes a specification, edit those files and restart. Your unit choices, History options and exam dates are kept.
+
+## What you can do
+
+- **Dashboard.** Start a session in one of seven modes: learn new content, practise questions, complete a past paper, revise, review mistakes, timed examination, or work on weak topics. Continue where you stopped, and see recent activity, weak topics, flashcards due and exam results.
+- **Subjects.** Units, topics and specification points, with lessons and worked examples written by Claude and labelled as AI-generated.
+- **Question bank.** Questions from papers you uploaded, questions written by Claude, and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
+- **Past papers.** Upload question papers, mark schemes and examiner reports. Find the questions in a paper with Claude, or add them by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination.
+- **Writing workspace.** Write on the paper's own pages with pen and highlighter. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
+- **Marking.** Claude first reads your handwriting. Any line it is unsure of is shown next to your writing, for you to confirm or correct before marking starts. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History, and the four assessment objectives in Business. Feedback has ten parts and states how confident the marking is.
+- **Tutor.** Open it from any page. It sees what you are working on, your latest attempt and marking, recent mistakes on the topic, a learning profile built from your records, and summaries of earlier conversations on the same topic. In timed and independent examinations it gives no hints unless you ask for one.
+- **Flashcards.** Spaced repetition with FSRS. Create, edit and delete cards, or have Claude write them from a topic. Near-duplicate cards are refused.
+- **Progress.** Each topic is Not started, Studying, Studied, Understood, Applied, Mastered or Needs revision. The state comes from marked attempts and flashcard reviews, never from reading alone, and the evidence is shown. Mastered needs, among other things, a score of 75% or more under exam conditions.
+- **Learning history.** Every session, attempt, marking and tutor conversation.
+
+### Labels
+
+Every question, lesson, mark scheme and piece of feedback shows where it came from:
+
+- **Official.** From a Pearson document you uploaded and marked as official, with its paper code, series and year.
+- **AI-generated.** Written by Claude. The label names the model.
+- **Your own.** Written by you.
+
+Marking is always labelled "AI-generated feedback, not official examiner marking". When you have uploaded the official mark scheme and linked it to the paper, the feedback page can show it on its own, separate from the AI's feedback.
+
+### Official papers and copyright
+
+The app contains no Pearson papers, mark schemes or examiner reports. Upload copies you have obtained yourself, for example from Pearson's website or your school. They stay in your private data folder and are served only to you. Tick "This is an official Pearson document" only for genuine Pearson documents.
+
+## Requirements
+
+- Node.js 22.5 or later.
+- An Anthropic API key for the AI features. Without one, everything else works: units and topics, the question bank, past papers, writing, flashcards and progress. The AI features say plainly that they are switched off.
+- For the iPad, HTTPS. See [docs/ipad-setup.md](docs/ipad-setup.md).
+
+## Setup
+
+```sh
+npm install
+cp .env.example .env
+```
+
+Open `.env` and set `ANTHROPIC_API_KEY`. Create a key in the Anthropic Console under API keys. The key stays on the server and is never sent to the browser.
+
+```sh
+npm run build
+npm start
+```
+
+Open http://localhost:3000. The first visit asks you to create the app's only account: a username and a password of at least eight characters.
+
+If `npm install` fails while building `better-sqlite3`, install your system's build tools (on a Mac, run `xcode-select --install`) and try again.
+
+## Configuration
+
+All settings are environment variables in `.env`. Restart the server after changing them.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | empty | Your Anthropic API key. AI features are off without it. |
+| `CLAUDE_MODEL` | `claude-sonnet-5-5` | The model used for every AI feature. |
+| `AI_REFUSAL_FALLBACK` | `off` | What happens when Claude's safety checks decline a request. See below. |
+| `AI_EFFORT_TUTOR` | `medium` | Effort for tutor replies. |
+| `AI_EFFORT_MARKING` | `high` | Effort for marking. |
+| `AI_EFFORT_TRANSCRIPTION` | `medium` | Effort for reading handwriting and finding questions in papers. |
+| `AI_EFFORT_GENERATION` | `high` | Effort for writing questions, lessons and worked examples. |
+| `AI_EFFORT_LIGHT` | `low` | Effort for small tasks such as flashcards and session summaries. |
+| `PORT` | `3000` | Port the server listens on. |
+| `HOST` | `0.0.0.0` | Address the server binds to. Use `127.0.0.1` when a proxy on the same computer provides HTTPS. |
+| `DATA_DIR` | `./data` | Folder for the database, uploaded files and backups. |
+| `SECURE_COOKIES` | `false` | Set to `true` when the app is served over HTTPS. |
+| `BACKUP_INTERVAL_HOURS` | `12` | Hours between automatic database backups. `0` turns them off. |
+| `BACKUP_KEEP` | `30` | Number of automatic backups to keep. |
+
+Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. Higher effort gives more thorough answers, takes longer and uses more tokens.
+
+### The Claude model
+
+The app uses Claude Sonnet 5.5, model ID `claude-sonnet-5-5`, through Anthropic's official TypeScript SDK. At startup the server asks Anthropic's Models API whether that model is available to your key, and logs the answer. Settings shows the model and has a button to check it again.
+
+The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. Every stored AI output records the model that wrote it.
+
+When Claude's safety checks decline a request, the default (`AI_REFUSAL_FALLBACK=off`) is to tell you it was declined and stop there. With `AI_REFUSAL_FALLBACK=default`, Anthropic's server-side fallback may answer some declined requests with another model. The app then shows which model answered.
+
+AI use is billed to your Anthropic account. Settings shows your use over the last 30 days, by feature and model.
+
+## Using it on an iPad
+
+Without a computer, use the iPad-only version: [docs/ipad-only.md](docs/ipad-only.md).
+
+With the server version, run the server on a computer that stays on, and open the app in Safari on the iPad. Offline writing and adding the app to the Home Screen need HTTPS. [docs/ipad-setup.md](docs/ipad-setup.md) explains how to set that up with Tailscale or your own domain, and how the pen, palm rejection and offline saving work.
+
+## Your data
+
+Everything lives in `DATA_DIR`:
+
+- `ial.sqlite`: the database. It is the record of everything you do.
+- `uploads/`: the PDFs you uploaded.
+- `backups/`: automatic database backups.
+
+Handwriting is saved on the device first and then sent to the server. The status in the top bar shows Saved, Saving, Offline, Waiting to synchronise or Failed to save. Each change carries an ID, so a save that is retried is applied once.
+
+### Backups
+
+The server backs up the database every 12 hours and keeps the last 30, by default. In Settings, under Backups and export, you can:
+
+- back up now;
+- download a single backup;
+- download everything: the database and every uploaded file, as one archive.
+
+From the command line, `npm run db:backup` makes a backup.
+
+Database backups do not include the uploaded PDFs. Use "Download everything", or copy the whole data folder, to keep those too.
+
+### Restoring a backup
+
+Stop the server first.
+
+```sh
+npm run db:restore                                       # lists the backups, newest first
+npm run db:restore -- ial-2026-12-17T09-00-00-000Z.sqlite
+```
+
+The restore checks the backup's integrity and copies the current database to `ial.sqlite.before-restore`, so you can undo it. Start the server again afterwards.
+
+## Development
+
+```sh
+npm run dev          # API on port 3001 and the Vite dev server on port 3000
+npm run typecheck
+npm test             # unit and API tests, against the server and again against the in-page server; the Claude client is mocked
+npm run test:e2e     # builds the app, then runs Playwright in Chromium at iPad sizes
+npm run build:ipad   # builds the iPad-only version into dist/ipad (set VITE_BASE for a sub-path)
+npm run preview:ipad # serves that build on port 4173
+npm run test:e2e:ipad # builds the iPad-only version and runs the end-to-end tests against it
+npm run curriculum:check
+npm run db:generate  # after changing src/server/db/schema.ts
+```
+
+The iPad-only version runs the same server routes inside the page. `src/local/router.ts` answers the page's `/api/` requests in place of Fastify, `src/local/sqlite.ts` runs SQLite through sql.js, and the database and files are kept in IndexedDB. The build flag `VITE_LOCAL=1` switches the client to it. `.github/workflows/ipad-pages.yml` builds it and publishes it on GitHub Pages.
+
+The end-to-end tests start their own server on port 4310 with an empty, temporary database and AI switched off. They write with a simulated pen, through Chromium's pen input, including pressure.
+
+```
+src/shared     curriculum data, shared types, mastery rules
+src/server     Fastify server, database, AI services
+src/local      the iPad-only version's server: SQLite in WebAssembly, IndexedDB storage, backup files
+src/client     React app
+tests          unit, API and end-to-end tests
+drizzle        database migrations
+```
+
+[DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) records the architecture, the decisions and the status of each phase.
+
+## Known limitations
+
+- The app was built without an API key, so the output of the real model has not been seen. The AI code is tested against the SDK's types with a mocked client. Check the tutor, marking and handwriting reading once your key is set.
+- The pen was tested with Chromium's pen emulation, not a real Apple Pencil. Try it on your iPad before relying on it in an exam.
+- Offline use and adding to the Home Screen need HTTPS, or `localhost`.
+- M3 and S3 are not in the app.
+- There is one account. The app is meant for one person on their own server.
+
+## Sources
+
+- [Pearson Edexcel International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf)
+- [Pearson Edexcel International Advanced Level History specification, Issue 6 (July 2021)](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/history/2015/specification-and-sample-assessments/IAL-History-Specification.pdf)
+- [Pearson Edexcel International Advanced Level Business specification, Issue 1 (September 2017)](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Business/2018/Specification-and-Sample-Assessment/International-A-Level-Business-Spec.pdf)

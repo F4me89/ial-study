@@ -1,0 +1,163 @@
+import type { FastifyInstance } from "fastify";
+import { desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import type { AppContext } from "../app";
+import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
+import { attempts, markings, mistakes, questions, workspaceDocuments } from "../db/schema";
+import { syncRequest } from "@shared/sync";
+import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
+import { applySyncOps } from "../services/ink";
+import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, submitDocument, touchDocument } from "../services/documents";
+import { exportDocumentPdf } from "../services/pdfExport";
+import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/features";
+import { tutorTurnsForDocument } from "../ai/tutor";
+import { newId } from "../lib/ids";
+import { logEvent } from "../services/events";
+
+export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
+  app.post("/api/documents", async (req) => {
+    const input = body(
+      req,
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("paper"), resourceId: z.string(), mode: z.enum(WORKSPACE_MODES), timeLimitSec: z.number().int().min(60).max(5 * 3600).nullable().optional(), sessionId: z.string().nullable().optional(), title: z.string().max(200).optional() }),
+        z.object({ kind: z.literal("questions"), questionIds: z.array(z.string()).min(1).max(60), mode: z.enum(WORKSPACE_MODES), timeLimitSec: z.number().int().min(60).max(5 * 3600).nullable().optional(), sessionId: z.string().nullable().optional(), title: z.string().max(200).optional() }),
+        z.object({ kind: z.literal("notebook"), title: z.string().max(200), unitId: z.string().nullable().optional(), sessionId: z.string().nullable().optional() }),
+      ]),
+    );
+    if (input.kind === "paper") return createPaperDocument(db, storage, input);
+    if (input.kind === "questions") return createQuestionSetDocument(db, storage, input);
+    return createNotebook(db, input);
+  });
+
+  app.get("/api/documents", async (req) => {
+    const q = query(req, z.object({ status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), limit: z.coerce.number().int().optional() }));
+    return listDocuments(db, q);
+  });
+
+  app.get("/api/documents/:id", async (req) => getDocumentBundle(db, params(req, idParam).id));
+
+  // Called when the workspace opens a document. A paper started before its questions were
+  // indexed is linked to them here, so its answers can be marked.
+  app.post("/api/documents/:id/open", async (req) => {
+    const { id } = params(req, idParam);
+    touchDocument(db, id);
+    return { ok: true, questionsChanged: refreshPaperQuestions(db, id) };
+  });
+
+  app.patch("/api/documents/:id", async (req) => {
+    const { id } = params(req, idParam);
+    const input = body(req, z.object({ title: z.string().min(1).max(200) }));
+    renameDocument(db, id, input.title);
+    return { ok: true };
+  });
+
+  app.delete("/api/documents/:id", async (req) => {
+    deleteDocument(db, params(req, idParam).id);
+    return { ok: true };
+  });
+
+  // Offline operation log. Idempotent: replaying a batch changes nothing the second time.
+  app.post("/api/sync", async (req) => applySyncOps(db, body(req, syncRequest).ops));
+
+  app.post("/api/documents/:id/submit", async (req) => {
+    const { id } = params(req, idParam);
+    const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, id)).get();
+    if (!doc) throw notFound("Document");
+    const input = body(
+      req,
+      z.object({
+        answers: z
+          .array(
+            z.object({
+              questionId: z.string(),
+              pageIds: z.array(z.string()).max(60),
+              imageFileIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(20),
+              typedAnswer: z.string().max(60_000).nullable().optional(),
+            }),
+          )
+          .min(1)
+          .max(60),
+        timeSpentSec: z.number().int().min(0).nullable().optional(),
+      }),
+    );
+    // Help from the tutor while the document was open is recorded with the attempt.
+    const turns = tutorTurnsForDocument(db, id);
+    const exam = EXAM_CONDITION_MODES.includes(doc.mode as WorkspaceMode);
+    const ids = submitDocument(db, id, { ...input, hintsUsed: exam ? turns : 0, tutorAssisted: turns > 0 || doc.mode === "tutor_assisted" });
+    return { attemptIds: ids, examConditionsKept: exam && turns === 0 };
+  });
+
+  app.get("/api/documents/:id/export.pdf", async (req, reply) => {
+    const { id } = params(req, idParam);
+    const q = query(req, z.object({ feedback: boolish.optional() }));
+    const { bytes, filename } = await exportDocumentPdf(db, storage, id, { includeFeedback: q.feedback });
+    reply.header("content-disposition", `attachment; filename="${filename}"`);
+    return reply.type("application/pdf").send(Buffer.from(bytes));
+  });
+
+  // ------------------------------------------------------------------ attempts
+  // A typed answer without the handwriting workspace (useful for long essays).
+  app.post("/api/attempts", async (req) => {
+    const input = body(
+      req,
+      z.object({ questionId: z.string(), typedAnswer: z.string().min(1).max(60_000), mode: z.enum(WORKSPACE_MODES).default("practice"), sessionId: z.string().nullable().optional(), timeSpentSec: z.number().int().min(0).nullable().optional() }),
+    );
+    const q = db.select().from(questions).where(eq(questions.id, input.questionId)).get();
+    if (!q) throw notFound("Question");
+    const id = newId();
+    const now = new Date();
+    db.insert(attempts)
+      .values({ id, questionId: q.id, sessionId: input.sessionId ?? null, mode: input.mode, status: "submitted", typedAnswer: input.typedAnswer, transcriptionStatus: "none", submittedAt: now, timeSpentSec: input.timeSpentSec ?? null, marksAvailable: q.marks, createdAt: now })
+      .run();
+    logEvent(db, { type: "attempt.submitted", sessionId: input.sessionId, unitId: q.unitId, topicId: q.topicId, refId: id, payload: { typed: true } });
+    return { id };
+  });
+
+  app.get("/api/attempts/:id", async (req) => {
+    const { id } = params(req, idParam);
+    const a = db.select().from(attempts).where(eq(attempts.id, id)).get();
+    if (!a) throw notFound("Attempt");
+    const q = db.select().from(questions).where(eq(questions.id, a.questionId)).get()!;
+    const marking = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).get() ?? null;
+    return {
+      attempt: a,
+      question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
+      marking,
+      mistakes: db.select().from(mistakes).where(eq(mistakes.attemptId, id)).all(),
+    };
+  });
+
+  app.post("/api/attempts/:id/transcribe", async (req) => transcribeAttempt(db, ai, storage, params(req, idParam).id));
+
+  app.post("/api/attempts/:id/transcription", async (req) => {
+    const { id } = params(req, idParam);
+    const input = body(
+      req,
+      z.object({
+        lines: z.array(z.object({ part: z.string().max(40), text: z.string().max(5000) })).max(400),
+        answers: z.array(z.object({ location: z.string().max(300), answer: z.string().max(2000) })).max(100).optional(),
+      }),
+    );
+    if (!input.lines.some((l) => l.text.trim())) throw badRequest("The transcription is empty. If the page is blank, delete the attempt instead.");
+    return confirmTranscription(db, id, input.lines, input.answers);
+  });
+
+  app.post("/api/attempts/:id/mark", async (req) => {
+    const { id } = params(req, idParam);
+    try {
+      return await markAttempt(db, ai, storage, id);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, `Marking failed: ${err instanceof Error ? err.message : String(err)}. Your answer is saved; try again.`, "marking_failed");
+    }
+  });
+
+  app.delete("/api/attempts/:id", async (req) => {
+    const { id } = params(req, idParam);
+    const a = db.select().from(attempts).where(eq(attempts.id, id)).get();
+    if (!a) throw notFound("Attempt");
+    if (a.status === "marked") throw badRequest("Marked attempts are part of your history and cannot be deleted.");
+    db.delete(attempts).where(eq(attempts.id, id)).run();
+    return { ok: true };
+  });
+}

@@ -1,0 +1,120 @@
+# Using IAL Study with only an iPad
+
+This version of the app runs entirely in Safari on your iPad. There is no server and no computer. Your work is stored inside the app on the iPad, and the app talks straight to Anthropic for AI features.
+
+It is published as a website on GitHub Pages, which is free. Publishing only puts the app's code online. Your work, your uploads and your API key never leave the iPad, apart from what the AI features send to Anthropic.
+
+## What is different from the server version
+
+| | Server version | iPad-only version |
+|---|---|---|
+| Where your work is stored | A database on the server | Inside the app on this iPad only |
+| Sign-in | Username and password | None. Whoever has the iPad open has the app |
+| API key | In the server's `.env` file | Typed into Settings, stored on the iPad |
+| Backups | Automatic, on the server | Made by you, saved to Files |
+| Using it on two devices | Yes | No. Each device has its own separate copy |
+
+Everything else (units, topics, notebooks, papers, handwriting, flashcards, progress, the tutor and AI marking) works the same way.
+
+## Before you start
+
+You need:
+
+- an iPad with iPadOS 17 or later and Safari;
+- a GitHub account (free) to publish the app;
+- an Anthropic API key for the AI features (pay as you go). The app works without one, but the tutor, marking, handwriting reading, lessons and question generation stay off.
+
+## 1. Put the code on GitHub
+
+The code has to be in a GitHub repository that belongs to you. Claude can create the repository and upload the code for you. If you do it yourself:
+
+1. In Safari, sign in at github.com.
+2. Create a new repository, for example `ial-study`.
+3. Make it **public**. Free GitHub accounts can only publish Pages sites from public repositories. Nothing private is in the code: no key, no work, no personal details.
+4. Upload the project files to the `main` branch.
+
+## 2. Turn on GitHub Pages
+
+1. In the repository, open **Settings**, then **Pages**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open the **Actions** tab. Choose **Publish the iPad version**, then **Run workflow**.
+4. Wait for the green tick (about two minutes). The workflow checks and tests the code, builds the app and publishes it.
+
+The app is now at `https://<your-github-name>.github.io/<repository-name>/`, for example `https://student123.github.io/ial-study/`.
+
+Every later change pushed to `main` publishes a new version. The app updates itself the next time you open it with a connection.
+
+## 3. Add the app to the Home Screen
+
+Do this before you start any work.
+
+1. Open the address from step 2 in Safari.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. From now on, always open the app from its Home Screen icon.
+
+This matters for three reasons:
+
+- **The Home Screen app has its own storage.** Work done in a Safari tab is kept separately from work done in the Home Screen app. They do not see each other.
+- **Safari is less likely to clear the data.** Safari can delete data for websites you have not used for seven days. A Home Screen app has its own count of days, based on when you use it, so its data is not expected to be deleted while you keep using it.
+- **Deleting the Home Screen icon deletes everything in it.** If you remove the app from the Home Screen, iPadOS removes its data too. Save a backup first.
+
+The app works offline once it has been opened once with a connection. AI features need a connection.
+
+## 4. Add your Anthropic API key
+
+1. In Safari, go to console.anthropic.com and sign in or create an account.
+2. Add credit, and set a monthly spending limit in the Console's billing and limits settings. Pick an amount you are comfortable losing if the iPad is lost while unlocked.
+3. In the API keys section, create a key. Copy it. It starts with `sk-ant-`.
+4. In the app, open **Settings**. Under **AI**, paste the key and tap **Save key**.
+5. Tap **Check the model now**. It should say the model is available.
+
+The app uses `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. You can type a different model ID in **Model ID**, but the app will use exactly what you type. It never switches models without telling you.
+
+How the key is kept:
+
+- It is stored in the app's storage on this iPad and sent only to Anthropic, over HTTPS, with each AI request.
+- It is not in the code, not on GitHub and not in backup files. After restoring a backup on a new iPad, add the key again.
+- Anyone who can open the app on your unlocked iPad can use the key. Keep a passcode on the iPad and a spending limit on the key.
+- To remove it, tap **Remove key**. To stop it working everywhere, delete it in the Anthropic Console.
+
+## 5. Back up every week
+
+Your work exists in one place: inside the app on this iPad. If the iPad is lost, reset or replaced, or the app's data is cleared, the work is gone unless you have a backup file.
+
+To make a backup:
+
+1. Open **Settings**, then **Backups**.
+2. Tap **Make a backup file**, then **Save to Files**.
+3. In the share sheet, choose **Save to Files** and pick a folder in **iCloud Drive**. A file named like `IAL-Study-backup-2026-12-17.tar` is saved.
+
+The backup holds the whole database and every file you uploaded. It does not hold the API key.
+
+The Dashboard shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
+
+To restore, on this iPad or a new one:
+
+1. Add the app to the Home Screen (step 3) and open it.
+2. Open **Settings**, then **Backups**, then **Restore from a backup file**, and pick the file in Files.
+3. Tap **Replace and restart**. Everything in the app is replaced by the backup, and the app restarts.
+4. Add your API key again (step 4).
+
+If the file is not a backup from this app, or is damaged, the app says so and nothing changes.
+
+## Storage space
+
+The app keeps the database and your uploaded PDFs inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
+
+## Limits of this version
+
+- **One device.** There is no syncing between devices. To move to another iPad, restore a backup there.
+- **No sign-in.** Anyone using your unlocked iPad can open the app and use the API key.
+- **AI requests go from the iPad to Anthropic directly.** This is why the key has to be on the iPad.
+- **Not yet tried on a real iPad.** The app has been tested in Chromium at iPad screen sizes, with simulated Apple Pencil input: storing work, reloading, working offline, saving and restoring a backup, the API key form, exporting PDFs and all the shared workflows. It has not yet run in Safari on a physical iPad, and the AI features have not yet run against the live API. Try it with a small amount of work and make a backup before relying on it.
+
+## If something goes wrong
+
+- **"This browser does not allow the app to store data."** You are in a Private tab. Open the app from the Home Screen or in a normal tab.
+- **"IAL Study could not open its data"** Tap **Try again**. If it keeps happening, restore your latest backup.
+- **The tutor says it needs an API key.** Add the key in Settings, under AI.
+- **The model check fails.** Check the key in the Anthropic Console, that it has credit, and that the model ID is right.
+- **The app shows an old version.** Close it fully (swipe it away in the app switcher) and open it again with a connection.

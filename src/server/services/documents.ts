@@ -1,0 +1,328 @@
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { attempts, files, inkStrokes, learningSessions, questions, resources, units, workspaceDocuments, workspacePages } from "../db/schema";
+import { newId } from "../lib/ids";
+import { badRequest, notFound } from "../lib/http";
+import { PAGE_SIZES } from "@shared/ink";
+import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
+import { pdfPageInfo, type FileStorage } from "./storage";
+import { documentPages, documentStrokes } from "./ink";
+import { logEvent } from "./events";
+
+// Handwriting workspace documents: a past paper, a set of questions, or a free notebook.
+// Pages are PDF pages (from any uploaded file), question pages (question text rendered by the
+// app with space to write), or blank, lined and grid answer pages.
+
+type PageInsert = typeof workspacePages.$inferInsert;
+
+const pageInfoCache = new Map<string, Awaited<ReturnType<typeof pdfPageInfo>>>();
+
+async function pagesOf(storage: FileStorage, fileId: string) {
+  if (pageInfoCache.has(fileId)) return pageInfoCache.get(fileId)!;
+  const f = await storage.read(fileId);
+  if (!f) throw notFound("PDF file");
+  const info = await pdfPageInfo(f.data);
+  pageInfoCache.set(fileId, info);
+  return info;
+}
+
+function checkMode(mode: string): WorkspaceMode {
+  if (!(WORKSPACE_MODES as readonly string[]).includes(mode)) throw badRequest(`Unknown mode ${mode}`);
+  return mode as WorkspaceMode;
+}
+
+function checkSession(db: Db, sessionId?: string | null) {
+  if (!sessionId) return null;
+  if (!db.select({ id: learningSessions.id }).from(learningSessions).where(eq(learningSessions.id, sessionId)).get()) throw notFound("Session");
+  return sessionId;
+}
+
+export async function createPaperDocument(
+  db: Db,
+  storage: FileStorage,
+  input: { resourceId: string; mode: string; timeLimitSec?: number | null; sessionId?: string | null; title?: string },
+) {
+  const res = db.select().from(resources).where(eq(resources.id, input.resourceId)).get();
+  if (!res) throw notFound("Paper");
+  const f = db.select().from(files).where(eq(files.id, res.fileId)).get();
+  if (!f || f.mime !== "application/pdf") throw badRequest("This resource is not a PDF.");
+  const mode = checkMode(input.mode);
+  const info = await pagesOf(storage, res.fileId);
+  const paperQuestions = db.select().from(questions).where(and(eq(questions.resourceId, res.id), eq(questions.archived, false))).all();
+  const id = newId();
+  const now = new Date();
+  db.$client.transaction(() => {
+    db.insert(workspaceDocuments)
+      .values({
+        id,
+        title: input.title?.trim() || res.title,
+        kind: "paper",
+        mode,
+        resourceId: res.id,
+        unitId: res.unitId,
+        sessionId: checkSession(db, input.sessionId),
+        questionIds: paperQuestions.map((q) => q.id),
+        timeLimitSec: input.timeLimitSec ?? null,
+        startedAt: now,
+        lastOpenedAt: now,
+      })
+      .run();
+    info.forEach((p, i) => {
+      const q = paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && p.page >= x.pageStart && p.page <= x.pageEnd);
+      db.insert(workspacePages)
+        .values({ id: newId(), documentId: id, kind: "pdf", fileId: res.fileId, pdfPage: p.page, questionId: q?.id ?? null, label: `Page ${p.page}`, width: p.width, height: p.height, sortKey: (i + 1) * 1000 })
+        .run();
+    });
+  })();
+  logEvent(db, { type: "document.opened", sessionId: input.sessionId, unitId: res.unitId, refId: id, payload: { kind: "paper", mode } });
+  return getDocumentBundle(db, id);
+}
+
+/**
+ * A paper can be started before its questions are indexed. While the student is still working,
+ * this links the document to the paper's current questions and maps each PDF page to the
+ * question printed on it. Returns true when anything changed.
+ */
+export function refreshPaperQuestions(db: Db, documentId: string): boolean {
+  const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
+  if (!doc) throw notFound("Document");
+  if (doc.kind !== "paper" || !doc.resourceId || doc.status !== "in_progress") return false;
+  const paperQuestions = db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.resourceId, doc.resourceId), eq(questions.archived, false)))
+    .all()
+    .sort((a, b) => (a.pageStart ?? 0) - (b.pageStart ?? 0) || (a.questionNumber ?? "").localeCompare(b.questionNumber ?? "", undefined, { numeric: true }));
+  const ids = paperQuestions.map((q) => q.id);
+  const pages = db.select().from(workspacePages).where(and(eq(workspacePages.documentId, documentId), eq(workspacePages.kind, "pdf"))).all();
+  const updates: { id: string; questionId: string | null }[] = [];
+  for (const p of pages) {
+    const q = p.pdfPage == null ? undefined : paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && p.pdfPage! >= x.pageStart && p.pdfPage! <= x.pageEnd);
+    const questionId = q?.id ?? null;
+    if (questionId !== p.questionId) updates.push({ id: p.id, questionId });
+  }
+  const sameIds = ids.length === doc.questionIds.length && ids.every((id, i) => id === doc.questionIds[i]);
+  if (sameIds && !updates.length) return false;
+  db.$client.transaction(() => {
+    db.update(workspaceDocuments).set({ questionIds: ids, updatedAt: new Date() }).where(eq(workspaceDocuments.id, documentId)).run();
+    for (const u of updates) db.update(workspacePages).set({ questionId: u.questionId }).where(eq(workspacePages.id, u.id)).run();
+  })();
+  return true;
+}
+
+export async function createQuestionSetDocument(
+  db: Db,
+  storage: FileStorage,
+  input: { questionIds: string[]; mode: string; timeLimitSec?: number | null; sessionId?: string | null; title?: string },
+) {
+  if (!input.questionIds.length) throw badRequest("Choose at least one question.");
+  if (input.questionIds.length > 60) throw badRequest("A question set can hold at most 60 questions.");
+  const mode = checkMode(input.mode);
+  const rows = db.select().from(questions).where(inArray(questions.id, input.questionIds)).all();
+  const byId = new Map(rows.map((q) => [q.id, q]));
+  const ordered = input.questionIds.map((qid) => byId.get(qid)).filter((q): q is NonNullable<typeof q> => Boolean(q));
+  if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
+  const unitIds = [...new Set(ordered.map((q) => q.unitId))];
+
+  // Work out the pages before writing anything, so a broken PDF does not leave half a document.
+  const pagePlan: Omit<PageInsert, "documentId" | "sortKey">[] = [];
+  for (const q of ordered) {
+    const resource = q.resourceId ? db.select().from(resources).where(eq(resources.id, q.resourceId)).get() : null;
+    if (q.source === "official" && resource && q.pageStart != null) {
+      const info = await pagesOf(storage, resource.fileId);
+      const end = Math.min(q.pageEnd ?? q.pageStart, info.length);
+      for (let p = q.pageStart; p <= end; p++) {
+        const pi = info[p - 1];
+        pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} p.${p}`, width: pi.width, height: pi.height });
+      }
+    } else {
+      pagePlan.push({ id: newId(), kind: "question", questionId: q.id, label: q.title.slice(0, 80), width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height });
+    }
+    pagePlan.push({ id: newId(), kind: "lined", questionId: q.id, label: `Answer: ${q.questionNumber ? `Q${q.questionNumber}` : q.title.slice(0, 60)}`, width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height });
+  }
+
+  const id = newId();
+  const now = new Date();
+  db.$client.transaction(() => {
+    db.insert(workspaceDocuments)
+      .values({
+        id,
+        title: input.title?.trim() || (ordered.length === 1 ? ordered[0].title : `${ordered.length} questions`),
+        kind: "questions",
+        mode,
+        unitId: unitIds.length === 1 ? unitIds[0] : null,
+        sessionId: checkSession(db, input.sessionId),
+        questionIds: ordered.map((q) => q.id),
+        timeLimitSec: input.timeLimitSec ?? null,
+        startedAt: now,
+        lastOpenedAt: now,
+      })
+      .run();
+    pagePlan.forEach((p, i) => db.insert(workspacePages).values({ ...p, documentId: id, sortKey: (i + 1) * 1000 }).run());
+  })();
+  logEvent(db, { type: "document.opened", sessionId: input.sessionId, unitId: unitIds.length === 1 ? unitIds[0] : null, refId: id, payload: { kind: "questions", mode, count: ordered.length } });
+  return getDocumentBundle(db, id);
+}
+
+export function createNotebook(db: Db, input: { title: string; unitId?: string | null; sessionId?: string | null }) {
+  if (input.unitId && !db.select({ id: units.id }).from(units).where(eq(units.id, input.unitId)).get()) throw notFound("Unit");
+  const id = newId();
+  db.$client.transaction(() => {
+    db.insert(workspaceDocuments)
+      .values({ id, title: input.title.trim() || "Notebook", kind: "notebook", mode: "practice", unitId: input.unitId ?? null, sessionId: checkSession(db, input.sessionId) })
+      .run();
+    db.insert(workspacePages)
+      .values({ id: newId(), documentId: id, kind: "lined", label: "Page 1", width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height, sortKey: 1000 })
+      .run();
+  })();
+  return getDocumentBundle(db, id);
+}
+
+export function getDocumentBundle(db: Db, id: string) {
+  const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, id)).get();
+  if (!doc) throw notFound("Document");
+  const pages = documentPages(db, id);
+  const strokes = documentStrokes(db, id).map((s) => ({
+    id: s.id,
+    pageId: s.pageId,
+    tool: s.tool,
+    color: s.color,
+    width: s.width,
+    points: s.points,
+    createdAt: s.createdAt.getTime(),
+  }));
+  const qs = doc.questionIds.length ? db.select().from(questions).where(inArray(questions.id, doc.questionIds)).all() : [];
+  const qById = new Map(qs.map((q) => [q.id, q]));
+  const docAttempts = db
+    .select({ id: attempts.id, questionId: attempts.questionId, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable })
+    .from(attempts)
+    .where(eq(attempts.documentId, id))
+    .orderBy(desc(attempts.createdAt))
+    .all();
+  const resource = doc.resourceId ? db.select().from(resources).where(eq(resources.id, doc.resourceId)).get() : null;
+  return {
+    document: doc,
+    pages,
+    strokes,
+    questions: doc.questionIds
+      .map((qid) => qById.get(qid))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q))
+      .map((q) => ({
+        id: q.id,
+        unitId: q.unitId,
+        topicId: q.topicId,
+        source: q.source,
+        title: q.title,
+        questionNumber: q.questionNumber,
+        marks: q.marks,
+        parts: q.parts,
+        pageStart: q.pageStart,
+        pageEnd: q.pageEnd,
+        resourceId: q.resourceId,
+        // Official question text is shown from the PDF page itself.
+        contentMd: q.source === "official" ? null : q.contentMd,
+        hasMarkScheme: Boolean(q.markSchemeMd || q.markSchemeResourceId),
+      })),
+    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial } : null,
+    attempts: docAttempts,
+  };
+}
+
+export function listDocuments(db: Db, opts: { status?: string; sessionId?: string; limit?: number } = {}) {
+  return db
+    .select()
+    .from(workspaceDocuments)
+    .where(
+      and(
+        opts.status ? eq(workspaceDocuments.status, opts.status as "in_progress" | "submitted" | "marked") : undefined,
+        opts.sessionId ? eq(workspaceDocuments.sessionId, opts.sessionId) : undefined,
+      ),
+    )
+    .orderBy(desc(workspaceDocuments.lastOpenedAt))
+    .limit(Math.min(opts.limit ?? 30, 200))
+    .all();
+}
+
+export function touchDocument(db: Db, id: string) {
+  const r = db.update(workspaceDocuments).set({ lastOpenedAt: new Date() }).where(eq(workspaceDocuments.id, id)).run();
+  if (!r.changes) throw notFound("Document");
+}
+
+export function renameDocument(db: Db, id: string, title: string) {
+  const r = db.update(workspaceDocuments).set({ title: title.trim().slice(0, 200) || "Untitled", updatedAt: new Date() }).where(eq(workspaceDocuments.id, id)).run();
+  if (!r.changes) throw notFound("Document");
+}
+
+/** Deleting a document keeps attempts and their marking (their document link is cleared). */
+export function deleteDocument(db: Db, id: string) {
+  const r = db.delete(workspaceDocuments).where(eq(workspaceDocuments.id, id)).run();
+  if (!r.changes) throw notFound("Document");
+}
+
+export interface SubmissionAnswer {
+  questionId: string;
+  pageIds: string[];
+  imageFileIds: string[];
+  typedAnswer?: string | null;
+}
+
+/**
+ * Submits answers for marking. Creates one attempt per answered question. Handwriting stays
+ * in the document untouched; the page renderings are stored as files for recognition.
+ */
+export function submitDocument(db: Db, documentId: string, input: { answers: SubmissionAnswer[]; timeSpentSec?: number | null; hintsUsed?: number; tutorAssisted?: boolean }) {
+  const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
+  if (!doc) throw notFound("Document");
+  if (!input.answers.length) throw badRequest("Nothing to submit: no answers were included.");
+  const pageRows = db.select().from(workspacePages).where(eq(workspacePages.documentId, documentId)).all();
+  const pageIds = new Set(pageRows.map((p) => p.id));
+  const now = new Date();
+  const created: string[] = [];
+  db.$client.transaction(() => {
+    for (const a of input.answers) {
+      if (!doc.questionIds.includes(a.questionId)) throw badRequest(`Question ${a.questionId} is not part of this document.`);
+      for (const p of a.pageIds) if (!pageIds.has(p)) throw badRequest(`Page ${p} is not part of this document.`);
+      for (const f of a.imageFileIds) {
+        if (!db.select({ id: files.id }).from(files).where(eq(files.id, f)).get()) throw badRequest(`Image ${f} was not uploaded.`);
+      }
+      const hasInk =
+        a.pageIds.length > 0 &&
+        Boolean(
+          db
+            .select({ id: inkStrokes.id })
+            .from(inkStrokes)
+            .where(and(inArray(inkStrokes.pageId, a.pageIds), isNull(inkStrokes.deletedAt)))
+            .get(),
+        );
+      if (!hasInk && !a.typedAnswer?.trim()) continue;
+      const q = db.select({ marks: questions.marks }).from(questions).where(eq(questions.id, a.questionId)).get()!;
+      const id = newId();
+      db.insert(attempts)
+        .values({
+          id,
+          questionId: a.questionId,
+          documentId,
+          sessionId: doc.sessionId,
+          mode: doc.mode,
+          status: "submitted",
+          typedAnswer: a.typedAnswer?.trim() || null,
+          transcriptionStatus: hasInk ? "pending" : "none",
+          imageFileIds: a.imageFileIds,
+          pageIds: a.pageIds,
+          hintsUsed: input.hintsUsed ?? 0,
+          tutorAssisted: input.tutorAssisted ?? doc.mode === "tutor_assisted",
+          startedAt: doc.startedAt,
+          submittedAt: now,
+          timeSpentSec: input.timeSpentSec ?? doc.timerElapsedSec,
+          marksAvailable: q.marks,
+          createdAt: now,
+        })
+        .run();
+      created.push(id);
+    }
+    if (!created.length) throw badRequest("No answers found: write on the answer pages or type an answer before submitting.");
+    db.update(workspaceDocuments).set({ status: "submitted", submittedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
+  })();
+  logEvent(db, { type: "attempt.submitted", sessionId: doc.sessionId, unitId: doc.unitId, refId: documentId, payload: { attempts: created.length } });
+  return created;
+}

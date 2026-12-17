@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Subject colours */
+  --color-maths-50: #eff6ff;
+  --color-maths-600: #2563eb;
+  --color-fm-50: #f5f3ff;
+  --color-fm-600: #7c3aed;
+  --color-history-50: #fffbeb;
+  --color-history-600: #b45309;
+  --color-business-50: #ecfdf5;
+  --color-business-600: #047857;
+}
+
+:root {
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  overscroll-behavior: none;
+}
+
+/* Larger touch targets on touch screens. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-height: 44px;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Markdown content: lessons, questions, tutor replies, feedback. */
+.prose-ial {
+  @apply text-[15px] leading-relaxed text-slate-800 dark:text-slate-200;
+}
+.prose-ial > * + * {
+  margin-top: 0.75em;
+}
+.prose-ial h1,
+.prose-ial h2,
+.prose-ial h3,
+.prose-ial h4 {
+  @apply font-semibold text-slate-900 dark:text-slate-100;
+  margin-top: 1.2em;
+}
+.prose-ial h1 {
+  @apply text-xl;
+}
+.prose-ial h2 {
+  @apply text-lg;
+}
+.prose-ial h3,
+.prose-ial h4 {
+  @apply text-base;
+}
+.prose-ial ul {
+  @apply list-disc pl-6;
+}
+.prose-ial ol {
+  @apply list-decimal pl-6;
+}
+.prose-ial li + li {
+  margin-top: 0.25em;
+}
+.prose-ial a {
+  @apply text-indigo-700 underline dark:text-indigo-300;
+}
+.prose-ial code {
+  @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] dark:bg-slate-800;
+}
+.prose-ial pre {
+  @apply overflow-x-auto rounded-lg bg-slate-100 p-3 dark:bg-slate-800;
+}
+.prose-ial pre code {
+  @apply bg-transparent p-0;
+}
+.prose-ial blockquote {
+  @apply border-l-4 border-slate-300 pl-4 text-slate-600 dark:border-slate-600 dark:text-slate-400;
+}
+.prose-ial table {
+  @apply w-full border-collapse text-sm;
+}
+.prose-ial th,
+.prose-ial td {
+  @apply border border-slate-300 px-2 py-1 text-left dark:border-slate-700;
+}
+.prose-ial th {
+  @apply bg-slate-100 font-semibold dark:bg-slate-800;
+}
+.prose-ial .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}
+.prose-ial hr {
+  @apply border-slate-200 dark:border-slate-700;
+}
+
+/* PDF viewer: native one-finger scrolling; pinch zoom is handled by the app. */
+.pdf-scroll {
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Handwriting workspace */
+.ink-viewport {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+}
+.ink-viewport.draw-with-finger {
+  touch-action: none;
+}
+.ink-page {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.ink-page svg {
+  overflow: visible;
+}
+.ink-highlighter {
+  mix-blend-mode: multiply;
+}
+.dark .ink-page {
+  /* Pages stay white like paper in dark mode. */
+  color-scheme: light;
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.animate-pulse-soft {
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
