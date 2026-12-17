@@ -2,11 +2,11 @@
 // Content is written from the Pearson Edexcel IAL specifications. Wording of spec points is
 // paraphrased, not copied, and every unit records how far it has been verified.
 
-export type SubjectId = "mathematics" | "further-mathematics" | "history" | "business";
+export type SubjectId = "mathematics" | "further-mathematics" | "history" | "business" | "biology";
 
 export type Level = "AS" | "A2";
 
-export type UnitKind = "pure" | "statistics" | "mechanics" | "decision" | "history" | "business";
+export type UnitKind = "pure" | "statistics" | "mechanics" | "decision" | "history" | "business" | "biology" | "practical";
 
 /**
  * structure-verified: unit name, code, level and assessment checked against Pearson documents;

@@ -38,7 +38,7 @@ test("each applied unit is its own unit with its own topics", async ({ page }) =
 test("every unit and a topic in each opens without errors", async ({ page }) => {
   const cur = await api(page, "GET", "/api/curriculum");
   const units = cur.subjects.flatMap((s: any) => s.units);
-  expect(units).toHaveLength(20);
+  expect(units).toHaveLength(26);
   for (const u of units) {
     await page.goto(`/units/${u.id}`);
     await expect(page.locator("h1").first()).toContainText(u.shortCode);

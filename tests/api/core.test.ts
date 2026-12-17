@@ -32,9 +32,9 @@ describe.skipIf(LOCAL)("auth", () => {
 });
 
 describe("curriculum", () => {
-  it("lists the four subjects with the right units", async () => {
+  it("lists the five subjects with the right units", async () => {
     const { body } = await t.req<any>("GET", "/api/curriculum");
-    expect(body.subjects.map((s: any) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business"]);
+    expect(body.subjects.map((s: any) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology"]);
     const maths = body.subjects[0].units.map((u: any) => u.shortCode);
     expect(maths).toEqual(["P1", "P2", "P3", "P4", "S1", "M1"]);
     const fm = body.subjects[1].units;
@@ -44,6 +44,9 @@ describe("curriculum", () => {
     // FP2 and FP3 start as "Maybe" until the student confirms the sixth unit.
     expect(fm.filter((u: any) => u.status === "optional").map((u: any) => u.shortCode)).toEqual(["FP2", "FP3"]);
     expect(body.warnings).toEqual([expect.stringMatching(/confirm whether you are taking FP2 and FP3/)]);
+    const bio = body.subjects[4].units;
+    expect(bio.map((u: any) => u.id)).toEqual(["WBI11", "WBI12", "WBI13", "WBI14", "WBI15", "WBI16"]);
+    expect(bio.every((u: any) => u.status === "included")).toBe(true);
   });
 
   it("stops asking once FP2 and FP3 are confirmed", async () => {

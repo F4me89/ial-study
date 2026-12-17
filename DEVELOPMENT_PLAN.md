@@ -16,7 +16,7 @@ Constraints found while inspecting the environment:
 
 ## 2. Qualification structure (verified)
 
-Sources: Pearson qualification information manuals for International Advanced Level (2023/24, 2024/25), the IAL Mathematics, Further Mathematics and Pure Mathematics specification (Issue 3, April 2019), the IAL History specification (Issue 6, July 2021) and the IAL Business specification (Issue 1, September 2017).
+Sources: Pearson qualification information manuals for International Advanced Level (2023/24, 2024/25), the IAL Mathematics, Further Mathematics and Pure Mathematics specification (Issue 3, April 2019), the IAL History specification (Issue 6, July 2021) the IAL Business specification (Issue 1, September 2017) and the IAL Biology specification (Issue 2, February 2021).
 
 ### Mathematics (YMA01)
 
@@ -63,6 +63,12 @@ The specification forbids three option pairs: Unit 1 1B with Unit 2 1C, Unit 1 1
 
 Four units: WBS11 Marketing and people, WBS12 Managing business activities, WBS13 Business decisions and strategy, WBS14 Global business. Units 1 and 2 are AS, Units 3 and 4 are A2.
 
+### Biology (YBI11)
+
+Six units: WBI11 Molecules, diet, transport and health; WBI12 Cells, development, biodiversity and conservation; WBI13 Practical skills in biology I; WBI14 Energy, environment, microbiology and immunity; WBI15 Respiration, internal environment, coordination and gene technology; WBI16 Practical skills in biology II. Units 1 to 3 are AS, Units 4 to 6 are A2. Every unit is sat in January, June and October. Each numbered specification point (1.1 to 8.22) is a subtopic, and the 18 core practicals keep their numbers. Units 3 and 6 hold the practical skills and the core practicals they assess. Unit 5 includes a question on a pre-released scientific article, which the app does not have: the student can upload it.
+
+Pearson also lists a newer IAL Biology specification for first certification from 2028. The app follows the 2018 specification (Issue 2) that is examined now.
+
 ### Verification status
 
 Every unit in the curriculum data carries a `verification` field:
@@ -70,7 +76,7 @@ Every unit in the curriculum data carries a `verification` field:
 - `structure-verified`: unit name, code and level match Pearson documents. Topic list written from knowledge of the specification, pending a line-by-line check.
 - `spec-verified`: topic list checked line by line against the official specification PDF.
 
-The UI shows this status on each unit page. All 20 units are now `spec-verified`. The check also corrected exam series (S2 and M2 are sat in October too; History is January and June only), weightings (FP2, FP3, S2 and M2 can count towards the IAS), D1 content (no order of an algorithm, Floyd's algorithm or simplex; travelling salesman problems added) and several Pure units where content had been placed in the wrong unit.
+The UI shows this status on each unit page. All 26 units are now `spec-verified`. The check also corrected exam series (S2 and M2 are sat in October too; History is January and June only), weightings (FP2, FP3, S2 and M2 can count towards the IAS), D1 content (no order of an algorithm, Floyd's algorithm or simplex; travelling salesman problems added) and several Pure units where content had been placed in the wrong unit.
 
 ## 3. Architecture
 

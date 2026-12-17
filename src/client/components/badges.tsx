@@ -98,6 +98,7 @@ export const SUBJECT_COLORS: Record<string, { dot: string; text: string; soft: s
   "further-mathematics": { dot: "bg-violet-600", text: "text-violet-700 dark:text-violet-300", soft: "bg-violet-50 dark:bg-violet-950/40" },
   history: { dot: "bg-amber-600", text: "text-amber-700 dark:text-amber-300", soft: "bg-amber-50 dark:bg-amber-950/40" },
   business: { dot: "bg-emerald-600", text: "text-emerald-700 dark:text-emerald-300", soft: "bg-emerald-50 dark:bg-emerald-950/40" },
+  biology: { dot: "bg-rose-600", text: "text-rose-700 dark:text-rose-300", soft: "bg-rose-50 dark:bg-rose-950/40" },
 };
 
 export function SubjectDot({ subjectId, className }: { subjectId: string | null | undefined; className?: string }) {

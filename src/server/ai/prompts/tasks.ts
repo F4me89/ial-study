@@ -119,7 +119,7 @@ export const GeneratedQuestionsSchema = z.object({
       commandWord: z.string().describe("Main command word, such as Find, Show that, Explain, Assess. Empty if none."),
       contentMd: z.string().describe("The full question in Markdown and LaTeX, with part labels (a), (b) and marks in brackets, for example [3]."),
       parts: z.array(z.object({ label: z.string(), marks: z.number() })),
-      markSchemeMd: z.string().describe("Edexcel-style mark scheme: M, A and B marks for mathematics; indicative content and levels for History and Business."),
+      markSchemeMd: z.string().describe("Edexcel-style mark scheme: M, A and B marks for mathematics; indicative content and levels for History and Business; numbered marking points for Biology."),
       solutionMd: z.string().describe("Complete worked solution or model answer."),
     }),
   ),
@@ -132,7 +132,7 @@ Rules:
 - Every question is original. Do not reproduce or closely paraphrase real Pearson questions.
 - Use only content from the named unit and the units it assumes. Do not use methods from later units (for example no Poisson distribution in S1, no calculus with variable acceleration in M1).
 - Use realistic contexts, numbers that work out cleanly when the examination would expect it, and mark allocations that match the work required.
-- Mathematics questions show marks per part. History and Business questions use the command words, source or extract formats and mark tariffs of the unit.
+- Mathematics questions show marks per part. History and Business questions use the command words, source or extract formats and mark tariffs of the unit. Biology questions show marks per part, use IAL command words, often set the biology in an unfamiliar context or give data to interpret, and have a mark scheme of separate marking points.
 - The mark scheme must be complete and correct: check every answer by working it out.
 - These questions will be labelled "AI-generated" in the app.
 

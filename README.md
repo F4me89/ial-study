@@ -1,6 +1,6 @@
 # IAL Study
 
-A personal learning platform for Pearson Edexcel International Advanced Level History, Business, Mathematics and Further Mathematics, built for an iPad with Apple Pencil.
+A personal learning platform for Pearson Edexcel International Advanced Level History, Business, Biology, Mathematics and Further Mathematics, built for an iPad with Apple Pencil.
 
 It comes in two versions from the same code:
 
@@ -17,6 +17,7 @@ This is a personal project. Pearson did not make it and does not endorse it.
 | Further Mathematics | YFM01 | FP1 (WFM01), FP2 (WFM02), FP3 (WFM03), S2 (WST02), M2 (WME02), D1 (WDM11) |
 | History | YHI01 | WHI01 to WHI04, each with options 1A to 1D |
 | Business | YBS11 | WBS11 to WBS14 |
+| Biology | YBI11 | WBI11 to WBI16, including the practical skills Units 3 and 6 and all 18 core practicals |
 
 Every topic list was checked line by line against Pearson's current specifications, listed under [Sources](#sources). Specification points are paraphrased, not copied. S1, M1, S2, M2 and D1 are separate units, each with its own topics, questions, papers, flashcards and progress. AS and A2 units are labelled.
 

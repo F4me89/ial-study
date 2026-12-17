@@ -84,7 +84,7 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">Pearson Edexcel International Advanced Level: Mathematics, Further Mathematics, History and Business.</p>
+      <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">Pearson Edexcel International Advanced Level: Mathematics, Further Mathematics, History, Business and Biology.</p>
 
       {LOCAL && <BackupReminder />}
       {!d.ai.configured && (

@@ -116,8 +116,28 @@ describe("curriculum data", () => {
     }
   });
 
-  it("lists four subjects", () => {
-    expect(SUBJECTS.map((s) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business"]);
+  it("lists five subjects", () => {
+    expect(SUBJECTS.map((s) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology"]);
+  });
+
+  it("has every Biology specification point and all 18 core practicals", () => {
+    const bio = SUBJECTS.find((s) => s.id === "biology")!;
+    expect(bio.units.map((u) => `${u.id} ${u.assessment.durationMinutes} ${u.assessment.marks}`)).toEqual([
+      "WBI11 90 80",
+      "WBI12 90 80",
+      "WBI13 80 50",
+      "WBI14 105 90",
+      "WBI15 105 90",
+      "WBI16 80 50",
+    ]);
+    // Number of specification points in each topic of Issue 2 (February 2021).
+    const expected: Record<string, number> = { "1": 20, "2": 18, "3": 21, "4": 21, "5": 26, "6": 20, "7": 22, "8": 22 };
+    const theory = bio.units.filter((u) => u.kind === "biology").flatMap((u) => u.topics);
+    expect(Object.fromEntries(theory.map((t) => [t.code, t.subtopics.length]))).toEqual(expected);
+    for (const t of theory) t.subtopics.forEach((s, i) => expect(s.code).toBe(`${t.code}.${i + 1}`));
+    const practicals = theory.flatMap((t) => t.subtopics).filter((s) => s.title.startsWith("Core practical"));
+    expect(practicals.map((s) => Number(/Core practical (\d+)/.exec(s.title)![1]))).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    expect(bio.units.find((u) => u.id === "WBI16")!.topics[1].subtopics).toHaveLength(18);
   });
 });
 

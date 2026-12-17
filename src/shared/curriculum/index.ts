@@ -2,12 +2,13 @@ import { mathematics } from "./mathematics";
 import { furtherMathematics } from "./further-mathematics";
 import { history } from "./history";
 import { business } from "./business";
+import { biology } from "./biology";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
 export { HISTORY_FORBIDDEN_COMBINATIONS } from "./history";
 
-export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business];
+export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology];
 
 export const ALL_UNITS: UnitDef[] = SUBJECTS.flatMap((s) => s.units);
 
@@ -146,4 +147,4 @@ export function assertCurriculumIntegrity(): void {
   }
 }
 
-export const SUBJECT_ORDER: SubjectId[] = ["mathematics", "further-mathematics", "history", "business"];
+export const SUBJECT_ORDER: SubjectId[] = ["mathematics", "further-mathematics", "history", "business", "biology"];
