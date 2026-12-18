@@ -25,12 +25,25 @@ export interface QuestionFilter {
   search?: string;
   status?: QuestionStatusFilter;
   includeArchived?: boolean;
+  /** Include History questions from options the student has not chosen. */
+  allOptions?: boolean;
   limit?: number;
   offset?: number;
 }
 
 const latestScore = sql<number | null>`(select a.score from attempts a where a.question_id = ${questions.id} and a.status = 'marked' order by a.submitted_at desc limit 1)`;
 const attemptCount = sql<number>`(select count(*) from attempts a where a.question_id = ${questions.id} and a.status in ('submitted', 'marked'))`;
+
+/**
+ * History questions belong to one option (1A to 1D). Once the student has chosen an option for a
+ * unit, questions from the others are left out. The option comes from the question's topic, or
+ * from the paper code (WHI01/1D) when the question has no topic. Needs units, topics and resources joined.
+ */
+const inChosenOption = sql`(${units.selectedOption} is null or ${units.subjectId} <> 'history' or coalesce(${topics.optionCode}, case when ${resources.paperCode} like ${questions.unitId} || '/1%' then substr(${resources.paperCode}, length(${questions.unitId}) + 2) end, ${units.selectedOption}) = ${units.selectedOption})`;
+
+/** Newest series first within a year. */
+export const seriesRank = (col: typeof resources.series) =>
+  sql`case ${col} when 'January' then 1 when 'May' then 5 when 'June' then 6 when 'October' then 10 when 'November' then 11 else 0 end`;
 
 export function listQuestions(db: Db, f: QuestionFilter) {
   const conds: (SQL | undefined)[] = [];
@@ -60,6 +73,7 @@ export function listQuestions(db: Db, f: QuestionFilter) {
     const like = `%${f.search.replace(/[%_]/g, "")}%`;
     conds.push(or(sql`${questions.title} like ${like}`, sql`${questions.contentMd} like ${like}`, sql`${questions.questionNumber} = ${f.search}`));
   }
+  if (!f.allOptions) conds.push(inChosenOption);
   if (f.status === "unattempted") conds.push(sql`${attemptCount} = 0`);
   if (f.status === "attempted") conds.push(sql`${attemptCount} > 0`);
   if (f.status === "incorrect") conds.push(sql`${latestScore} < 0.999`);
@@ -85,7 +99,8 @@ export function listQuestions(db: Db, f: QuestionFilter) {
     .leftJoin(resources, eq(resources.id, questions.resourceId))
     .leftJoin(topics, eq(topics.id, questions.topicId))
     .where(where)
-    .orderBy(asc(units.sortOrder), desc(resources.year), asc(resources.series), asc(sql`cast(${questions.questionNumber} as integer)`), desc(questions.createdAt))
+    // Within a unit, the student's own and AI-generated questions come first, then papers newest first.
+    .orderBy(asc(units.sortOrder), asc(sql`${questions.resourceId} is not null`), desc(resources.year), desc(seriesRank(resources.series)), asc(resources.paperCode), asc(sql`instr(${resources.title}, '(regional)') > 0`), asc(questions.resourceId), asc(sql`cast(${questions.questionNumber} as integer)`), desc(questions.createdAt))
     .limit(Math.min(f.limit ?? 50, 200))
     .offset(f.offset ?? 0)
     .all();
@@ -94,6 +109,7 @@ export function listQuestions(db: Db, f: QuestionFilter) {
     .from(questions)
     .innerJoin(units, eq(units.id, questions.unitId))
     .leftJoin(resources, eq(resources.id, questions.resourceId))
+    .leftJoin(topics, eq(topics.id, questions.topicId))
     .where(where)
     .get()!.n;
   return {
@@ -116,6 +132,7 @@ export function getQuestion(db: Db, id: string) {
   if (!q) throw notFound("Question");
   const resource = q.resourceId ? db.select().from(resources).where(eq(resources.id, q.resourceId)).get() : null;
   const ms = q.markSchemeResourceId ? db.select().from(resources).where(eq(resources.id, q.markSchemeResourceId)).get() : null;
+  const er = resource?.examinerReportId ? db.select().from(resources).where(eq(resources.id, resource.examinerReportId)).get() : null;
   const topic = q.topicId ? db.select().from(topics).where(eq(topics.id, q.topicId)).get() : null;
   const unit = db.select().from(units).where(eq(units.id, q.unitId)).get()!;
   const history = db
@@ -129,8 +146,12 @@ export function getQuestion(db: Db, id: string) {
     question: q,
     unit: { id: unit.id, shortCode: unit.shortCode, name: unit.name, subjectId: unit.subjectId },
     topic: topic ? { id: topic.id, code: topic.code, title: topic.title } : null,
-    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode } : null,
+    resource: resource
+      ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey) }
+      : null,
     markScheme: ms ? { id: ms.id, title: ms.title, fileId: ms.fileId, pageStart: q.msPageStart, pageEnd: q.msPageEnd } : null,
+    /** Pearson's examiner report for the paper, with the pages on this question when they are known. */
+    examinerReport: er ? { id: er.id, title: er.title, fileId: er.fileId, pageStart: q.erPageStart, pageEnd: q.erPageEnd } : null,
     attempts: history,
   };
 }
@@ -238,9 +259,13 @@ export function pickQuestions(db: Db, opts: { unitIds: string[]; topicIds?: stri
   const rows = db
     .select({ id: questions.id, source: questions.source, latestScore, attemptCount, difficulty: questions.difficulty })
     .from(questions)
+    .innerJoin(units, eq(units.id, questions.unitId))
+    .leftJoin(resources, eq(resources.id, questions.resourceId))
+    .leftJoin(topics, eq(topics.id, questions.topicId))
     .where(
       and(
         eq(questions.archived, false),
+        inChosenOption,
         inArray(questions.unitId, opts.unitIds),
         scope ? inArray(questions.topicId, scope) : undefined,
         opts.sources?.length ? inArray(questions.source, opts.sources) : undefined,

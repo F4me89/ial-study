@@ -149,7 +149,7 @@ export function LocalBackupSection() {
       <div className="space-y-3 text-sm">
         <p className="text-slate-600 dark:text-slate-400">
           Everything you do is stored only in this browser on this iPad. If Safari's website data is cleared, or the iPad is lost or reset, it is gone. A backup file holds all your work and uploaded files (not the API
-          key). Save one to iCloud Drive in Files every week.
+          key, and not Pearson's papers, which download again when you open them). Save one to iCloud Drive in Files every week.
         </p>
         <p className="font-medium">{last ? `Last backup: ${fmtDateTime(last)} (${relative(last)}).` : "No backup has been saved from this iPad yet."}</p>
         <div className="flex flex-wrap gap-2">

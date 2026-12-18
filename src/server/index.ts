@@ -4,6 +4,9 @@ import { buildApp, createContext } from "./app";
 import { scheduleBackups } from "./services/backup";
 import { recomputeAll } from "./services/progress";
 import { pruneSyncOps } from "./services/ink";
+import { catalogueNeedsSeeding, seedPearsonCatalogue } from "./services/catalogue";
+import type { Catalogue } from "@shared/pearson/types";
+import catalogueJson from "@shared/pearson/catalogue.json";
 
 async function main() {
   const config = loadConfig();
@@ -11,6 +14,11 @@ async function main() {
   const ctx = createContext(config, db);
   const app = await buildApp(ctx, { logger: true });
   const log = (msg: string) => app.log.info(msg);
+
+  if (catalogueNeedsSeeding(db)) {
+    const r = seedPearsonCatalogue(db, catalogueJson as unknown as Catalogue);
+    log(`Pearson catalogue ready: ${r.papers} papers, ${r.documents} new documents, ${r.questions} new questions.`);
+  }
 
   recomputeAll(db);
   pruneSyncOps(db);

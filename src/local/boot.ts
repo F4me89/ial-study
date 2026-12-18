@@ -13,7 +13,7 @@ export function localServer(): LocalServer {
   return server;
 }
 
-export async function bootLocal(): Promise<void> {
+export async function bootLocal(onStatus?: (message: string) => void): Promise<void> {
   if (typeof indexedDB === "undefined") throw new Error("This browser does not allow the app to store data. Private browsing blocks storage: open the app in a normal Safari tab.");
   // Ask the browser not to clear the app's storage when space runs low.
   void navigator.storage?.persist?.().catch(() => false);
@@ -23,6 +23,7 @@ export async function bootLocal(): Promise<void> {
     wasmUrl,
     fontLoader: async () => new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()),
     autosaveMs: 2000,
+    onStatus,
   });
   interceptFetch(server);
   // Lets tests (and anything else) know the in-page server is answering.

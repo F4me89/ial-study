@@ -333,7 +333,7 @@ function BackupSection() {
     <Card title="Backups and export">
       <p className="text-sm text-slate-600 dark:text-slate-400">
         The database on the server is the record of everything. It is backed up automatically
-        {q.data ? ` every ${q.data.intervalHours} hours, keeping the last ${q.data.keep}` : ""}. A full export includes the database and every uploaded file.
+        {q.data ? ` every ${q.data.intervalHours} hours, keeping the last ${q.data.keep}` : ""}. A full export includes the database and every file you uploaded. Pearson's papers are left out, because they download again from Pearson.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button icon={<Archive className="size-4" />} loading={create.isPending} onClick={() => create.mutate()}>

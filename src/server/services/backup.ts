@@ -1,10 +1,12 @@
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { PassThrough, type Readable } from "node:stream";
+import { isNotNull } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { files } from "../db/schema";
 
 // Database snapshots use SQLite's online backup API, so they are consistent while the app runs.
-// The export is a tar archive of a fresh snapshot plus every uploaded file.
+// The export is a tar archive of a fresh snapshot plus every uploaded file (not Pearson's PDFs).
 
 const PREFIX = "ial-";
 
@@ -85,7 +87,22 @@ export async function exportArchive(db: Db, backupsDir: string, uploadsDir: stri
   mkdirSync(backupsDir, { recursive: true });
   const snapshot = path.join(backupsDir, `export-${Date.now()}.tmp`);
   await db.$client.backup(snapshot);
-  const entries: { name: string; file: string }[] = [{ name: "ial.sqlite", file: snapshot }, ...walk(uploadsDir).map((rel) => ({ name: `uploads/${rel}`, file: path.join(uploadsDir, rel) }))];
+  // Pearson's PDFs are left out: they are not the student's to copy around, and they download again when opened.
+  const pearson = new Set(
+    db
+      .select({ p: files.storagePath })
+      .from(files)
+      .where(isNotNull(files.sourceUrl))
+      .all()
+      .map((r) => r.p)
+      .filter(Boolean),
+  );
+  const entries: { name: string; file: string }[] = [
+    { name: "ial.sqlite", file: snapshot },
+    ...walk(uploadsDir)
+      .filter((rel) => !pearson.has(rel))
+      .map((rel) => ({ name: `uploads/${rel}`, file: path.join(uploadsDir, rel) })),
+  ];
   const out = new PassThrough();
   (async () => {
     try {

@@ -21,7 +21,17 @@ export async function fileBytes(fileId: string): Promise<ArrayBuffer> {
   } catch {
     throw new ApiError(0, "This file is not on this device yet and the server cannot be reached.", "network");
   }
-  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? "The file was not found." : `The file could not be loaded (${res.status}).`);
+  if (!res.ok) {
+    let message = res.status === 404 ? "The file was not found." : `The file could not be loaded (${res.status}).`;
+    try {
+      // The server explains failed downloads from Pearson in the reply.
+      const body = (await res.json()) as { error?: string };
+      if (body.error) message = body.error;
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(res.status, message);
+  }
   const data = await res.arrayBuffer();
   // The iPad-only version already keeps every file on the device, so it needs no second copy.
   if (!LOCAL) void putCachedFile(fileId, data, res.headers.get("content-type") ?? "application/pdf");

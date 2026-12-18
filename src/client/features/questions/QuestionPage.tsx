@@ -22,6 +22,7 @@ export function QuestionPage() {
   const { sessionId, askTutor } = useUi();
   const q = useQuery({ queryKey: ["question", questionId], queryFn: () => api.get<QuestionDetail>(`/api/questions/${questionId}`) });
   const [showScheme, setShowScheme] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [typing, setTyping] = useState(false);
   const [answer, setAnswer] = useState("");
@@ -53,7 +54,7 @@ export function QuestionPage() {
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data) return <ErrorNote className="m-6" error={q.error} />;
-  const { question, unit, topic, resource, markScheme, attempts } = q.data;
+  const { question, unit, topic, resource, markScheme, examinerReport, attempts } = q.data;
   const official = question.source === "official";
   const generated = question.source === "ai_generated";
 
@@ -106,6 +107,7 @@ export function QuestionPage() {
           From <Link to={`/papers/${resource.id}`} className="underline">{resource.title}</Link>
           {question.questionNumber && `, question ${question.questionNumber}`}
           {question.pageStart && `, page${question.pageEnd && question.pageEnd !== question.pageStart ? `s ${question.pageStart}–${question.pageEnd}` : ` ${question.pageStart}`}`}.
+          {resource.fromPearson && official && " The topic was matched to the specification automatically. If it looks wrong, choose Edit to change it."}
         </p>
       )}
 
@@ -144,6 +146,21 @@ export function QuestionPage() {
                 {showScheme ? "Hide the mark scheme" : "View the official mark scheme"}
               </Button>
               {showScheme && <PdfView className="mt-3" fileId={markScheme.fileId} pageStart={markScheme.pageStart} pageEnd={markScheme.pageEnd} height="65vh" label="Official mark scheme" />}
+              {examinerReport && (
+                <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+                    Pearson's examiner report says what candidates did well and where they lost marks
+                    {examinerReport.pageStart
+                      ? ` (page${examinerReport.pageEnd && examinerReport.pageEnd !== examinerReport.pageStart ? `s ${examinerReport.pageStart}–${examinerReport.pageEnd}` : ` ${examinerReport.pageStart}`} cover this question)`
+                      : ""}
+                    .{examinerReport.pageStart ? " AI marking reads these pages too." : ""}
+                  </p>
+                  <Button icon={showReport ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowReport((v) => !v)}>
+                    {showReport ? "Hide the examiner report" : "View the examiner report"}
+                  </Button>
+                  {showReport && <PdfView className="mt-3" fileId={examinerReport.fileId} pageStart={examinerReport.pageStart} pageEnd={examinerReport.pageEnd} height="65vh" label="Examiner report" />}
+                </div>
+              )}
             </>
           ) : (
             <Notice tone="warning">

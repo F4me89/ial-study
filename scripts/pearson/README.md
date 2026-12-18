@@ -1,0 +1,37 @@
+# Pearson catalogue builder
+
+These scripts build `src/shared/pearson/catalogue.json`, the list of Pearson Edexcel IAL past papers,
+mark schemes and examiner reports that the app links to. The catalogue holds metadata only: file
+names, public addresses, sizes, SHA-256 hashes, page counts, the pages each question is printed on,
+the mark scheme and examiner report pages for each question, and the specification topics each
+question was matched to. It holds no Pearson text. The app downloads each PDF from Pearson the first
+time it is opened and keeps it on the device.
+
+Run from a scratch folder (Python 3, `pdftotext` and `pdfinfo` from poppler):
+
+```sh
+S=path/to/ial-learning-platform/scripts/pearson
+python3 $S/collect.py records.json                    # Pearson's document index (metadata)
+python3 $S/sittings.py records.json sittings.json     # one row per sitting: paper, mark scheme, report
+python3 $S/fetch_text.py sittings.json text question_paper,mark_scheme,examiner_report
+python3 $S/run_parse.py sittings.json text parsed.json
+npx tsx --tsconfig path/to/ial-learning-platform/tsconfig.json $S/dump-topics.ts topics.json
+python3 $S/tag.py parsed.json topics.json text tagged.json
+python3 $S/er.py tagged.json text final.json
+python3 $S/build_catalogue.py final.json sittings.json text path/to/ial-learning-platform/src/shared/pearson/catalogue.json
+```
+
+`fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
+PDF after reading it. Do not commit that folder.
+
+What each step does:
+
+- `parse.py` finds each question's pages from the "(Total for Question N = X marks)" lines, the marks
+  for each part from the right-margin marks, the separate D1 answer book, and each question's pages
+  in the mark scheme from its question-number column.
+- `tag.py` matches each question to specification topics: TF-IDF over the topic wording, exam cues
+  for the maths units (`keywords.py`), and date ranges for History. The matches are automatic, so the
+  app says so and lets the student change them.
+- `er.py` finds the examiner report pages that discuss each question. Reports that say Pearson
+  published no report (too few candidates) are left out.
+- Papers that Pearson has not released publicly (the newest series) are listed as locked.

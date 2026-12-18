@@ -220,6 +220,8 @@ export interface ResourceListItem extends Resource {
   pageCount: number | null;
   questionCount: number;
   attemptCount: number;
+  /** The PDF is on this device. Pearson catalogue documents download the first time they are opened. */
+  stored: boolean;
 }
 
 export interface FileInfo {
@@ -228,6 +230,14 @@ export interface FileInfo {
   size: number;
   originalName: string;
   pageCount: number | null;
+  /** Pearson's public address, for documents from the built-in catalogue. */
+  sourceUrl: string | null;
+}
+
+/** Sittings whose papers Pearson has not released publicly yet. */
+export interface CatalogueInfo {
+  version: string | null;
+  locked: { unit: string; option?: string; variant?: string; series: string; year: number }[];
 }
 
 export interface ResourceDetail {

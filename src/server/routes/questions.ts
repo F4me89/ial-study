@@ -5,7 +5,8 @@ import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
 import { attempts, questions, resources, units } from "../db/schema";
 import { newId } from "../lib/ids";
-import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, updateQuestion } from "../services/questions";
+import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, updateQuestion } from "../services/questions";
+import { catalogueInfo } from "../services/catalogue";
 import { generateQuestions, indexResource } from "../ai/features";
 import { logEvent } from "../services/events";
 import { QUESTION_SOURCES, RESOURCE_KINDS, SERIES } from "@shared/constants";
@@ -43,6 +44,7 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
         search: z.string().max(200).optional(),
         status: z.enum(QUESTION_STATUS_FILTERS).optional(),
         includeArchived: boolish.optional(),
+        allOptions: boolish.optional(),
         limit: optionalInt,
         offset: optionalInt,
       }),
@@ -144,22 +146,39 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
   });
 
   app.get("/api/resources", async (req) => {
-    const q = query(req, z.object({ unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional() }));
+    const q = query(req, z.object({ unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional(), studyOnly: boolish.optional() }));
     return db
       .select({
         r: resources,
         unitShortCode: units.shortCode,
         subjectId: units.subjectId,
         pageCount: sql<number | null>`(select page_count from files f where f.id = ${resources.fileId})`,
+        stored: sql<number>`(select f.storage_path <> '' from files f where f.id = ${resources.fileId})`,
         questionCount: sql<number>`(select count(*) from questions q where q.resource_id = ${resources.id} and q.archived = 0)`,
         attemptCount: sql<number>`(select count(*) from attempts a join questions q on q.id = a.question_id where q.resource_id = ${resources.id})`,
       })
       .from(resources)
       .leftJoin(units, eq(units.id, resources.unitId))
-      .where(and(q.unitId ? eq(resources.unitId, q.unitId) : undefined, q.kind ? eq(resources.kind, q.kind) : undefined))
-      .orderBy(asc(units.sortOrder), desc(resources.year), asc(resources.series), asc(resources.kind))
+      .where(
+        and(
+          q.unitId ? eq(resources.unitId, q.unitId) : undefined,
+          q.kind ? eq(resources.kind, q.kind) : undefined,
+          // Units the student studies, plus documents not tied to a unit.
+          q.studyOnly ? sql`(${resources.unitId} is null or ${units.status} <> 'excluded')` : undefined,
+        ),
+      )
+      .orderBy(asc(units.sortOrder), desc(resources.year), desc(seriesRank(resources.series)), asc(resources.paperCode), asc(resources.kind))
       .all()
-      .map((row) => ({ ...row.r, unitShortCode: row.unitShortCode, subjectId: row.subjectId, pageCount: row.pageCount, questionCount: row.questionCount, attemptCount: row.attemptCount }));
+      .map((row) => ({
+        ...row.r,
+        unitShortCode: row.unitShortCode,
+        subjectId: row.subjectId,
+        pageCount: row.pageCount,
+        questionCount: row.questionCount,
+        attemptCount: row.attemptCount,
+        /** The PDF is on this device (or server). Catalogue documents are downloaded when first opened. */
+        stored: Boolean(row.stored),
+      }));
   });
 
   app.get("/api/resources/:id", async (req) => {
@@ -214,6 +233,7 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     const { id } = params(req, idParam);
     const r = db.select().from(resources).where(eq(resources.id, id)).get();
     if (!r) throw notFound("Resource");
+    if (r.catalogueKey) throw badRequest("This document is part of the built-in Pearson catalogue, so it stays. Archive any of its questions you do not want to see.");
     const used = db
       .select({ n: sql<number>`count(*)` })
       .from(attempts)
@@ -277,6 +297,20 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     const up = await readUpload(req);
     const f = await storage.save(up.data, up.filename || "upload", up.mime);
     return { id: f.id, mime: f.mime, size: f.size, pageCount: f.pageCount };
+  });
+
+  // ------------------------------------------------------------------ Pearson catalogue
+  app.get("/api/catalogue", async () => catalogueInfo(db));
+
+  /** Downloads an official document from Pearson now, so it opens without a connection later. */
+  app.post("/api/files/:id/download", async (req) => {
+    const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
+    const f = storage.get(id);
+    if (!f) throw notFound("File");
+    if (await storage.isStored(id)) return { id, stored: true, downloaded: false };
+    if (!f.sourceUrl) throw notFound("File");
+    await storage.download(id);
+    return { id, stored: true, downloaded: true };
   });
 
   app.get("/api/files/:id", async (req, reply) => {

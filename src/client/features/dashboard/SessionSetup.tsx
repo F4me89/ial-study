@@ -14,7 +14,7 @@ import { Button, Checkbox, ErrorNote, Field } from "../../components/ui";
 const MODE_INFO: Record<LearningMode, { icon: typeof BookOpen; text: string }> = {
   learn: { icon: BookOpen, text: "Lessons, worked examples and check questions on new topics." },
   practice: { icon: ClipboardList, text: "Questions from the bank, marked with feedback." },
-  past_paper: { icon: FileText, text: "A full paper you uploaded, untimed or timed." },
+  past_paper: { icon: FileText, text: "A full Pearson past paper, untimed or timed." },
   revise: { icon: Brain, text: "Due flashcards and topics you have studied before." },
   review_mistakes: { icon: RotateCcw, text: "Go back over errors and retry questions you got wrong." },
   timed_exam: { icon: Timer, text: "Exam conditions with a countdown and no unprompted help." },

@@ -70,17 +70,35 @@ async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.
   let basis: "official" | "ai_generated" | "general_criteria" | "user" = "general_criteria";
   if (q.source === "official" && q.resourceId) {
     const res = db.select().from(resources).where(eq(resources.id, q.resourceId)).get();
+    const origin = (r: { title: string; catalogueKey: string | null }) => (r.catalogueKey ? `Pearson's published "${r.title}"` : `the student's uploaded copy of "${r.title}"`);
     if (res) {
       const doc = await pdfBlock(storage, res.fileId, q.pageStart, q.pageEnd, `Question ${q.questionNumber ?? ""} from ${res.title}`);
-      if (doc) blocks.push(doc, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) from the student's uploaded copy of "${res.title}".` });
+      if (doc) blocks.push(doc, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) from ${origin(res)}.` });
     }
     if (q.markSchemeResourceId) {
       const ms = db.select().from(resources).where(eq(resources.id, q.markSchemeResourceId)).get();
       if (ms && q.msPageStart != null) {
         const doc = await pdfBlock(storage, ms.fileId, q.msPageStart, q.msPageEnd, `Mark scheme pages for question ${q.questionNumber ?? ""}`);
         if (doc) {
-          blocks.push(doc, { type: "text", text: `Above: the official mark scheme pages for this question, from the student's uploaded "${ms.title}". Mark against it.` });
+          blocks.push(doc, { type: "text", text: `Above: the official mark scheme pages for this question, from ${origin(ms)}. Mark against it.` });
           basis = "official";
+        }
+      }
+    }
+    if (res?.examinerReportId && q.erPageStart != null) {
+      const er = db.select().from(resources).where(eq(resources.id, res.examinerReportId)).get();
+      if (er) {
+        // At most three pages: the examiner's comments on the question, not the whole report.
+        const end = Math.min(q.erPageEnd ?? q.erPageStart, q.erPageStart + 2);
+        try {
+          const doc = await pdfBlock(storage, er.fileId, q.erPageStart, end, `Examiner report on question ${q.questionNumber ?? ""}`);
+          if (doc)
+            blocks.push(doc, {
+              type: "text",
+              text: `Above: pages of ${origin(er)} that discuss this question (they may also cover the questions either side of it). Use them to point out mistakes the examiners saw often. Marks come from the mark scheme only.`,
+            });
+        } catch {
+          // The report is extra context. Marking goes ahead without it when it cannot be downloaded.
         }
       }
     }

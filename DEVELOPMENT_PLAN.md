@@ -172,7 +172,11 @@ Marking rule: output is labelled "AI marking, not official examiner marking". Wh
 
 ## 6. Official material and copyright
 
-The platform does not download, store or redistribute Pearson papers on its own. The student uploads PDFs they have obtained from Pearson's website or their centre. These stay in their private workspace. Indexing an uploaded paper uses Claude to find question boundaries, marks and topics, so official questions join the topic-based question bank. Every question shows its source: official (with paper code, series and year), AI-generated or user-written.
+The code redistributes no Pearson papers, mark schemes or examiner reports. It ships a catalogue (`src/shared/pearson/catalogue.json`) of the documents Pearson publishes openly: their public addresses, sizes, SHA-256 hashes and page counts, the pages each question is printed on, the mark scheme and examiner report pages for each question, and the specification topics each question was matched to. It holds no Pearson text. The scripts in `scripts/pearson/` build it from Pearson's document index and the PDFs' text, which is read once and not kept.
+
+On first start the app adds the catalogue's papers and questions to the database: 695 sittings from 2016 to 2025, 3,788 questions, 687 mark schemes and 571 examiner reports. A PDF is downloaded from Pearson by the student's own device the first time it is opened, then kept in their private storage (`files.source_url`, with `storage_path` empty until then). Backups leave these PDFs out. Questions are added only to papers that have none, so a student's own indexing and edits are kept, and a paper the student uploaded earlier is adopted when its hash matches. The newest papers, which Pearson keeps behind a login for teachers, are listed as locked; the student can upload a copy. Every question shows its source: official (with paper code, series and year), AI-generated or user-written.
+
+Marking an official question sends the question's pages and its mark scheme pages, plus up to three examiner report pages on the question as context. The prompt says the report never adds or removes marks.
 
 ## 7. Phases
 
@@ -197,6 +201,7 @@ The platform does not download, store or redistribute Pearson papers on its own.
 | 17 | Testing and reliability | Done: 79 unit and API tests pass (7 of them for the iPad-only storage), and the API suite passes again against the in-page server (75 pass, 4 server-only tests skipped). Of 15 end-to-end runs at iPad sizes, 14 pass and 1 is skipped on purpose (the filter test runs in landscape only) |
 | 18 | Documentation | Done: `README.md`, `docs/ipad-setup.md` and `docs/ipad-only.md` |
 | 19 | iPad-only version (no server) | Built and tested in Chromium: the API suite passes against the in-page server, and 13 end-to-end tests pass against the static build (1 skipped: the offline test that needs a server). Not yet run in Safari on a real iPad |
+| 20 | Built-in Pearson papers and topical official questions | Done: catalogue of 695 sittings with question pages, mark scheme and examiner report pages and automatic topics; download on first open; save a unit for offline; typed answers in the workspace. 96 unit and API tests pass on the server and 92 on the in-page server (4 server-only skipped); 16 end-to-end tests pass on the server build and 15 on the iPad build (1 skipped on each by design) |
 
 "Built" means the code is complete and passes its tests, but the output of the real model has not been seen, because the build environment has no API key.
 
@@ -227,4 +232,6 @@ Every state is shown with the evidence behind it.
 - The build environment has no API key, so AI output quality cannot be checked here. The integration is tested against the SDK's types and a mocked client.
 - Real Apple Pencil behaviour cannot be tested in this environment. Pen input is tested through Chromium's pen pointer emulation, which exercises the same Pointer Events code path. Check on a real iPad before relying on it in an exam.
 - The iPad-only version keeps all work in one browser on one device. Backups are manual. It has not yet run in Safari on a real iPad, where storage limits and the share sheet may behave differently from Chromium.
+- Built-in questions were found and filed by a script. Topics were matched by text similarity and exam cues, not by a person, so some will be wrong; the student can change them. 8 papers with no text layer have no indexed questions. Some questions have no examiner report or D1 answer book pages linked.
+- Pearson can move or remove files. A failed download says so and offers upload instead. A changed file (different hash) is kept, with a note to check the question pages.
 - Service workers need HTTPS. Offline mode works fully when the app is served over HTTPS or on localhost. Over plain HTTP on a local network, unsynced work is still kept in IndexedDB, but the app shell cannot load without a connection.

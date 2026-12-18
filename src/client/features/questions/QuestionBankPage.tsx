@@ -97,7 +97,7 @@ export function QuestionBankPage() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <PageHeader
         title="Question bank"
-        subtitle="Official questions from papers you uploaded, AI practice questions (labelled) and your own."
+        subtitle="Official questions from Pearson's past papers, filed by specification topic, plus AI practice questions (labelled) and your own."
         actions={
           <>
             <Button icon={<Plus className="size-4" />} onClick={() => setCreate(true)}>
@@ -172,7 +172,7 @@ export function QuestionBankPage() {
               {(id) => (
                 <Select id={id} value={filters.source ?? ""} onChange={(e) => setFilter("source", e.target.value || null)}>
                   <option value="">Any source</option>
-                  <option value="official">Official (your uploaded papers)</option>
+                  <option value="official">Official Pearson</option>
                   <option value="ai_generated">AI-generated practice</option>
                   <option value="user">Written by you</option>
                 </Select>
@@ -275,7 +275,7 @@ export function QuestionBankPage() {
             </div>
           }
         >
-          Questions come from past papers you upload and index, AI practice questions, and questions you write.
+          Questions come from Pearson's past papers, AI practice questions and questions you write. Try clearing a filter.
         </EmptyState>
       ) : (
         <Card padded={false}>

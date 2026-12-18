@@ -16,7 +16,7 @@ export function SourceBadge({ source, className }: { source: string; className?:
   switch (source) {
     case "official":
       return (
-        <Badge className={clsx("bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200", className)} title="From an official Pearson document you uploaded">
+        <Badge className={clsx("bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200", className)} title="From an official Pearson document">
           <BadgeCheck className="size-3.5" aria-hidden />
           Official Pearson
         </Badge>

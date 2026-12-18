@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/inter";
@@ -48,8 +49,21 @@ function bootFailed(err: unknown) {
   );
 }
 
+function booting(message: string) {
+  flushSync(() =>
+    root.render(
+      <div className="flex min-h-dvh items-center justify-center p-8">
+        <p className="max-w-md text-center text-sm text-slate-600" role="status">
+          {message}
+        </p>
+      </div>,
+    ),
+  );
+}
+
 if (LOCAL) {
+  booting("Opening IAL Study");
   import("../local/boot")
-    .then((m) => m.bootLocal())
+    .then((m) => m.bootLocal(booting))
     .then(render, bootFailed);
 } else render();

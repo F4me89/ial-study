@@ -33,11 +33,14 @@ export function PdfView({ fileId, pageStart, pageEnd, height = "75vh", label, cl
   const content = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<number, HTMLDivElement>());
 
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
     let alive = true;
     setDoc(null);
     setError(null);
-    loadPdf(fileId).then(
+    setSlow(false);
+    const t = setTimeout(() => alive && setSlow(true), 1500);
+    loadPdf(fileId).finally(() => clearTimeout(t)).then(
       (d) => alive && setDoc(d),
       (err) => alive && setError(errorMessage(err)),
     );
@@ -166,8 +169,9 @@ export function PdfView({ fileId, pageStart, pageEnd, height = "75vh", label, cl
       <div ref={scroller} onScroll={onScroll} className="pdf-scroll relative min-h-0 flex-1 overflow-auto overscroll-contain">
         {error && <p className="m-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
         {!doc && !error && (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <Spinner />
+            {slow && <p className="max-w-sm text-sm text-slate-500 dark:text-slate-400">Still opening. Official papers download from Pearson the first time you open them, then stay on this device.</p>}
           </div>
         )}
         {doc && fitWidth > 0 && (

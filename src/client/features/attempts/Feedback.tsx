@@ -19,7 +19,7 @@ const RESULT_LABELS: Record<string, { text: string; className: string }> = {
 };
 
 const BASIS_TEXT: Record<string, string> = {
-  official: "Marked against the official mark scheme you uploaded.",
+  official: "Marked against the official Pearson mark scheme.",
   ai_generated: "Marked against the AI-written mark scheme for this AI practice question. That scheme is not official.",
   user: "Marked against the mark scheme you wrote for this question.",
   general_criteria: "No mark scheme was available, so this was marked against general criteria for the unit. Treat the marks as a rough guide.",

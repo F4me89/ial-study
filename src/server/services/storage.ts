@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import type { Db } from "../db/client";
-import { files } from "../db/schema";
+import { files, resources } from "../db/schema";
 import { sha256 } from "../lib/ids";
-import { badRequest } from "../lib/http";
+import { badRequest, HttpError, notFound } from "../lib/http";
 
 // Content-addressed file storage. A file's id is the SHA-256 of its bytes, so uploading the
 // same PDF twice stores it once, and cached copies never go stale. The bytes live in a backend:
@@ -18,10 +18,24 @@ export interface BlobBackend {
   read(storagePath: string): Promise<Uint8Array | null>;
 }
 
+/** Downloads a file's bytes. Swapped out in tests. */
+export type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; contentType: string; data: Uint8Array }>;
+
+export const defaultFetcher: Fetcher = async (url) => {
+  const res = await fetch(url, { redirect: "follow" });
+  const data = new Uint8Array(await res.arrayBuffer());
+  return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type") ?? "", data };
+};
+
 export class FileStorage {
+  /** Downloads in progress, so two pages asking for the same paper share one download. */
+  private inflight = new Map<string, Promise<Uint8Array>>();
+
   constructor(
     private db: Db,
     private backend: BlobBackend,
+    /** How official documents are downloaded. Tests replace it. */
+    public fetcher: Fetcher = defaultFetcher,
   ) {}
 
   async save(data: Buffer, originalName: string, mime: string) {
@@ -46,9 +60,66 @@ export class FileStorage {
   async read(id: string): Promise<{ data: Buffer; mime: string; name: string } | null> {
     const row = this.get(id);
     if (!row) return null;
-    const data = await this.backend.read(row.storagePath);
+    let data = row.storagePath ? await this.backend.read(row.storagePath) : null;
+    if (!data && row.sourceUrl) data = await this.download(row.id);
     if (!data) return null;
     return { data: Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength), mime: row.mime, name: row.originalName };
+  }
+
+  /** True when the bytes are stored on this device (or server), so the file opens without a download. */
+  async isStored(id: string): Promise<boolean> {
+    const row = this.get(id);
+    if (!row?.storagePath) return false;
+    return (await this.backend.read(row.storagePath)) !== null;
+  }
+
+  /**
+   * Downloads an official document from its public Pearson address and keeps the bytes, so it
+   * opens offline from then on. Throws a readable error when Pearson does not return the PDF.
+   */
+  download(id: string): Promise<Uint8Array> {
+    const running = this.inflight.get(id);
+    if (running) return running;
+    const job = this.fetchAndStore(id).finally(() => this.inflight.delete(id));
+    this.inflight.set(id, job);
+    return job;
+  }
+
+  private async fetchAndStore(id: string): Promise<Uint8Array> {
+    const row = this.get(id);
+    if (!row?.sourceUrl) throw notFound("File");
+    const name = row.originalName;
+    let res: Awaited<ReturnType<Fetcher>>;
+    try {
+      res = await this.fetcher(row.sourceUrl);
+    } catch {
+      throw new HttpError(
+        502,
+        `Could not download ${name} from Pearson. Check the internet connection and try again.`,
+        "download_failed",
+      );
+    }
+    const looksLikePdf = res.data.length > 4 && String.fromCharCode(...res.data.subarray(0, 5)) === "%PDF-";
+    if (!res.ok || !looksLikePdf) {
+      throw new HttpError(
+        502,
+        `Pearson did not return ${name} (${res.ok ? "the reply was not a PDF" : `status ${res.status}`}). ` +
+          "Pearson may have moved or restricted it. You can open the past papers page on Pearson's website and upload the PDF yourself.",
+        "download_failed",
+      );
+    }
+    const storagePath = await this.backend.write(id, row.mime, res.data);
+    const changed = sha256(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength)) !== id;
+    this.db.update(files).set({ storagePath, size: res.data.length }).where(eq(files.id, id)).run();
+    if (changed) {
+      // Pearson replaced the file after the catalogue was built: the question page numbers may be off.
+      this.db
+        .update(resources)
+        .set({ notes: "Pearson has updated this document since the question index was made. Check that the question pages line up." })
+        .where(eq(resources.fileId, id))
+        .run();
+    }
+    return res.data;
   }
 }
 

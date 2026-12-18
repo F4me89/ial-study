@@ -297,8 +297,8 @@ function PaperList({ session, timed }: { session: LearningSession; timed: boolea
     <Card title={timed ? "Sit a paper under timed conditions" : "Choose a past paper"}>
       {papers.isLoading && <PageLoading />}
       {papers.data?.length === 0 && (
-        <EmptyState title="No question papers uploaded for these units" action={<LinkButton to="/papers" variant="primary">Upload a paper</LinkButton>}>
-          Upload a question paper PDF you have (and its mark scheme), then index its questions.
+        <EmptyState title="No question papers for these units" action={<LinkButton to="/papers" variant="primary">Upload a paper</LinkButton>}>
+          Pearson has no public papers for these units. Upload a question paper PDF you have (and its mark scheme), then index its questions.
         </EmptyState>
       )}
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">

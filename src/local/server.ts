@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { count } from "drizzle-orm";
+import { count, eq, isNotNull } from "drizzle-orm";
 import type { AppConfig } from "../server/config";
 import type { AppContext } from "../server/app";
 import { AiService, type ClaudeClient } from "../server/ai/service";
@@ -7,6 +7,8 @@ import { FileStorage, type BlobBackend } from "../server/services/storage";
 import { setPdfFontLoader } from "../server/services/pdfExport";
 import { recomputeAll } from "../server/services/progress";
 import { pruneSyncOps } from "../server/services/ink";
+import { catalogueNeedsSeeding, seedPearsonCatalogue } from "../server/services/catalogue";
+import type { Catalogue } from "@shared/pearson/types";
 import { attempts, workspaceDocuments, files as filesTable } from "../server/db/schema";
 import { badRequest, body } from "../server/lib/http";
 import { registerCurriculumRoutes } from "../server/routes/curriculum";
@@ -79,11 +81,23 @@ export interface StartOptions {
   autosaveMs?: number;
   /** Tests pass a fake Claude client. */
   aiClient?: ClaudeClient | null;
+  /** The Pearson catalogue to seed. Loaded on demand when left out; false skips it (tests). */
+  catalogue?: Catalogue | false;
+  /** Told what a slow first start is doing, so the page can say so. */
+  onStatus?: (message: string) => void;
 }
 
 export async function startLocalServer(opts: StartOptions): Promise<LocalServer> {
   const { persistence, kv } = opts;
   const { db, sqlite } = await openLocalDb(await persistence.loadDb(), opts.wasmUrl);
+  if (opts.catalogue !== false && catalogueNeedsSeeding(db)) {
+    opts.onStatus?.("Adding the Pearson past papers, mark schemes and questions. This happens once and takes a few seconds.");
+    // The catalogue is large, so it is only loaded when it changed since the last start.
+    const cat = opts.catalogue ?? ((await import("@shared/pearson/catalogue.json")).default as unknown as Catalogue);
+    // Seeding blocks the page, so let it show the message first.
+    if (opts.onStatus) await new Promise((r) => setTimeout(r, 50));
+    seedPearsonCatalogue(db, cat);
+  }
   const prefs = readPrefs(kv);
   const config: AppConfig = {
     port: 0,
@@ -200,7 +214,9 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     async exportBackup() {
       await saveNow();
       const createdAt = new Date().toISOString();
-      const blobs = await persistence.allBlobs();
+      // Pearson's PDFs are left out: they download again from Pearson when opened.
+      const pearson = new Set(db.select({ id: filesTable.id }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).all().map((r) => r.id));
+      const blobs = (await persistence.allBlobs()).filter((b) => !pearson.has(b.id));
       const blob = writeBackup({ db: exportBytes(sqlite), files: blobs.map((b) => ({ id: b.id, mime: b.mime, data: new Uint8Array(b.data) })), createdAt });
       return { blob, name: `IAL-Study-backup-${createdAt.slice(0, 10)}.tar`, createdAt };
     },
@@ -211,12 +227,22 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
       const contents = readBackup(bytes);
       // Open it first: a damaged or incompatible file fails here and changes nothing.
       const check = await openLocalDb(contents.db, opts.wasmUrl);
+      // Backups hold no Pearson PDFs. Copies already on this device are kept; the rest download again when opened.
+      const inBackup = new Set(contents.files.map((f) => f.id));
+      const pearsonRows = check.db.select({ id: filesTable.id, storagePath: filesTable.storagePath }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).all();
+      const pearsonIds = new Set(pearsonRows.map((r) => r.id));
+      const onDevice = (await persistence.allBlobs()).filter((b) => pearsonIds.has(b.id) && !inBackup.has(b.id));
+      const kept = new Set([...inBackup, ...onDevice.map((b) => b.id)]);
+      for (const r of pearsonRows) {
+        const storagePath = kept.has(r.id) ? `idb:${r.id}` : "";
+        if (storagePath !== r.storagePath) check.db.update(filesTable).set({ storagePath }).where(eq(filesTable.id, r.id)).run();
+      }
       const restored = exportBytes(check.sqlite);
       check.sqlite.close();
       if (timer) clearInterval(timer);
       await pending?.catch(() => undefined);
       stopped = true;
-      await persistence.replaceAll(restored, contents.files);
+      await persistence.replaceAll(restored, [...contents.files, ...onDevice.map((b) => ({ id: b.id, mime: b.mime, data: new Uint8Array(b.data) }))]);
     },
     close() {
       if (timer) clearInterval(timer);

@@ -1,9 +1,11 @@
 // Starts the built server against an empty, temporary data directory for the end-to-end tests,
-// with AI switched off so results do not depend on an API key. The directory is removed on exit.
+// with AI switched off so results do not depend on an API key or on Pearson's website. The directory
+// is removed on exit.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 if (!existsSync("dist/server/index.js") || !existsSync("dist/client/index.html")) {
   console.error("Build the app first: npm run build");
@@ -11,7 +13,9 @@ if (!existsSync("dist/server/index.js") || !existsSync("dist/client/index.html")
 }
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "ial-e2e-"));
-const child = spawn(process.execPath, ["dist/server/index.js"], {
+// Pearson's PDFs are replaced by generated stand-ins (tests/fixtures/pearsonFetchMock.mjs).
+const mock = pathToFileURL(path.resolve("tests/fixtures/pearsonFetchMock.mjs")).href;
+const child = spawn(process.execPath, ["--import", mock, "dist/server/index.js"], {
   stdio: "inherit",
   env: {
     ...process.env,

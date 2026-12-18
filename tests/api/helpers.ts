@@ -190,6 +190,8 @@ async function makeLocalTestApp(opts: { ai?: boolean }): Promise<TestApp> {
     kv,
     aiClient: opts.ai === false ? null : (fake as never),
     fontLoader: () => readFile(path.resolve("assets/fonts/DejaVuSans.ttf")),
+    // The Pearson catalogue has its own tests; these start from an empty question bank.
+    catalogue: false,
   });
   const inject = async ({ method, url, payload, headers = {} }: InjectOptions) => {
     let body: BodyInit | undefined;

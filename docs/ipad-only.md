@@ -87,7 +87,7 @@ To make a backup:
 2. Tap **Make a backup file**, then **Save to Files**.
 3. In the share sheet, choose **Save to Files** and pick a folder in **iCloud Drive**. A file named like `IAL-Study-backup-2026-12-17.tar` is saved.
 
-The backup holds the whole database and every file you uploaded. It does not hold the API key.
+The backup holds the whole database and every file you uploaded. It does not hold the API key, or Pearson's papers: those download again when you open them.
 
 The Dashboard shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
 
@@ -100,9 +100,21 @@ To restore, on this iPad or a new one:
 
 If the file is not a backup from this app, or is damaged, the app says so and nothing changes.
 
+## Past papers and official questions
+
+Pearson's past papers, mark schemes and examiner reports for every unit are built in, from 2016 to 2025. The first time the app opens, it shows "Adding the Pearson past papers" for a few seconds while it sets them up. It does the same after an update that adds papers. Your work is kept.
+
+- **Past papers** lists them by unit, newest first. Each PDF downloads from Pearson's website the first time you open it, then stays on the iPad. To use a unit's papers without a connection, tap **Save for offline** on that unit. One unit's papers take about 25 to 140 MB.
+- **Question bank** has every question on its own, filed under a specification topic. Choose a unit and a topic to practise that topic.
+- On a question, **Answer by hand** opens the printed question pages with a lined page to write on. **Type an answer** lets you type instead. In the workspace, **Submit** lets you add a typed answer next to your writing.
+- **View the official mark scheme** shows Pearson's mark scheme pages for that question. **View the examiner report** shows what examiners wrote about it.
+- AI marking needs your API key. It marks against the official mark scheme pages for the question and reads the examiner report's comments on it. It is AI feedback, not Pearson's marking.
+- The topics were matched by a script. If one looks wrong, tap **Edit** on the question and change it.
+- Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Past papers page.
+
 ## Storage space
 
-The app keeps the database and your uploaded PDFs inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
+The app keeps the database, your uploaded PDFs and the Pearson PDFs you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
 
 ## Limits of this version
 

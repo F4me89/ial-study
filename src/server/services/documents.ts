@@ -26,6 +26,16 @@ async function pagesOf(storage: FileStorage, fileId: string) {
   return info;
 }
 
+type PaperQuestion = typeof questions.$inferSelect;
+
+/** The question printed on a page of a paper: its answer-book pages first, then its question pages. */
+function questionOnPage(paperQuestions: PaperQuestion[], page: number) {
+  return (
+    paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart)) ??
+    paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && page >= x.pageStart && page <= x.pageEnd)
+  );
+}
+
 function checkMode(mode: string): WorkspaceMode {
   if (!(WORKSPACE_MODES as readonly string[]).includes(mode)) throw badRequest(`Unknown mode ${mode}`);
   return mode as WorkspaceMode;
@@ -68,7 +78,7 @@ export async function createPaperDocument(
       })
       .run();
     info.forEach((p, i) => {
-      const q = paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && p.page >= x.pageStart && p.page <= x.pageEnd);
+      const q = questionOnPage(paperQuestions, p.page);
       db.insert(workspacePages)
         .values({ id: newId(), documentId: id, kind: "pdf", fileId: res.fileId, pdfPage: p.page, questionId: q?.id ?? null, label: `Page ${p.page}`, width: p.width, height: p.height, sortKey: (i + 1) * 1000 })
         .run();
@@ -97,7 +107,7 @@ export function refreshPaperQuestions(db: Db, documentId: string): boolean {
   const pages = db.select().from(workspacePages).where(and(eq(workspacePages.documentId, documentId), eq(workspacePages.kind, "pdf"))).all();
   const updates: { id: string; questionId: string | null }[] = [];
   for (const p of pages) {
-    const q = p.pdfPage == null ? undefined : paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && p.pdfPage! >= x.pageStart && p.pdfPage! <= x.pageEnd);
+    const q = p.pdfPage == null ? undefined : questionOnPage(paperQuestions, p.pdfPage);
     const questionId = q?.id ?? null;
     if (questionId !== p.questionId) updates.push({ id: p.id, questionId });
   }
@@ -134,6 +144,15 @@ export async function createQuestionSetDocument(
       for (let p = q.pageStart; p <= end; p++) {
         const pi = info[p - 1];
         pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} p.${p}`, width: pi.width, height: pi.height });
+      }
+      if (q.answerPageStart != null) {
+        // Decision Mathematics: the answers go in the printed answer book, which has the diagrams and tables to work on.
+        const last = Math.min(q.answerPageEnd ?? q.answerPageStart, info.length);
+        for (let p = q.answerPageStart; p <= last; p++) {
+          const pi = info[p - 1];
+          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} answer book p.${p}`, width: pi.width, height: pi.height });
+        }
+        continue;
       }
     } else {
       pagePlan.push({ id: newId(), kind: "question", questionId: q.id, label: q.title.slice(0, 80), width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height });

@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { PEARSON_BASE, standInFor } from "../fixtures/pearsonStandIns.mjs";
 
 export { expect };
 
@@ -56,6 +57,20 @@ export async function api<T = any>(page: Page, method: string, path: string, dat
   const res = await page.request.fetch(path, { method, headers: { "x-ial-client": "1" }, data: data as never });
   expect(res.ok(), `${method} ${path} -> ${res.status()} ${await res.text().catch(() => "")}`).toBe(true);
   return (await res.json()) as T;
+}
+
+/**
+ * Pearson's PDFs are replaced by generated stand-ins with the right page counts. The iPad-only build
+ * downloads them in the page, so they are served here; the server build's test server does the same
+ * on its side (tests/fixtures/pearsonFetchMock.mjs).
+ */
+export async function usePearsonStandIns(page: Page) {
+  if (!LOCAL_TARGET) return;
+  await page.route(`${PEARSON_BASE}/**`, async (route) => {
+    const bytes = await standInFor(route.request().url());
+    if (!bytes) return route.fulfill({ status: 404, body: "Not found", headers: { "access-control-allow-origin": "*" } });
+    return route.fulfill({ status: 200, contentType: "application/pdf", body: Buffer.from(bytes), headers: { "access-control-allow-origin": "*" } });
+  });
 }
 
 /** The drawing surface of a workspace page, found by the page's label. */

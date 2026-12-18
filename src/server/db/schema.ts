@@ -98,8 +98,11 @@ export const files = sqliteTable("files", {
   mime: text("mime").notNull(),
   size: integer("size").notNull(),
   originalName: text("original_name").notNull(),
+  /** Empty until the bytes are stored. Files with a sourceUrl are fetched from there on first read. */
   storagePath: text("storage_path").notNull(),
   pageCount: integer("page_count"),
+  /** Public address of an official Pearson document. The bytes are downloaded to this device when first opened. */
+  sourceUrl: text("source_url"),
   createdAt: ts("created_at").notNull().default(now),
 });
 
@@ -124,10 +127,12 @@ export const resources = sqliteTable(
     indexingError: text("indexing_error"),
     indexingModel: text("indexing_model"),
     notes: text("notes"),
+    /** Set for documents from the built-in Pearson catalogue (for example pearson:wbi11-01-que-20240507.pdf). */
+    catalogueKey: text("catalogue_key"),
     createdAt: ts("created_at").notNull().default(now),
     updatedAt: ts("updated_at").notNull().default(now),
   },
-  (t) => [index("resources_unit").on(t.unitId)],
+  (t) => [index("resources_unit").on(t.unitId), uniqueIndex("resources_catalogue_key").on(t.catalogueKey)],
 );
 
 export interface QuestionPart {
@@ -152,6 +157,12 @@ export const questions = sqliteTable(
     markSchemeResourceId: text("mark_scheme_resource_id").references(() => resources.id, { onDelete: "set null" }),
     msPageStart: integer("ms_page_start"),
     msPageEnd: integer("ms_page_end"),
+    /** Pages of a separate answer book printed in the same PDF (Decision Mathematics). */
+    answerPageStart: integer("answer_page_start"),
+    answerPageEnd: integer("answer_page_end"),
+    /** Pages of the examiner report that discuss this question. */
+    erPageStart: integer("er_page_start"),
+    erPageEnd: integer("er_page_end"),
     marks: integer("marks").notNull(),
     difficulty: integer("difficulty").notNull().default(3),
     title: text("title").notNull(),

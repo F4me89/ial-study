@@ -1,0 +1,47 @@
+import json, sys, os, collections
+sys.path.insert(0, os.path.dirname(__file__))
+from parse import pages_of, parse_qp, parse_ms
+sittings = json.load(open(sys.argv[1])); textdir = sys.argv[2]
+stats = collections.Counter(); problems = []
+out = []
+for s in sittings:
+    qp = s["docs"].get("question_paper"); ms = s["docs"].get("mark_scheme")
+    if not qp or qp["locked"]:
+        continue
+    pq = os.path.join(textdir, qp["file"] + ".txt")
+    if not os.path.exists(pq):
+        stats["qp text missing"] += 1; continue
+    pages = pages_of(pq)
+    qs, info = parse_qp(pages)
+    meta = json.load(open(os.path.join(textdir, qp["file"] + ".json")))
+    tag = f'{s["unit"]}{s["option"] or ""}{s["variant"]} {s["series"]} {s["year"]}'
+    if not qs:
+        stats["qp no questions"] += 1; problems.append((tag, "no questions", info)); continue
+    nums = [q["n"] for q in qs]
+    if nums != [str(i) for i in range(1, len(nums) + 1)]:
+        stats["qp numbering gap"] += 1; problems.append((tag, "numbering", nums))
+    total = sum(q["marks"] for q in qs)
+    pt = [p for p in info["paperTotals"] if p[1] == "PAPER"]
+    st = [p for p in info["paperTotals"] if p[1].startswith("SECTION")]
+    expect = pt[0][2] if pt else (sum(p[2] for p in {p[1]: p for p in st}.values()) if st else None)
+    if s["unit"].startswith("WHI"):
+        stats["history"] += 1
+    elif expect is not None and expect != total:
+        stats["qp total mismatch"] += 1; problems.append((tag, "total", total, expect))
+    else:
+        stats["qp ok"] += 1
+    stats["parts ok"] += sum(1 for q in qs if q["parts"]); stats["questions"] += len(qs)
+    rec = {"key": s, "qp": qs, "pages": meta["pages"]}
+    if ms and not ms["locked"] and os.path.exists(os.path.join(textdir, ms["file"] + ".txt")):
+        mp = pages_of(os.path.join(textdir, ms["file"] + ".txt"))
+        ranges, minfo = parse_ms(mp, nums)
+        rec["ms"] = ranges
+        if len(ranges) == len(nums):
+            stats["ms all"] += 1
+        else:
+            stats["ms partial"] += 1; problems.append((tag, "ms", minfo, nums, list(ranges)))
+    out.append(rec)
+json.dump(out, open(sys.argv[3], "w"))
+print(dict(stats))
+for p in problems[:60]:
+    print(p)

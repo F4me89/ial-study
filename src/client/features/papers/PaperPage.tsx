@@ -57,6 +57,9 @@ export function PaperPage() {
   const isPaper = r.kind === "question_paper";
   const duration = unit?.assessment?.durationMinutes ?? 90;
   const totalMarks = questions.reduce((s, x) => s + x.marks, 0);
+  const fromPearson = Boolean(r.catalogueKey);
+  // Catalogue papers come indexed. AI indexing is offered only for the few Pearson PDFs without a text layer.
+  const offerAiIndex = !fromPearson || questions.length === 0;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -69,7 +72,7 @@ export function PaperPage() {
             <span>{RESOURCE_KIND_LABELS[r.kind as ResourceKind] ?? r.kind}</span>
             {[r.series, r.year, r.paperCode].filter(Boolean).length > 0 && <span>· {[r.series, r.year, r.paperCode].filter(Boolean).join(" ")}</span>}
             {file?.pageCount && <span>· {plural(file.pageCount, "page")}</span>}
-            <Badge className={r.isOfficial ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"}>{r.isOfficial ? "Official" : "Your upload"}</Badge>
+            <Badge className={r.isOfficial ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"}>{fromPearson ? "Official, from Pearson" : r.isOfficial ? "Official" : "Your upload"}</Badge>
           </span>
         }
         actions={
@@ -77,9 +80,11 @@ export function PaperPage() {
             <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
               Edit details
             </Button>
-            <ConfirmButton size="md" icon={<Trash2 className="size-4" />} confirmLabel="Delete document" loading={del.isPending} onConfirm={() => del.mutate()}>
-              Delete
-            </ConfirmButton>
+            {!fromPearson && (
+              <ConfirmButton size="md" icon={<Trash2 className="size-4" />} confirmLabel="Delete document" loading={del.isPending} onConfirm={() => del.mutate()}>
+                Delete
+              </ConfirmButton>
+            )}
           </>
         }
       />
@@ -139,22 +144,33 @@ export function PaperPage() {
                   {r.indexingError && <p className="mt-1 text-xs text-slate-500">Notes from indexing: {r.indexingError}</p>}
                 </div>
               )}
-              {isPaper ? (
-                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Indexing finds each question's number, marks, pages and topic, so it can be practised and marked on its own. Check the result: the AI can misread a page.</p>
+              {fromPearson && !offerAiIndex ? (
+                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+                  {isPaper
+                    ? "This paper came indexed: each question's pages, marks, mark scheme pages and examiner report pages. Its topics were matched to the specification automatically. If a topic looks wrong, open the question and change it."
+                    : "This mark scheme came indexed: marking uses the pages for each question."}
+                </p>
+              ) : isPaper ? (
+                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+                  {fromPearson ? "Pearson's PDF of this paper has no text layer, so it could not be indexed in advance. " : ""}
+                  Indexing finds each question's number, marks, pages and topic, so it can be practised and marked on its own. Check the result: the AI can misread a page.
+                </p>
               ) : (
                 <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Indexing finds the pages of the scheme for each question of the paper this scheme is linked to, so marking uses the right part.</p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button icon={<Sparkles className="size-4" />} loading={index.isPending} disabled={!ai.ready || !r.unitId} onClick={() => index.mutate()}>
-                  {r.indexingStatus === "done" ? "Index again with AI" : "Index with AI"}
-                </Button>
+                {offerAiIndex && (
+                  <Button icon={<Sparkles className="size-4" />} loading={index.isPending} disabled={!ai.ready || !r.unitId} onClick={() => index.mutate()}>
+                    {r.indexingStatus === "done" ? "Index again with AI" : "Index with AI"}
+                  </Button>
+                )}
                 {isPaper && (
                   <Button icon={<Plus className="size-4" />} disabled={!r.unitId} onClick={() => setAdding(true)}>
                     Add a question by hand
                   </Button>
                 )}
               </div>
-              {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI is not configured. You can still add questions by hand.</p>}
+              {!ai.ready && offerAiIndex && <p className="mt-2 text-xs text-slate-500">AI is not configured. You can still add questions by hand.</p>}
               {!r.unitId && <p className="mt-2 text-xs text-amber-700">Set the unit (Edit details) first.</p>}
               {index.isPending && <p className="mt-2 text-sm text-slate-500">Reading the paper. This takes a minute or two for a full paper.</p>}
               {index.data && (
@@ -180,6 +196,7 @@ export function PaperPage() {
                             {x.marks} · p{x.pageStart}
                             {x.pageEnd !== x.pageStart ? `–${x.pageEnd}` : ""}
                             {x.msPageStart ? ` · MS p${x.msPageStart}` : ""}
+                            {x.answerPageStart ? ` · answer book p${x.answerPageStart}` : ""}
                           </span>
                         </Link>
                       </li>
@@ -189,7 +206,21 @@ export function PaperPage() {
               )}
             </Card>
           )}
-          <p className="text-xs text-slate-500">Uploaded {relative(r.createdAt)}.</p>
+          {fromPearson ? (
+            <p className="text-xs text-slate-500">
+              From{" "}
+              {file?.sourceUrl ? (
+                <a href={file.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                  Pearson's website
+                </a>
+              ) : (
+                "Pearson's website"
+              )}
+              . The PDF downloads the first time you open it, then stays on this device.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500">Uploaded {relative(r.createdAt)}.</p>
+          )}
         </div>
       </div>
 

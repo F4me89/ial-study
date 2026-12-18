@@ -54,7 +54,8 @@ export function SubmissionPage() {
       if (a.status === "marked") continue;
       try {
         let status = a.transcriptionStatus;
-        if (status === "none" || status === "pending") {
+        // "none" means a typed answer with no handwriting: it goes straight to marking.
+        if (status === "pending") {
           set({ id: a.id, state: "reading" });
           const r = await api.post<{ needsReview: boolean }>(`/api/attempts/${a.id}/transcribe`);
           status = r.needsReview ? "needs_review" : "confirmed";

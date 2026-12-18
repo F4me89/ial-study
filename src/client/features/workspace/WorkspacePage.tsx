@@ -34,7 +34,7 @@ import { useScreenContext, useUi } from "../../lib/store";
 import { useSync, waitForSync } from "../../lib/sync";
 import { usePinchZoom } from "../../lib/usePinchZoom";
 import { fmtDateTime, plural } from "../../lib/format";
-import { Button, ErrorNote, IconButton, Modal, Notice, PageLoading, Spinner } from "../../components/ui";
+import { Button, ErrorNote, IconButton, Modal, Notice, PageLoading, Spinner, Textarea } from "../../components/ui";
 import { SyncIndicator } from "../../components/SyncIndicator";
 import { InkPage, type InputPrefs, type PageQuestion, type PenSettings, type Tool } from "./InkPage";
 import { clearGeometryCache } from "./inkModel";
@@ -909,10 +909,15 @@ function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getSt
     [questions, pages, paperFileId, hasInk],
   );
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(plan.filter((x) => x.inked.length > 0).map((x) => x.q.id)));
+  // Typed answers, for questions answered on the keyboard (alone or with handwriting).
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [typing, setTyping] = useState<Set<string>>(() => new Set());
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = step !== null;
-  const selected = plan.filter((x) => chosen.has(x.q.id) && x.inked.length > 0);
+  const hasTyped = (id: string) => Boolean(typed[id]?.trim());
+  const answerable = (x: (typeof plan)[number]) => x.inked.length > 0 || hasTyped(x.q.id);
+  const selected = plan.filter((x) => chosen.has(x.q.id) && answerable(x));
 
   const submit = async () => {
     setError(null);
@@ -945,6 +950,7 @@ function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getSt
           .slice(0, MAX_IMAGES_PER_ANSWER)
           .map((p) => imageIds.get(p.id))
           .filter((id): id is string => Boolean(id)),
+        typedAnswer: typed[x.q.id]?.trim() || null,
       }));
       const res = await api.post<{ attemptIds: string[]; examConditionsKept: boolean }>(`/api/documents/${documentId}/submit`, { answers, timeSpentSec: elapsed() });
       onSubmitted(res.examConditionsKept);
@@ -954,7 +960,7 @@ function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getSt
     }
   };
 
-  const unanswered = plan.filter((x) => x.inked.length === 0);
+  const unanswered = plan.filter((x) => !answerable(x));
   return (
     <Modal
       open
@@ -974,18 +980,18 @@ function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getSt
     >
       <div className="space-y-4 text-sm">
         <p>
-          Your answers are read from your handwriting and then marked by AI against the mark scheme. The marking is AI-generated feedback, not official examiner marking. After you submit, the writing can no longer be changed.
+          Your answers are read from your handwriting (or taken as typed) and then marked by AI against the mark scheme. The marking is AI-generated feedback, not official examiner marking. After you submit, the writing can no longer be changed.
         </p>
         <div>
           <div className="mb-1 font-medium">Answers to submit</div>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
             {plan.map(({ q, inked, pages: qPages }) => (
-              <li key={q.id} className="flex items-center gap-3 px-3 py-2">
+              <li key={q.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <input
                   type="checkbox"
                   className="size-5 accent-indigo-600"
-                  checked={chosen.has(q.id) && inked.length > 0}
-                  disabled={busy || inked.length === 0}
+                  checked={chosen.has(q.id) && (inked.length > 0 || hasTyped(q.id))}
+                  disabled={busy || (inked.length === 0 && !hasTyped(q.id))}
                   onChange={(e) =>
                     setChosen((s) => {
                       const next = new Set(s);
@@ -1003,10 +1009,31 @@ function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getSt
                   </div>
                   <div className="text-xs text-slate-500">
                     {q.marks != null ? `${q.marks} marks · ` : ""}
-                    {inked.length ? `writing on ${plural(inked.length, "page")} of ${qPages.length}` : "no writing yet: not submitted"}
+                    {inked.length ? `writing on ${plural(inked.length, "page")} of ${qPages.length}` : hasTyped(q.id) ? "typed answer" : "no writing yet: not submitted"}
+                    {inked.length && hasTyped(q.id) ? " and a typed answer" : ""}
                     {inked.length > MAX_IMAGES_PER_ANSWER ? `. Only the first ${MAX_IMAGES_PER_ANSWER} pages are sent.` : ""}
                   </div>
                 </div>
+                {!typing.has(q.id) && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTyping((s) => new Set(s).add(q.id))}>
+                    Type an answer
+                  </Button>
+                )}
+                {typing.has(q.id) && (
+                  <Textarea
+                    className="basis-full"
+                    rows={4}
+                    disabled={busy}
+                    aria-label={`Typed answer for ${questionLabel(q)}`}
+                    placeholder="Type your answer. LaTeX maths such as $x^2$ is fine."
+                    value={typed[q.id] ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setTyped((t) => ({ ...t, [q.id]: v }));
+                      if (v.trim()) setChosen((s) => new Set(s).add(q.id));
+                    }}
+                  />
+                )}
               </li>
             ))}
           </ul>

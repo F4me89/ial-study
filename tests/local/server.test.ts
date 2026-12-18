@@ -16,7 +16,7 @@ describe("iPad-only server", () => {
   it("opens with no sign-in and saves a change before answering", async () => {
     const persistence = memoryPersistence();
     const kv = memoryKv();
-    const server = await startLocalServer({ persistence, kv, fontLoader });
+    const server = await startLocalServer({ persistence, kv, fontLoader, catalogue: false });
     expect(await (await call(server, "GET", "/api/auth/state")).json()).toMatchObject({ needsSetup: false, user: { username: "Student" } });
     const before = persistence.saves;
     const res = await call(server, "PATCH", "/api/units/WFM02", { status: "included" });
@@ -25,7 +25,7 @@ describe("iPad-only server", () => {
     server.close();
 
     // A fresh start on the same storage sees the change.
-    const again = await startLocalServer({ persistence, kv, fontLoader });
+    const again = await startLocalServer({ persistence, kv, fontLoader, catalogue: false });
     const units = (await (await call(again, "GET", "/api/curriculum")).json()) as any;
     const fm = units.subjects.flatMap((s: any) => s.units).find((u: any) => u.id === "WFM02");
     expect(fm.status).toBe("included");
@@ -34,7 +34,7 @@ describe("iPad-only server", () => {
 
   it("keeps the API key on the device, out of the database, and checks its form", async () => {
     const kv = memoryKv();
-    const server = await startLocalServer({ persistence: memoryPersistence(), kv, fontLoader });
+    const server = await startLocalServer({ persistence: memoryPersistence(), kv, fontLoader, catalogue: false });
     let status = (await (await call(server, "GET", "/api/ai/status")).json()) as any;
     expect(status.configured).toBe(false);
     expect(status.message).toMatch(/Add your Anthropic API key in Settings/);
@@ -54,7 +54,7 @@ describe("iPad-only server", () => {
   });
 
   it("backs up everything to one file and restores it on another device", async () => {
-    const server = await startLocalServer({ persistence: memoryPersistence(), kv: memoryKv(), fontLoader });
+    const server = await startLocalServer({ persistence: memoryPersistence(), kv: memoryKv(), fontLoader, catalogue: false });
     const form = new FormData();
     form.append("file", new Blob([PNG], { type: "image/png" }), "page.png");
     const up = await server.handle(new Request("http://local/api/files", { method: "POST", headers: { "x-ial-client": "1" }, body: form }));
@@ -71,10 +71,10 @@ describe("iPad-only server", () => {
     server.close();
 
     const other = memoryPersistence();
-    const fresh = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader });
+    const fresh = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader, catalogue: false });
     await fresh.restoreBackup(new Uint8Array(await blob.arrayBuffer()));
     fresh.close();
-    const restored = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader });
+    const restored = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader, catalogue: false });
     const file = await call(restored, "GET", `/api/files/${fileId}`);
     expect(file.status).toBe(200);
     expect(Buffer.from(await file.arrayBuffer()).equals(PNG)).toBe(true);
@@ -85,7 +85,7 @@ describe("iPad-only server", () => {
 
   it("refuses a file that is not a backup and changes nothing", async () => {
     const persistence = memoryPersistence();
-    const server = await startLocalServer({ persistence, kv: memoryKv(), fontLoader });
+    const server = await startLocalServer({ persistence, kv: memoryKv(), fontLoader, catalogue: false });
     await expect(server.restoreBackup(new TextEncoder().encode("not a backup at all"))).rejects.toThrow(/not an IAL Study backup/);
     expect(await persistence.loadDb()).not.toBeNull();
     server.close();
@@ -94,7 +94,7 @@ describe("iPad-only server", () => {
   it("streams the tutor's reply as server-sent events", async () => {
     const { FakeClaude } = await import("../api/helpers");
     const fake = new FakeClaude();
-    const server = await startLocalServer({ persistence: memoryPersistence(), kv: memoryKv(), fontLoader, aiClient: fake as never });
+    const server = await startLocalServer({ persistence: memoryPersistence(), kv: memoryKv(), fontLoader, aiClient: fake as never, catalogue: false });
     const conv = (await (await call(server, "POST", "/api/tutor/conversations", { unitId: "WMA11" })).json()) as any;
     fake.next("Start by sketching the curve.");
     const res = await call(server, "POST", `/api/tutor/conversations/${conv.id}/messages`, { text: "How do I find the turning point?", clientId: "client-123456", context: { screen: "Topic page" } });

@@ -130,7 +130,7 @@ export function QuestionEditor({ open, onClose, question, unitId: initialUnit, t
       }
     >
       <div className="space-y-4">
-        {official && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">This is an official question from an uploaded paper. You can change how it is filed, not its wording or its mark scheme.</p>}
+        {official && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">This is an official question from a Pearson past paper. You can change how it is filed, not its wording or its mark scheme.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Unit">
             {(id) => (

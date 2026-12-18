@@ -32,9 +32,9 @@ The curriculum lives in `src/shared/curriculum/`. If Pearson changes a specifica
 
 - **Dashboard.** Start a session in one of seven modes: learn new content, practise questions, complete a past paper, revise, review mistakes, timed examination, or work on weak topics. Continue where you stopped, and see recent activity, weak topics, flashcards due and exam results.
 - **Subjects.** Units, topics and specification points, with lessons and worked examples written by Claude and labelled as AI-generated.
-- **Question bank.** Questions from papers you uploaded, questions written by Claude, and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
-- **Past papers.** Upload question papers, mark schemes and examiner reports. Find the questions in a paper with Claude, or add them by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination.
-- **Writing workspace.** Write on the paper's own pages with pen and highlighter. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
+- **Question bank.** About 3,800 official questions from Pearson's past papers, each filed under a specification topic and linked to its mark scheme pages, plus questions written by Claude and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
+- **Past papers.** Pearson's past papers, mark schemes and examiner reports for every unit are built in: 695 papers from 2016 to 2025. Each PDF downloads from Pearson the first time you open it and then stays on the device. "Save for offline" downloads a unit's papers in one go. You can also upload your own documents, find the questions in them with Claude, or add questions by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination.
+- **Writing workspace.** Write on the paper's own pages with pen and highlighter, or type an answer when you submit. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
 - **Marking.** Claude first reads your handwriting. Any line it is unsure of is shown next to your writing, for you to confirm or correct before marking starts. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History, and the four assessment objectives in Business. Feedback has ten parts and states how confident the marking is.
 - **Tutor.** Open it from any page. It sees what you are working on, your latest attempt and marking, recent mistakes on the topic, a learning profile built from your records, and summaries of earlier conversations on the same topic. In timed and independent examinations it gives no hints unless you ask for one.
 - **Flashcards.** Spaced repetition with FSRS. Create, edit and delete cards, or have Claude write them from a topic. Near-duplicate cards are refused.
@@ -45,15 +45,17 @@ The curriculum lives in `src/shared/curriculum/`. If Pearson changes a specifica
 
 Every question, lesson, mark scheme and piece of feedback shows where it came from:
 
-- **Official.** From a Pearson document you uploaded and marked as official, with its paper code, series and year.
+- **Official.** From a Pearson paper, with its paper code, series and year: one of the built-in papers, or a document you uploaded and marked as official.
 - **AI-generated.** Written by Claude. The label names the model.
 - **Your own.** Written by you.
 
-Marking is always labelled "AI-generated feedback, not official examiner marking". When you have uploaded the official mark scheme and linked it to the paper, the feedback page can show it on its own, separate from the AI's feedback.
+Marking is always labelled "AI-generated feedback, not official examiner marking". For official questions, Claude marks against the pages of Pearson's mark scheme for that question, and reads the examiner report's comments on it as context. The question page shows the official mark scheme and examiner report on their own, separate from the AI's feedback.
 
 ### Official papers and copyright
 
-The app contains no Pearson papers, mark schemes or examiner reports. Upload copies you have obtained yourself, for example from Pearson's website or your school. They stay in your private data folder and are served only to you. Tick "This is an official Pearson document" only for genuine Pearson documents.
+The app's code contains no Pearson papers, mark schemes or examiner reports. It holds a catalogue of their public addresses on Pearson's website, with page numbers, file hashes and the topic each question was matched to (`src/shared/pearson/catalogue.json`). When you open a paper, the app downloads it from Pearson and keeps it in your private data, for you alone. Backups leave Pearson's PDFs out, because they can be downloaded again.
+
+Pearson keeps the newest papers (the 2026 series) and four October 2019 papers behind a login for teachers. The app lists them as locked. If your school gives you a copy, upload it on the Past papers page. You can upload any other document you have too. Tick "This is an official Pearson document" only for genuine Pearson documents.
 
 ## Requirements
 
@@ -123,7 +125,7 @@ With the server version, run the server on a computer that stays on, and open th
 Everything lives in `DATA_DIR`:
 
 - `ial.sqlite`: the database. It is the record of everything you do.
-- `uploads/`: the PDFs you uploaded.
+- `uploads/`: the PDFs you uploaded, and Pearson's PDFs once you have opened them.
 - `backups/`: automatic database backups.
 
 Handwriting is saved on the device first and then sent to the server. The status in the top bar shows Saved, Saving, Offline, Waiting to synchronise or Failed to save. Each change carries an ID, so a save that is retried is applied once.
@@ -134,7 +136,7 @@ The server backs up the database every 12 hours and keeps the last 30, by defaul
 
 - back up now;
 - download a single backup;
-- download everything: the database and every uploaded file, as one archive.
+- download everything: the database and every file you uploaded, as one archive. Pearson's PDFs are left out, because they download again when opened.
 
 From the command line, `npm run db:backup` makes a backup.
 
@@ -167,7 +169,9 @@ npm run db:generate  # after changing src/server/db/schema.ts
 
 The iPad-only version runs the same server routes inside the page. `src/local/router.ts` answers the page's `/api/` requests in place of Fastify, `src/local/sqlite.ts` runs SQLite through sql.js, and the database and files are kept in IndexedDB. The build flag `VITE_LOCAL=1` switches the client to it. `.github/workflows/ipad-pages.yml` builds it and publishes it on GitHub Pages.
 
-The end-to-end tests start their own server on port 4310 with an empty, temporary database and AI switched off. They write with a simulated pen, through Chromium's pen input, including pressure.
+The end-to-end tests start their own server on port 4310 with an empty, temporary database and AI switched off. They write with a simulated pen, through Chromium's pen input, including pressure. Pearson's PDFs are replaced by generated stand-ins with the same page counts (`tests/fixtures/pearsonStandIns.mjs`), so the tests never depend on Pearson's website.
+
+The Pearson catalogue is built by the scripts in `scripts/pearson/`. Its README lists the steps. After rebuilding it, the app updates the papers and questions on its next start, keeps your work, and adds questions only to papers that have none.
 
 ```
 src/shared     curriculum data, shared types, mastery rules
@@ -186,6 +190,8 @@ drizzle        database migrations
 - The pen was tested with Chromium's pen emulation, not a real Apple Pencil. Try it on your iPad before relying on it in an exam.
 - Offline use and adding to the Home Screen need HTTPS, or `localhost`.
 - M3 and S3 are not in the app.
+- The built-in questions were found and filed by a script, not by a person. Topics were matched automatically: if one looks wrong, change it with Edit on the question. A few questions have no examiner report pages or D1 answer book pages linked. Eight older papers have no text layer, so their questions are not indexed: index them with Claude from the paper's page, or add them by hand.
+- Pearson can move or remove a file. The app then says it could not download it, and you can upload your own copy.
 - There is one account. The app is meant for one person on their own server.
 
 ## Sources
