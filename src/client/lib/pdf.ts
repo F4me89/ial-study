@@ -23,14 +23,16 @@ export async function fileBytes(fileId: string): Promise<ArrayBuffer> {
   }
   if (!res.ok) {
     let message = res.status === 404 ? "The file was not found." : `The file could not be loaded (${res.status}).`;
+    let code: string | undefined;
     try {
       // The server explains failed downloads from Pearson in the reply.
-      const body = (await res.json()) as { error?: string };
+      const body = (await res.json()) as { error?: string; code?: string };
       if (body.error) message = body.error;
+      code = body.code;
     } catch {
       // not JSON
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code);
   }
   const data = await res.arrayBuffer();
   // The iPad-only version already keeps every file on the device, so it needs no second copy.

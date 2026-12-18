@@ -4,7 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { openDb } from "../../src/server/db/client";
 import { files, questions, resources, topics } from "../../src/server/db/schema";
 import { catalogueInfo, catalogueNeedsSeeding, seedPearsonCatalogue } from "../../src/server/services/catalogue";
-import { FileStorage, type BlobBackend, type Fetcher } from "../../src/server/services/storage";
+import { FetchFailure, FileStorage, type BlobBackend, type Fetcher } from "../../src/server/services/storage";
 import { listQuestions } from "../../src/server/services/questions";
 import { sha256 } from "../../src/server/lib/ids";
 import { HttpError } from "../../src/server/lib/http";
@@ -226,6 +226,45 @@ describe("official documents from Pearson", () => {
     const err = await add(s.storage, s.db).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).message).toMatch(/Could not download wma11.pdf from Pearson/);
+  });
+
+  it("says when the device cannot reach Pearson at all", async () => {
+    const { db, storage } = await setup(async () => {
+      throw new FetchFailure("Load failed", false);
+    });
+    db.insert(files).values({ id: "e".repeat(64), mime: "application/pdf", size: 1, originalName: "wbs11.pdf", storagePath: "", sourceUrl: "https://qualifications.pearson.com/x.pdf" }).run();
+    const err = (await storage.read("e".repeat(64)).catch((e: unknown) => e)) as HttpError;
+    expect(err.message).toMatch(/could not reach Pearson's website to download wbs11.pdf \(Load failed\)/);
+    expect(err.message).toMatch(/Upload the PDF/);
+    expect(err.code).toBe("download_failed");
+  });
+
+  it("takes the student's own copy of a Pearson PDF when the download fails", async () => {
+    const original = await pdf(3);
+    const id = sha256(original);
+    const { db, storage } = await setup(async () => {
+      throw new TypeError("blocked");
+    });
+    db.insert(files).values({ id, mime: "application/pdf", size: 1, originalName: "wma11.pdf", storagePath: "", pageCount: 3, sourceUrl: "https://qualifications.pearson.com/x.pdf" }).run();
+    db.insert(resources).values({ id: "r1", kind: "question_paper", title: "X", fileId: id, catalogueKey: "pearson:x.pdf", isOfficial: true }).run();
+    // A wrong file is refused by its page count.
+    await expect(storage.attach(id, Buffer.from(await pdf(5)))).rejects.toThrow(/has 5 pages, but wma11.pdf has 3/);
+    await expect(storage.attach(id, Buffer.from("not a pdf"))).rejects.toThrow(/not a valid PDF/);
+    await storage.attach(id, Buffer.from(original));
+    expect(await storage.isStored(id)).toBe(true);
+    expect((await storage.read(id))!.data.length).toBe(original.length);
+    expect(db.select().from(resources).where(eq(resources.id, "r1")).get()!.notes).toBeNull();
+  });
+
+  it("an ordinary upload of the same PDF fills in a Pearson document", async () => {
+    const original = await pdf(2);
+    const id = sha256(original);
+    const { db, storage } = await setup(async () => {
+      throw new TypeError("blocked");
+    });
+    db.insert(files).values({ id, mime: "application/pdf", size: 1, originalName: "x.pdf", storagePath: "", pageCount: 2, sourceUrl: "https://qualifications.pearson.com/x.pdf" }).run();
+    await storage.save(Buffer.from(original), "x.pdf", "application/pdf");
+    expect(await storage.isStored(id)).toBe(true);
   });
 
   it("keeps a changed file and warns that its pages may have moved", async () => {

@@ -313,6 +313,21 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     return { id, stored: true, downloaded: true };
   });
 
+  /** The student's own copy of a Pearson document the app could not download. */
+  app.post("/api/files/:id/upload", async (req) => {
+    const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
+    const up = await readUpload(req);
+    return storage.attach(id, up.data);
+  });
+
+  /** Where a file came from, for offering Pearson's own link when a download fails. */
+  app.get("/api/files/:id/info", async (req) => {
+    const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
+    const f = storage.get(id);
+    if (!f) throw notFound("File");
+    return { id: f.id, name: f.originalName, pageCount: f.pageCount, sourceUrl: f.sourceUrl, stored: await storage.isStored(id) };
+  });
+
   app.get("/api/files/:id", async (req, reply) => {
     const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
     const f = await storage.read(id);

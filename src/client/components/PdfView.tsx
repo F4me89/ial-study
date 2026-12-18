@@ -3,8 +3,8 @@ import clsx from "clsx";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, Plus, ScanLine } from "lucide-react";
 import { isCancel, loadPdf, renderPage, type PDFDocumentProxy } from "../lib/pdf";
 import { usePinchZoom } from "../lib/usePinchZoom";
-import { errorMessage } from "../lib/api";
-import { IconButton, Spinner } from "./ui";
+import { api, ApiError, errorMessage } from "../lib/api";
+import { Button, IconButton, Spinner } from "./ui";
 
 interface Props {
   fileId: string;
@@ -34,20 +34,27 @@ export function PdfView({ fileId, pageStart, pageEnd, height = "75vh", label, cl
   const slots = useRef(new Map<number, HTMLDivElement>());
 
   const [slow, setSlow] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setDoc(null);
     setError(null);
+    setDownloadFailed(false);
     setSlow(false);
     const t = setTimeout(() => alive && setSlow(true), 1500);
     loadPdf(fileId).finally(() => clearTimeout(t)).then(
       (d) => alive && setDoc(d),
-      (err) => alive && setError(errorMessage(err)),
+      (err) => {
+        if (!alive) return;
+        setError(errorMessage(err));
+        setDownloadFailed(err instanceof ApiError && err.code === "download_failed");
+      },
     );
     return () => {
       alive = false;
     };
-  }, [fileId]);
+  }, [fileId, attempt]);
 
   const pages = useMemo(() => {
     if (!doc) return [];
@@ -168,6 +175,7 @@ export function PdfView({ fileId, pageStart, pageEnd, height = "75vh", label, cl
       </div>
       <div ref={scroller} onScroll={onScroll} className="pdf-scroll relative min-h-0 flex-1 overflow-auto overscroll-contain">
         {error && <p className="m-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
+        {error && downloadFailed && <DownloadFallback fileId={fileId} onStored={() => setAttempt((n) => n + 1)} />}
         {!doc && !error && (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <Spinner />
@@ -248,5 +256,73 @@ export function PageCanvas({ doc, pageNumber, cssWidth, root, className }: { doc
       <canvas ref={canvas} className={clsx("absolute inset-0 h-full w-full", className)} aria-label={`Page ${pageNumber}`} />
       {failed && <span className="absolute inset-x-2 top-2 rounded bg-rose-50 p-2 text-xs text-rose-800">Page {pageNumber} could not be drawn: {failed}</span>}
     </>
+  );
+}
+
+/** When a Pearson PDF cannot be downloaded: try again, open Pearson's copy, or upload one saved from it. */
+function DownloadFallback({ fileId, onStored }: { fileId: string; onStored: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [info, setInfo] = useState<{ name: string; sourceUrl: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.get<{ name: string; sourceUrl: string | null }>(`/api/files/${fileId}/info`).then((i) => alive && setInfo(i), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [fileId]);
+
+  const upload = async (file: File) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      await api.upload(`/api/files/${fileId}/upload`, form);
+      onStored();
+    } catch (err) {
+      setProblem(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-4 mb-4 space-y-3 text-sm">
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={onStored}>
+          Try again
+        </Button>
+        {info?.sourceUrl && (
+          <a href={info.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+            Open it on Pearson's website
+          </a>
+        )}
+        <Button size="sm" variant="primary" loading={busy} onClick={() => input.current?.click()}>
+          Upload the PDF
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          className="hidden"
+          data-testid="pearson-upload-input"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void upload(f);
+          }}
+        />
+      </div>
+      <p className="text-slate-600 dark:text-slate-400">
+        To upload: open it on Pearson's website, tap the share button, choose Save to Files, then come back and tap Upload the PDF{info ? ` and pick ${info.name}` : ""}. It then stays on this device.
+      </p>
+      {problem && (
+        <p className="text-rose-700 dark:text-rose-400" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }

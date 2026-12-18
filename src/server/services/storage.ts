@@ -21,11 +21,46 @@ export interface BlobBackend {
 /** Downloads a file's bytes. Swapped out in tests. */
 export type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; contentType: string; data: Uint8Array }>;
 
+/** A download that failed before Pearson's reply could be read. */
+export class FetchFailure extends Error {
+  constructor(
+    message: string,
+    /** In a browser: whether Pearson's site answered at all. null when unknown. */
+    public reachable: boolean | null,
+  ) {
+    super(message);
+  }
+}
+
+const inBrowser = typeof window !== "undefined";
+
 export const defaultFetcher: Fetcher = async (url) => {
-  const res = await fetch(url, { redirect: "follow" });
+  let res: Response;
+  try {
+    // In a browser: no cookies, and never a stale copy from the browser's cache.
+    res = await fetch(url, inBrowser ? { redirect: "follow", credentials: "omit", cache: "no-store" } : { redirect: "follow" });
+  } catch (err) {
+    throw new FetchFailure(err instanceof Error ? err.message : String(err), await answers(url));
+  }
   const data = new Uint8Array(await res.arrayBuffer());
   return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type") ?? "", data };
 };
+
+/**
+ * Whether a site answers at all. A browser lets a page send an opaque request even when it may
+ * not read the reply, so this tells a blocked connection apart from a reply the browser refused.
+ */
+async function answers(url: string): Promise<boolean | null> {
+  if (!inBrowser) return null;
+  try {
+    await fetch(url, { method: "HEAD", mode: "no-cors", credentials: "omit", cache: "no-store" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const UPLOAD_HINT = "You can open it on Pearson's website, save it to Files, then choose Upload the PDF here.";
 
 export class FileStorage {
   /** Downloads in progress, so two pages asking for the same paper share one download. */
@@ -44,6 +79,12 @@ export class FileStorage {
     if (mime === "application/pdf" && Buffer.from(data.subarray(0, 5)).toString("latin1") !== "%PDF-") throw badRequest("The file is not a valid PDF.");
     const id = sha256(data);
     const existing = this.db.select().from(files).where(eq(files.id, id)).get();
+    // The same file as a Pearson document that has not been downloaded yet: keep these bytes for it.
+    if (existing && !existing.storagePath) {
+      const storagePath = await this.backend.write(id, existing.mime, data);
+      this.db.update(files).set({ storagePath, size: data.length }).where(eq(files.id, id)).run();
+      return this.get(id)!;
+    }
     if (existing) return existing;
     const storagePath = await this.backend.write(id, mime, data);
     let pageCount: number | null = null;
@@ -64,6 +105,29 @@ export class FileStorage {
     if (!data && row.sourceUrl) data = await this.download(row.id);
     if (!data) return null;
     return { data: Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength), mime: row.mime, name: row.originalName };
+  }
+
+  /**
+   * Keeps a PDF the student saved from Pearson's website as the bytes of a Pearson document, for
+   * when the app cannot download it itself. The page count must match, so a wrong file is refused.
+   */
+  async attach(id: string, data: Buffer) {
+    const row = this.get(id);
+    if (!row) throw notFound("File");
+    if (Buffer.from(data.subarray(0, 5)).toString("latin1") !== "%PDF-") throw badRequest("The file is not a valid PDF.");
+    if (data.length > MAX_UPLOAD_BYTES) throw badRequest("File is larger than 60 MB.");
+    const pages = await pdfPageCount(data);
+    if (row.pageCount && pages !== row.pageCount)
+      throw badRequest(`That PDF has ${pages} pages, but ${row.originalName} has ${row.pageCount}. Check that you chose ${row.originalName}.`);
+    const storagePath = await this.backend.write(id, row.mime, data);
+    this.db.update(files).set({ storagePath, size: data.length }).where(eq(files.id, id)).run();
+    if (sha256(data) !== id)
+      this.db
+        .update(resources)
+        .set({ notes: "This copy differs from the one the question index was made from. Check that the question pages line up." })
+        .where(eq(resources.fileId, id))
+        .run();
+    return { id, stored: true };
   }
 
   /** True when the bytes are stored on this device (or server), so the file opens without a download. */
@@ -92,19 +156,23 @@ export class FileStorage {
     let res: Awaited<ReturnType<Fetcher>>;
     try {
       res = await this.fetcher(row.sourceUrl);
-    } catch {
-      throw new HttpError(
-        502,
-        `Could not download ${name} from Pearson. Check the internet connection and try again.`,
-        "download_failed",
-      );
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
+      const reachable = err instanceof FetchFailure ? err.reachable : null;
+      const message =
+        reachable === false
+          ? `This device could not reach Pearson's website to download ${name}${detail}. Check the internet connection. A school-managed iPad, a content blocker, a VPN or iCloud Private Relay can also block qualifications.pearson.com.`
+          : reachable === true
+            ? `Pearson's website answered, but the browser did not let the app read ${name}${detail}. Try again later.`
+            : `Could not download ${name} from Pearson${detail}. Check the internet connection and try again.`;
+      throw new HttpError(502, `${message} ${UPLOAD_HINT}`, "download_failed");
     }
     const looksLikePdf = res.data.length > 4 && String.fromCharCode(...res.data.subarray(0, 5)) === "%PDF-";
     if (!res.ok || !looksLikePdf) {
       throw new HttpError(
         502,
         `Pearson did not return ${name} (${res.ok ? "the reply was not a PDF" : `status ${res.status}`}). ` +
-          "Pearson may have moved or restricted it. You can open the past papers page on Pearson's website and upload the PDF yourself.",
+          `Pearson may have moved or restricted it. ${UPLOAD_HINT}`,
         "download_failed",
       );
     }

@@ -1,3 +1,4 @@
+import { PEARSON_BASE, standInFor } from "../fixtures/pearsonStandIns.mjs";
 import { api, expect, expectServerStrokes, expectStrokes, inkSurface, pencil, scrollToTop, test, usePearsonStandIns, wave } from "./helpers";
 
 // Pearson's papers, mark schemes and examiner reports are built in. The PDFs themselves are
@@ -97,4 +98,22 @@ test("typed answers to official questions need no workspace", async ({ page }) =
   await page.getByPlaceholder("Write your answer.").fill("Price elasticity of demand measures how much demand responds to a change in price.");
   await page.getByRole("button", { name: "Save answer" }).click();
   await expect.poll(async () => (await api(page, "GET", `/api/questions/${q.id}`)).attempts.length).toBe(1);
+});
+
+test("when Pearson cannot be reached, the PDF can be uploaded instead", async ({ page, errors }) => {
+  test.skip(process.env.IAL_TARGET !== "local", "The iPad build downloads in the page, where the connection can be blocked.");
+  errors.allow(/Failed to load resource|502|could not reach Pearson/);
+  await page.route(`${PEARSON_BASE}/**`, (route) => route.abort("internetdisconnected"));
+  await page.goto("/");
+  const listed = await api(page, "GET", "/api/resources?unitId=WDM11");
+  const paper = listed.find((r: any) => r.kind === "question_paper" && r.catalogueKey);
+  await page.goto(`/papers/${paper.id}`);
+  await expect(page.getByText(/could not reach Pearson's website/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: "Open it on Pearson's website" })).toHaveAttribute("href", /qualifications\.pearson\.com/);
+
+  const file = await api(page, "GET", `/api/files/${paper.fileId}/info`);
+  const bytes = await standInFor(file.sourceUrl);
+  await page.getByTestId("pearson-upload-input").setInputFiles({ name: file.name, mimeType: "application/pdf", buffer: Buffer.from(bytes!) });
+  await expect(page.locator('canvas[aria-label="Page 1"]').first()).toBeVisible({ timeout: 20_000 });
+  expect((await api(page, "GET", `/api/files/${paper.fileId}/info`)).stored).toBe(true);
 });
