@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { startLocalServer } from "../../src/local/server";
@@ -11,6 +11,82 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 function call(server: Awaited<ReturnType<typeof startLocalServer>>, method: string, url: string, body?: unknown) {
   return server.handle(new Request(`http://local${url}`, { method, headers: body ? { "content-type": "application/json", "x-ial-client": "1" } : { "x-ial-client": "1" }, body: body ? JSON.stringify(body) : undefined }));
 }
+
+describe("Pearson relay setting", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const RELAY = "https://ial-relay.student.workers.dev";
+  const pdf = () => new Response("%PDF-1.4 test", { headers: { "content-type": "application/pdf" } });
+
+  async function start(fetchStub: (url: string) => Promise<Response>) {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(String(url));
+      return fetchStub(String(url));
+    });
+    const kv = memoryKv();
+    const server = await startLocalServer({ persistence: memoryPersistence(), kv, fontLoader });
+    const listed = (await (await call(server, "GET", "/api/resources?unitId=WBI11")).json()) as any[];
+    const id = listed.find((r) => r.kind === "question_paper" && r.catalogueKey).fileId as string;
+    return { server, kv, asked, id };
+  }
+
+  it("saves a relay only after it returns a Pearson file, and then downloads through it", async () => {
+    const { server, asked, id } = await start(async (url) => {
+      if (url.startsWith(RELAY)) return pdf();
+      throw new TypeError("Load failed");
+    });
+    const saved = await call(server, "PATCH", "/api/local/relay", { url: "ial-relay.student.workers.dev/some/page?x=1" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ pearsonRelay: RELAY });
+    expect(asked[0]).toMatch(/^https:\/\/ial-relay\.student\.workers\.dev\/content\/dam\/pdf\/International.*\.pdf$/);
+    expect(((await (await call(server, "GET", "/api/local/state")).json()) as any).pearsonRelay).toBe(RELAY);
+    asked.length = 0;
+    expect((await call(server, "POST", `/api/files/${id}/download`)).status).toBe(200);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.startsWith(`${RELAY}/content/dam/pdf/`)).toBe(true);
+    await call(server, "PATCH", "/api/local/relay", { url: null });
+    expect(((await (await call(server, "GET", "/api/local/state")).json()) as any).pearsonRelay).toBeNull();
+    server.close();
+  });
+
+  it("refuses addresses that do not work and says why", async () => {
+    let reply: () => Promise<Response> = async () => {
+      throw new TypeError("Load failed");
+    };
+    const { server, kv } = await start(() => reply());
+    const attempt = async (url: string) => {
+      const res = await call(server, "PATCH", "/api/local/relay", { url });
+      expect(res.status).toBe(400);
+      return JSON.stringify(await res.json());
+    };
+    expect(await attempt("http://x.workers.dev")).toMatch(/must start with https/);
+    expect(await attempt("https://dash.cloudflare.com/abc")).toMatch(/Cloudflare dashboard/);
+    expect(await attempt("https://qualifications.pearson.com")).toMatch(/Pearson's website/);
+    expect(await attempt(RELAY)).toMatch(/can take a few minutes to start/);
+    reply = async () => new Response("<html>", { headers: { "content-type": "text/html" } });
+    expect(await attempt(RELAY)).toMatch(/not a PDF/);
+    reply = async () => new Response("Pearson answered with status 403.", { status: 403, headers: { "content-type": "text/plain" } });
+    expect(await attempt(RELAY)).toMatch(/status 403\).*It said: Pearson answered with status 403/);
+    expect(kv.getItem("ial.local.relay")).toBeNull();
+    server.close();
+  });
+
+  it("falls back to Pearson when the relay is down, and names the relay when both fail", async () => {
+    let direct = true;
+    const { server, kv, id } = await start(async (url) => {
+      if (!url.startsWith(RELAY) && direct) return pdf();
+      throw new TypeError("Load failed");
+    });
+    kv.setItem("ial.local.relay", RELAY);
+    expect((await call(server, "POST", `/api/files/${id}/download`)).status).toBe(200);
+    direct = false;
+    const other = ((await (await call(server, "GET", "/api/resources?unitId=WBI12")).json()) as any[]).find((r) => r.kind === "question_paper" && r.catalogueKey).fileId;
+    const failed = await call(server, "POST", `/api/files/${other}/download`);
+    expect(failed.status).toBe(502);
+    expect(JSON.stringify(await failed.json())).toMatch(/Your Pearson relay did not answer/);
+    server.close();
+  });
+});
 
 describe("iPad-only server", () => {
   it("opens with no sign-in and saves a change before answering", async () => {

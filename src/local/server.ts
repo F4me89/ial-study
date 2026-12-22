@@ -3,7 +3,7 @@ import { count, eq, isNotNull } from "drizzle-orm";
 import type { AppConfig } from "../server/config";
 import type { AppContext } from "../server/app";
 import { AiService, type ClaudeClient } from "../server/ai/service";
-import { FileStorage, type BlobBackend } from "../server/services/storage";
+import { FileStorage, relayFetcher, viaRelay, type BlobBackend } from "../server/services/storage";
 import { setPdfFontLoader } from "../server/services/pdfExport";
 import { recomputeAll } from "../server/services/progress";
 import { pruneSyncOps } from "../server/services/ink";
@@ -40,6 +40,7 @@ export interface KeyValue {
 }
 
 const AI_KEY = "ial.local.ai";
+const RELAY_KEY = "ial.local.relay";
 const BACKUP_KEY = "ial.local.lastBackup";
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
 
@@ -56,6 +57,20 @@ function readPrefs(kv: KeyValue): AiPrefs {
   } catch {
     return { apiKey: null, model: DEFAULT_MODEL, refusalFallback: "off" };
   }
+}
+
+/** Reduces what the student pasted to the relay's address, for example https://ial-relay.name.workers.dev. */
+function relayOrigin(text: string): string {
+  let url: URL;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    throw badRequest("That is not a web address. It looks like https://ial-relay.your-name.workers.dev.");
+  }
+  if (url.protocol !== "https:" || !url.hostname.includes(".")) throw badRequest("The address must start with https:// and look like https://ial-relay.your-name.workers.dev.");
+  if (url.hostname === "dash.cloudflare.com") throw badRequest("That is the Cloudflare dashboard. Paste the relay's own address, which ends in workers.dev.");
+  if (url.hostname.endsWith("pearson.com")) throw badRequest("That is Pearson's website. Paste your relay's address, which ends in workers.dev.");
+  return url.origin;
 }
 
 export interface LocalServer {
@@ -120,7 +135,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     browser: true,
   };
   const ai = new AiService(config, db, opts.aiClient);
-  const storage = new FileStorage(db, persistence.backend);
+  const storage = new FileStorage(db, persistence.backend, relayFetcher(() => kv.getItem(RELAY_KEY)));
   const ctx: AppContext = { config, db, ai, storage };
   if (opts.fontLoader) setPdfFontLoader(opts.fontLoader);
 
@@ -168,6 +183,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
       refusalFallback: config.refusalFallback,
       keySaved: Boolean(p.apiKey),
       keyEnding: p.apiKey ? p.apiKey.slice(-4) : null,
+      pearsonRelay: kv.getItem(RELAY_KEY),
       lastBackupAt: kv.getItem(BACKUP_KEY),
       hasWork: n(attempts) + n(workspaceDocuments) + n(filesTable) > 0,
     };
@@ -193,6 +209,34 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     if (input.refusalFallback) p.refusalFallback = config.refusalFallback = input.refusalFallback;
     kv.setItem(AI_KEY, JSON.stringify(p));
     return ai.status();
+  });
+
+  app.patch("/api/local/relay", async (req) => {
+    const input = body(req as never, z.object({ url: z.string().trim().max(300).nullable() }));
+    if (!input.url) {
+      kv.removeItem(RELAY_KEY);
+      return { pearsonRelay: null };
+    }
+    const relay = relayOrigin(input.url);
+    // Saved only after it has fetched a real Pearson file, so a saved relay is one that works.
+    const sample = db.select({ url: filesTable.sourceUrl, pages: filesTable.pageCount }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).orderBy(filesTable.size).limit(1).get();
+    if (!sample?.url) throw badRequest("The Pearson papers are not set up on this device yet. Close the app, open it again and retry.");
+    let res: Response;
+    try {
+      res = await fetch(viaRelay(relay, sample.url), { credentials: "omit" });
+    } catch (err) {
+      throw badRequest(
+        `${relay} did not answer in a way the app can read (${err instanceof Error ? err.message : String(err)}). A new relay can take a few minutes to start. Check the address, then try again.`,
+      );
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const pdf = String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-";
+    if (!res.ok || !pdf) {
+      const said = !pdf && (res.headers.get("content-type") ?? "").startsWith("text/plain") ? ` It said: ${new TextDecoder().decode(bytes.subarray(0, 200))}` : "";
+      throw badRequest(`${relay} answered, but did not return a Pearson paper (${res.ok ? "the reply was not a PDF" : `status ${res.status}`}).${said}`);
+    }
+    kv.setItem(RELAY_KEY, relay);
+    return { pearsonRelay: relay };
   });
 
   const handle = async (request: Request) => {

@@ -100,11 +100,27 @@ To restore, on this iPad or a new one:
 
 If the file is not a backup from this app, or is damaged, the app says so and nothing changes.
 
+## Make Pearson papers load by themselves
+
+Safari does not let the app read files straight from Pearson's website. Pearson's replies normally tell browsers that any site may read them, but they leave that out when a request carries a Priority header. Safari adds that header to its requests and an app cannot remove it.
+
+The way round it is a relay: a small free program in your own Cloudflare account that asks Pearson for the file and passes it to the app. Set it up once. You need a free Cloudflare account and your GitHub account.
+
+1. In the app, open **Settings**, then **Pearson papers**, and tap **Cloudflare setup page**. If sign-in misbehaves there, open the page in Safari itself.
+2. Sign in to Cloudflare or make an account, and connect GitHub when it asks. Cloudflare copies the `relay` folder into a new repository of yours.
+3. Leave the settings as they are and start the deployment. It takes a minute or two.
+4. Copy the relay's address. It ends in `workers.dev`.
+5. Paste it into **Relay address** and tap **Check and save**. The app downloads one Pearson file through it before saving. A new relay can take a few minutes to answer, so try again if the first check fails.
+
+The relay fetches only Pearson's public International A Level PDFs, answers only this app, and stores nothing. It never receives your work or your API key. Cloudflare's free plan allows 100,000 requests a day, and each paper is one request. The address is not in backup files, so paste it again after moving to another iPad.
+
+Without a relay, a paper that will not load shows **Upload the PDF**: open the paper on Pearson's website, save it to Files, then upload it once.
+
 ## Past papers and official questions
 
 Pearson's past papers, mark schemes and examiner reports for every unit are built in, from 2016 to 2025. The first time the app opens, it shows "Adding the Pearson past papers" for a few seconds while it sets them up. It does the same after an update that adds papers. Your work is kept.
 
-- **Past papers** lists them by unit, newest first. Each PDF downloads from Pearson's website the first time you open it, then stays on the iPad. To use a unit's papers without a connection, tap **Save for offline** on that unit. One unit's papers take about 25 to 140 MB.
+- **Past papers** lists them by unit, newest first. With the relay set up, each PDF downloads the first time you open it, then stays on the iPad. To use a unit's papers without a connection, tap **Save for offline** on that unit. One unit's papers take about 25 to 140 MB.
 - **Question bank** has every question on its own, filed under a specification topic. Choose a unit and a topic to practise that topic.
 - On a question, **Answer by hand** opens the printed question pages with a lined page to write on. **Type an answer** lets you type instead. In the workspace, **Submit** lets you add a typed answer next to your writing.
 - **View the official mark scheme** shows Pearson's mark scheme pages for that question. **View the examiner report** shows what examiners wrote about it.

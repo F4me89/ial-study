@@ -4,7 +4,8 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, Plus, ScanLine 
 import { isCancel, loadPdf, renderPage, type PDFDocumentProxy } from "../lib/pdf";
 import { usePinchZoom } from "../lib/usePinchZoom";
 import { api, ApiError, errorMessage } from "../lib/api";
-import { Button, IconButton, Spinner } from "./ui";
+import { LOCAL } from "../lib/mode";
+import { Button, IconButton, LinkButton, Spinner } from "./ui";
 
 interface Props {
   fileId: string;
@@ -294,6 +295,11 @@ function DownloadFallback({ fileId, onStored }: { fileId: string; onStored: () =
         <Button size="sm" onClick={onStored}>
           Try again
         </Button>
+        {LOCAL && (
+          <LinkButton to="/settings" size="sm">
+            Set up paper downloads
+          </LinkButton>
+        )}
         {info?.sourceUrl && (
           <a href={info.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
             Open it on Pearson's website

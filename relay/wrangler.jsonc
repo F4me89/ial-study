@@ -1,0 +1,8 @@
+{
+  "name": "ial-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  // The address the app is opened from. Change it if you publish your own copy of the app.
+  "vars": { "ALLOWED_ORIGIN": "https://f4me89.github.io" }
+}

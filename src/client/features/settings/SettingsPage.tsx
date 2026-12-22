@@ -12,7 +12,7 @@ import type { AiStatus, BackupInfo, ModelCheck, Settings, UsageRow } from "../..
 import { Button, Card, ErrorNote, Field, Input, PageHeader, PageLoading, Segmented, Select, Toggle } from "../../components/ui";
 import { DEFAULT_PEN_WIDTH, INK_COLORS, PEN_WIDTHS } from "../workspace/presets";
 import { LOCAL } from "../../lib/mode";
-import { LocalAiKey, LocalBackupSection } from "./LocalSections";
+import { LocalAiKey, LocalBackupSection, LocalPearsonSection } from "./LocalSections";
 
 const FEATURE_LABELS: Record<string, string> = {
   tutor: "Tutor",
@@ -36,6 +36,7 @@ export function SettingsPage() {
       <ErrorNote error={settings.error} className="mb-4" />
       <div className="space-y-5">
         <AiSection />
+        {LOCAL && <LocalPearsonSection />}
         <Preferences settings={settings.data ?? {}} />
         <Card title="Subjects and units">
           <p className="text-sm text-slate-600 dark:text-slate-400">

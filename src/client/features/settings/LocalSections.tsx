@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, KeyRound, Share, Upload } from "lucide-react";
+import { Archive, CloudDownload, KeyRound, Share, Upload } from "lucide-react";
 import { api } from "../../lib/api";
 import { saveBlob } from "../../lib/download";
 import { fmtDateTime, relative } from "../../lib/format";
@@ -14,6 +14,8 @@ export interface LocalState {
   refusalFallback: "off" | "default";
   keySaved: boolean;
   keyEnding: string | null;
+  /** The address of the student's relay for Pearson papers, once it has been checked. */
+  pearsonRelay: string | null;
   lastBackupAt: string | null;
   hasWork: boolean;
 }
@@ -102,6 +104,74 @@ export function LocalAiKey() {
       </div>
       <ErrorNote error={update.error} />
     </div>
+  );
+}
+
+const DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url=https://github.com/F4me89/ial-study/tree/main/relay";
+
+/** Setting up the student's own relay, which Safari needs to read Pearson's PDFs. */
+export function LocalPearsonSection() {
+  const qc = useQueryClient();
+  const state = useLocalState();
+  const [url, setUrl] = useState("");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.patch<{ pearsonRelay: string | null }>("/api/local/relay", { url: value }),
+    onSuccess: () => {
+      setUrl("");
+      void qc.invalidateQueries({ queryKey: ["local-state"] });
+    },
+  });
+  const relay = state.data?.pearsonRelay ?? null;
+  return (
+    <Card title="Pearson papers">
+      <div className="space-y-3 text-sm" id="pearson-papers">
+        <div className="flex items-start gap-3">
+          <CloudDownload className="mt-0.5 size-5 shrink-0 text-slate-400" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="font-medium break-words">{relay ? `Papers download through ${relay}.` : "Paper downloads are not set up."}</div>
+            <p className="text-slate-600 dark:text-slate-400">
+              Safari does not let this app read files straight from Pearson's website. A relay is a small free program in your own Cloudflare account that fetches a paper from Pearson and passes it to this app. It cannot see your
+              work or your API key.
+            </p>
+          </div>
+        </div>
+        {!relay && (
+          <ol className="list-decimal space-y-1 pl-5 text-slate-700 dark:text-slate-300">
+            <li>
+              Open the{" "}
+              <a href={DEPLOY_URL} target="_blank" rel="noreferrer" className="text-indigo-700 underline dark:text-indigo-300">
+                Cloudflare setup page
+              </a>{" "}
+              and sign in, or make a free account.
+            </li>
+            <li>Connect your GitHub account when it asks. Cloudflare puts a copy of the relay there. Leave the other boxes as they are and start the deployment.</li>
+            <li>When it finishes, copy the address that ends in workers.dev.</li>
+            <li>Paste it here. The app downloads one Pearson file to check it before saving.</li>
+          </ol>
+        )}
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (url.trim()) save.mutate(url.trim());
+          }}
+        >
+          <Field label={relay ? "Replace the relay address" : "Relay address"} className="min-w-64 flex-1">
+            {(id) => <Input id={id} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="https://ial-relay.your-name.workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} />}
+          </Field>
+          <Button type="submit" variant="primary" disabled={!url.trim()} loading={save.isPending && save.variables !== null}>
+            Check and save
+          </Button>
+          {relay && (
+            <Button variant="danger" loading={save.isPending && save.variables === null} onClick={() => save.mutate(null)}>
+              Remove
+            </Button>
+          )}
+        </form>
+        {save.data?.pearsonRelay && <Notice tone="success">It works. Papers, mark schemes and examiner reports now load when you open them.</Notice>}
+        <ErrorNote error={save.error} />
+      </div>
+    </Card>
   );
 }
 

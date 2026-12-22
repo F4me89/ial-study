@@ -1,0 +1,13 @@
+{
+  "name": "ial-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fetches Pearson's public exam PDFs for the IAL Study iPad app.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.2"
+  }
+}

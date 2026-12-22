@@ -117,3 +117,30 @@ test("when Pearson cannot be reached, the PDF can be uploaded instead", async ({
   await expect(page.locator('canvas[aria-label="Page 1"]').first()).toBeVisible({ timeout: 20_000 });
   expect((await api(page, "GET", `/api/files/${paper.fileId}/info`)).stored).toBe(true);
 });
+
+test("a relay makes papers load when the browser may not read Pearson's replies", async ({ page, errors }) => {
+  test.skip(process.env.IAL_TARGET !== "local", "Only the iPad build downloads in the page.");
+  errors.allow(/Failed to load resource|502|400|CORS policy|did not let the app read|did not answer/);
+  const RELAY = "https://ial-relay.student.workers.dev";
+  // Pearson as Safari sees it: the file arrives without permission for the app to read it.
+  // (Playwright adds the permission itself when a reply has none, so this one names another site.)
+  await page.route(`${PEARSON_BASE}/**`, async (route) => route.fulfill({ status: 200, contentType: "application/pdf", headers: { "access-control-allow-origin": "https://another-site.example" }, body: Buffer.from((await standInFor(route.request().url()))!) }));
+  await page.route(`${RELAY}/**`, async (route) => {
+    const bytes = await standInFor(PEARSON_BASE + new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 200, contentType: "application/pdf", body: Buffer.from(bytes!), headers: { "access-control-allow-origin": "*" } });
+  });
+  await page.goto("/");
+  const listed = await api(page, "GET", "/api/resources?unitId=WDM11");
+  const paper = listed.find((r: any) => r.kind === "question_paper" && r.catalogueKey);
+  await page.goto(`/papers/${paper.id}`);
+  await expect(page.getByText(/Safari did not let the app read/).first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("link", { name: "Set up paper downloads" }).click();
+  await expect(page.getByRole("link", { name: "Cloudflare setup page" })).toHaveAttribute("href", /^https:\/\/deploy\.workers\.cloudflare\.com\/\?url=/);
+  await page.getByLabel("Relay address").fill(`${RELAY}/`);
+  await page.getByRole("button", { name: "Check and save" }).click();
+  await expect(page.getByText(`Papers download through ${RELAY}.`)).toBeVisible();
+  await expect(page.getByText(/^It works\./)).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.goto(`/papers/${paper.id}`);
+  await expect(page.locator('canvas[aria-label="Page 1"]').first()).toBeVisible({ timeout: 20_000 });
+});

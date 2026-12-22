@@ -34,17 +34,52 @@ export class FetchFailure extends Error {
 
 const inBrowser = typeof window !== "undefined";
 
+async function get(url: string) {
+  // No cache option here: "no-store" and "no-cache" add headers that make Pearson leave out the
+  // permission a browser needs before it lets the app read the reply.
+  const res = await fetch(url, inBrowser ? { redirect: "follow", credentials: "omit" } : { redirect: "follow" });
+  const data = new Uint8Array(await res.arrayBuffer());
+  return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type") ?? "", data };
+}
+
 export const defaultFetcher: Fetcher = async (url) => {
-  let res: Response;
   try {
-    // In a browser: no cookies, and never a stale copy from the browser's cache.
-    res = await fetch(url, inBrowser ? { redirect: "follow", credentials: "omit", cache: "no-store" } : { redirect: "follow" });
+    return await get(url);
   } catch (err) {
     throw new FetchFailure(err instanceof Error ? err.message : String(err), await answers(url));
   }
-  const data = new Uint8Array(await res.arrayBuffer());
-  return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type") ?? "", data };
 };
+
+/** The address of a Pearson file on the student's own relay (see relay/). */
+export function viaRelay(relay: string, url: string): string {
+  return relay + new URL(url).pathname;
+}
+
+/**
+ * Downloads through the student's relay when one is saved. Safari adds a Priority header that makes
+ * Pearson's replies unreadable to the app, so on an iPad the direct request usually fails.
+ */
+export function relayFetcher(relay: () => string | null): Fetcher {
+  return async (url) => {
+    const base = relay();
+    if (!base) return defaultFetcher(url);
+    let first: Awaited<ReturnType<Fetcher>> | null = null;
+    let problem = "";
+    try {
+      first = await get(viaRelay(base, url));
+      if (first.ok) return first;
+    } catch (err) {
+      problem = err instanceof Error ? err.message : String(err);
+    }
+    // The relay may be down or out of its daily allowance: the direct request can still work.
+    try {
+      return await get(url);
+    } catch {
+      if (first) return first;
+      throw new RelayFailure(problem);
+    }
+  };
+}
 
 /**
  * Whether a site answers at all. A browser lets a page send an opaque request even when it may
@@ -53,12 +88,15 @@ export const defaultFetcher: Fetcher = async (url) => {
 async function answers(url: string): Promise<boolean | null> {
   if (!inBrowser) return null;
   try {
-    await fetch(url, { method: "HEAD", mode: "no-cors", credentials: "omit", cache: "no-store" });
+    await fetch(url, { method: "HEAD", mode: "no-cors", credentials: "omit" });
     return true;
   } catch {
     return false;
   }
 }
+
+/** Neither the student's relay nor Pearson's site could be read. */
+export class RelayFailure extends Error {}
 
 const UPLOAD_HINT = "You can open it on Pearson's website, save it to Files, then choose Upload the PDF here.";
 
@@ -160,10 +198,12 @@ export class FileStorage {
       const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
       const reachable = err instanceof FetchFailure ? err.reachable : null;
       const message =
-        reachable === false
+        err instanceof RelayFailure
+          ? `Your Pearson relay did not answer, so ${name} could not be downloaded${detail}. Check the internet connection, then check the relay in Settings under Pearson papers.`
+          : reachable === false
           ? `This device could not reach Pearson's website to download ${name}${detail}. Check the internet connection. A school-managed iPad, a content blocker, a VPN or iCloud Private Relay can also block qualifications.pearson.com.`
           : reachable === true
-            ? `Pearson's website answered, but the browser did not let the app read ${name}${detail}. Try again later.`
+            ? `Pearson's website answered, but Safari did not let the app read ${name}${detail}. To make papers load by themselves, set up the free relay in Settings under Pearson papers.`
             : `Could not download ${name} from Pearson${detail}. Check the internet connection and try again.`;
       throw new HttpError(502, `${message} ${UPLOAD_HINT}`, "download_failed");
     }
