@@ -1,0 +1,10 @@
+{
+  // Lets a Cloudflare project connected to this whole repository deploy the Pearson relay.
+  // The relay folder has its own copy of these settings for the Deploy to Cloudflare link.
+  "name": "ial-study",
+  "main": "relay/src/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  // The address the app is opened from. Change it if you publish your own copy of the app.
+  "vars": { "ALLOWED_ORIGIN": "https://f4me89.github.io" }
+}
