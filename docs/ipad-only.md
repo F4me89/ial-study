@@ -128,6 +128,12 @@ Pearson's past papers, mark schemes and examiner reports for every unit are buil
 - The topics were matched by a script. If one looks wrong, tap **Edit** on the question and change it.
 - Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Past papers page.
 
+## MadAsMaths
+
+Maths and further maths topics link to free practice booklets on madasmaths.com, by Dr Trifon Madas. They are at the bottom of a topic's **Practice** tab. Each unit page links to the closest practice papers. Decision Maths has none, because the site does not cover it.
+
+The booklets open on the MadAsMaths site, because its terms do not allow copies on other sites. You may download them for yourself: save one to Files and upload it under **Past papers** to write on it in the app.
+
 ## Storage space
 
 The app keeps the database, your uploaded PDFs and the Pearson PDFs you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.

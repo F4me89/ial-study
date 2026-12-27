@@ -15,6 +15,7 @@ import { PracticeDialog } from "../questions/PracticeDialog";
 import { GenerateDialog } from "../questions/GenerateDialog";
 import { CardEditor } from "../flashcards/CardEditor";
 import { LessonView } from "./LessonView";
+import { MadBooklets } from "./MadAsMaths";
 
 type Tab = "lesson" | "spec" | "practice" | "cards" | "notes" | "mistakes";
 
@@ -291,6 +292,7 @@ function PracticeTab({ d }: { d: TopicDetail }) {
           No questions yet. Upload a past paper under <Link to="/papers" className="underline">Past papers</Link> and index it, or generate practice questions with Claude.
         </Notice>
       )}
+      <MadBooklets unitId={d.unit.id} topicCode={d.topic.code} />
       <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [d.unit.id], topicIds: [d.topic.id], count: 4 }} />
       <GenerateDialog open={generate} onClose={() => setGenerate(false)} unitId={d.unit.id} topicIds={[d.topic.id]} />
     </div>

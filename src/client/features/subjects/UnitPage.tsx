@@ -10,6 +10,7 @@ import type { UnitDetail, UnitTopic } from "../../lib/types";
 import { LevelBadge, MasteryChip, VerificationBadge } from "../../components/badges";
 import { MasteryBar } from "../../components/MasteryBar";
 import { Button, Card, ConfirmButton, ErrorNote, Field, IconButton, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Select, Stat, Textarea } from "../../components/ui";
+import { MadPapers } from "./MadAsMaths";
 import { PracticeDialog } from "../questions/PracticeDialog";
 
 export function UnitPage() {
@@ -156,6 +157,7 @@ export function UnitPage() {
       >
         <TopicTree topics={topics} unitId={unit.id} />
       </Card>
+      <MadPapers unitId={unit.id} />
 
       <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [unit.id] }} />
       <AddTopicDialog open={addTopic} onClose={() => setAddTopic(false)} unitId={unit.id} topics={topics} />
