@@ -183,20 +183,23 @@ export function Field({ label, hint, error, children, className }: { label: Reac
   );
 }
 
+/** Controls fill their row, unless the page gives a width: two width classes together would let the wrong one win. */
+const fill = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? className : clsx("w-full", className));
+
 const inputClass =
-  "w-full rounded-xl border border-slate-300 bg-white px-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-2 focus:outline-indigo-500/30 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800";
+  "rounded-xl border border-slate-300 bg-white px-3 text-[15px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-2 focus:outline-indigo-500/30 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={clsx(inputClass, "h-10 touch-target", className)} {...rest} />;
+  return <input ref={ref} className={clsx(inputClass, "h-10 touch-target", fill(className))} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={clsx(inputClass, "py-2 leading-relaxed", className)} {...rest} />;
+  return <textarea ref={ref} className={clsx(inputClass, "py-2 leading-relaxed", fill(className))} {...rest} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
   return (
-    <select ref={ref} className={clsx(inputClass, "h-10 touch-target pr-8", className)} {...rest}>
+    <select ref={ref} className={clsx(inputClass, "h-10 touch-target pr-8", fill(className))} {...rest}>
       {children}
     </select>
   );
@@ -284,7 +287,7 @@ export function ProgressBar({ value, className, tone = "indigo", label }: { valu
   );
 }
 
-export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean | "extra" }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -306,7 +309,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
         ref={ref}
         role="dialog"
         aria-modal="true"
-        className={clsx("flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl dark:bg-slate-900", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}
+        className={clsx("flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl dark:bg-slate-900", wide === "extra" ? "sm:max-w-6xl" : wide ? "sm:max-w-3xl" : "sm:max-w-lg")}
       >
         <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
           <h2 className="text-base font-semibold">{title}</h2>

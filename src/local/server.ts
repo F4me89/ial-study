@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { count, eq, isNotNull } from "drizzle-orm";
+import { count, eq, isNotNull, like } from "drizzle-orm";
 import type { AppConfig } from "../server/config";
 import type { AppContext } from "../server/app";
 import { AiService, type ClaudeClient } from "../server/ai/service";
@@ -15,6 +15,7 @@ import { registerCurriculumRoutes } from "../server/routes/curriculum";
 import { registerStudyRoutes } from "../server/routes/study";
 import { registerQuestionRoutes } from "../server/routes/questions";
 import { registerWorkspaceRoutes } from "../server/routes/workspace";
+import { registerBookletRoutes } from "../server/routes/booklets";
 import { registerFlashcardRoutes } from "../server/routes/flashcards";
 import { registerSystemRoutes } from "../server/routes/system";
 import { exportBytes, openLocalDb } from "./db";
@@ -174,6 +175,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
   registerStudyRoutes(fastify, ctx);
   registerQuestionRoutes(fastify, ctx);
   registerWorkspaceRoutes(fastify, ctx);
+  registerBookletRoutes(fastify, ctx);
   registerFlashcardRoutes(fastify, ctx);
   registerSystemRoutes(fastify, ctx);
 
@@ -225,7 +227,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     }
     const relay = relayOrigin(input.url);
     // Saved only after it has fetched a real Pearson file, so a saved relay is one that works.
-    const sample = db.select({ url: filesTable.sourceUrl, pages: filesTable.pageCount }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).orderBy(filesTable.size).limit(1).get();
+    const sample = db.select({ url: filesTable.sourceUrl, pages: filesTable.pageCount }).from(filesTable).where(like(filesTable.sourceUrl, "https://qualifications.pearson.com/%")).orderBy(filesTable.size).limit(1).get();
     if (!sample?.url) throw badRequest("The Pearson papers are not set up on this device yet. Close the app, open it again and retry.");
     let res: Response;
     try {
@@ -264,7 +266,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     async exportBackup() {
       await saveNow();
       const createdAt = new Date().toISOString();
-      // Pearson's PDFs are left out: they download again from Pearson when opened.
+      // Pearson's PDFs and MadAsMaths booklets are left out: they download again when opened.
       const pearson = new Set(db.select({ id: filesTable.id }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).all().map((r) => r.id));
       const blobs = (await persistence.allBlobs()).filter((b) => !pearson.has(b.id));
       const blob = writeBackup({ db: exportBytes(sqlite), files: blobs.map((b) => ({ id: b.id, mime: b.mime, data: new Uint8Array(b.data) })), createdAt });
@@ -277,7 +279,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
       const contents = readBackup(bytes);
       // Open it first: a damaged or incompatible file fails here and changes nothing.
       const check = await openLocalDb(contents.db, opts.wasmUrl);
-      // Backups hold no Pearson PDFs. Copies already on this device are kept; the rest download again when opened.
+      // Backups hold no Pearson PDFs or booklets. Copies already on this device are kept; the rest download again when opened.
       const inBackup = new Set(contents.files.map((f) => f.id));
       const pearsonRows = check.db.select({ id: filesTable.id, storagePath: filesTable.storagePath }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).all();
       const pearsonIds = new Set(pearsonRows.map((r) => r.id));

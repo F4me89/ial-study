@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, questions, resources, topics, units, type QuestionPart } from "../db/schema";
+import { attempts, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
 import type { QuestionSource } from "@shared/constants";
+import { madBookletFromKey, madBookletName } from "@shared/madasmaths";
 
 export type QuestionRow = typeof questions.$inferSelect;
 
@@ -62,7 +63,8 @@ export function listQuestions(db: Db, f: QuestionFilter) {
       ),
     );
   }
-  if (f.source) conds.push(eq(questions.source, f.source));
+  // Booklet questions are answered in their booklet, so they are listed only when asked for.
+  conds.push(f.source ? eq(questions.source, f.source) : ne(questions.source, "madasmaths"));
   if (f.difficultyMin) conds.push(gte(questions.difficulty, f.difficultyMin));
   if (f.difficultyMax) conds.push(lte(questions.difficulty, f.difficultyMax));
   if (f.year) conds.push(eq(resources.year, f.year));
@@ -127,6 +129,12 @@ export function listQuestions(db: Db, f: QuestionFilter) {
   };
 }
 
+/** The name of the MadAsMaths booklet a stored document is, used in the address of its page. */
+export function bookletNameOf(catalogueKey: string | null | undefined): string | null {
+  const b = madBookletFromKey(catalogueKey);
+  return b ? madBookletName(b) : null;
+}
+
 export function getQuestion(db: Db, id: string) {
   const q = db.select().from(questions).where(eq(questions.id, id)).get();
   if (!q) throw notFound("Question");
@@ -136,7 +144,7 @@ export function getQuestion(db: Db, id: string) {
   const topic = q.topicId ? db.select().from(topics).where(eq(topics.id, q.topicId)).get() : null;
   const unit = db.select().from(units).where(eq(units.id, q.unitId)).get()!;
   const history = db
-    .select({ id: attempts.id, status: attempts.status, score: attempts.score, marksAwarded: attempts.marksAwarded, submittedAt: attempts.submittedAt, mode: attempts.mode })
+    .select({ id: attempts.id, status: attempts.status, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable, selfMark: attempts.selfMark, markedBy: attempts.markedBy, submittedAt: attempts.submittedAt, mode: attempts.mode })
     .from(attempts)
     .where(eq(attempts.questionId, id))
     .orderBy(desc(attempts.createdAt))
@@ -147,8 +155,10 @@ export function getQuestion(db: Db, id: string) {
     unit: { id: unit.id, shortCode: unit.shortCode, name: unit.name, subjectId: unit.subjectId },
     topic: topic ? { id: topic.id, code: topic.code, title: topic.title } : null,
     resource: resource
-      ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey) }
+      ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey?.startsWith("pearson:")), booklet: bookletNameOf(resource.catalogueKey) }
       : null,
+    /** Where a booklet question is answered: its booklet's workspace. */
+    documentId: q.layout && q.resourceId ? (db.select({ id: workspaceDocuments.id }).from(workspaceDocuments).where(and(eq(workspaceDocuments.resourceId, q.resourceId), eq(workspaceDocuments.kind, "booklet"))).get()?.id ?? null) : null,
     markScheme: ms ? { id: ms.id, title: ms.title, fileId: ms.fileId, pageStart: q.msPageStart, pageEnd: q.msPageEnd } : null,
     /** Pearson's examiner report for the paper, with the pages on this question when they are known. */
     examinerReport: er ? { id: er.id, title: er.title, fileId: er.fileId, pageStart: q.erPageStart, pageEnd: q.erPageEnd } : null,
@@ -268,6 +278,7 @@ export function pickQuestions(db: Db, opts: { unitIds: string[]; topicIds?: stri
         inChosenOption,
         inArray(questions.unitId, opts.unitIds),
         scope ? inArray(questions.topicId, scope) : undefined,
+        ne(questions.source, "madasmaths"),
         opts.sources?.length ? inArray(questions.source, opts.sources) : undefined,
         opts.onlyIncorrect ? sql`${latestScore} < 0.999` : undefined,
       ),

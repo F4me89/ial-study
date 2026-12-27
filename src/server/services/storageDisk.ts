@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BlobBackend } from "./storage";
 
@@ -16,6 +16,9 @@ export function diskBackend(uploadsDir: string): BlobBackend {
     async read(storagePath) {
       const abs = path.join(uploadsDir, storagePath);
       return existsSync(abs) ? readFileSync(abs) : null;
+    },
+    async remove(storagePath) {
+      if (storagePath) rmSync(path.join(uploadsDir, storagePath), { force: true });
     },
   };
 }

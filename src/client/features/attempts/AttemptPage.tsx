@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, MessageCircleQuestion, PenLine, RefreshCw, ScanText, Trash2 } from "lucide-react";
+import { ClipboardCheck, Eye, EyeOff, MessageCircleQuestion, PenLine, RefreshCw, ScanText, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAiReady, useRefreshStudyData, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { duration, fmtDateTime, plural } from "../../lib/format";
+import { answerMark, duration, fmtDateTime, plural } from "../../lib/format";
 import type { AttemptDetail } from "../../lib/types";
-import { MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type MistakeCategory, type WorkspaceMode } from "@shared/constants";
+import { MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type MistakeCategory, type SelfMark, type WorkspaceMode } from "@shared/constants";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
 import { Button, Card, ConfirmButton, ErrorNote, Modal, Notice, PageHeader, PageLoading } from "../../components/ui";
 import { TranscriptionReview } from "./TranscriptionReview";
 import { Feedback } from "./Feedback";
+import { Result, SelfMarkButtons } from "../booklets/MarkPanel";
 import { StoredImage } from "../../components/StoredImage";
 import { LOCAL } from "../../lib/mode";
 
@@ -35,7 +36,7 @@ export function AttemptPage() {
   const a = q.data?.attempt;
   const question = q.data?.question;
   useScreenContext({
-    screen: question ? `Marked answer review: ${question.title}${a?.status === "marked" ? ` (${a.marksAwarded}/${a.marksAvailable})` : ""}` : "Answer",
+    screen: question ? `Marked answer review: ${question.title}${a?.status === "marked" ? ` (${answerMark(a)})` : ""}` : "Answer",
     unitId: question?.unitId ?? null,
     topicId: question?.topicId ?? null,
     questionId: question?.id ?? null,
@@ -47,6 +48,8 @@ export function AttemptPage() {
     refresh();
   };
   const transcribe = useMutation({ mutationFn: () => api.post(`/api/attempts/${attemptId}/transcribe`), onSettled: invalidate });
+  const self = useMutation({ mutationFn: (m: SelfMark) => api.post(`/api/attempts/${attemptId}/self-mark`, { mark: m }), onSuccess: invalidate });
+  const [showSolution, setShowSolution] = useState(false);
   const mark = useMutation({ mutationFn: () => api.post(`/api/attempts/${attemptId}/mark`), onSettled: invalidate });
   const del = useMutation({
     mutationFn: () => api.del(`/api/attempts/${attemptId}`),
@@ -67,7 +70,10 @@ export function AttemptPage() {
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data || !a || !question) return <ErrorNote className="m-6" error={q.error} />;
-  const { marking, mistakes } = q.data;
+  const { marking, mistakes, booklet } = q.data;
+  /** Where this question is answered again. */
+  const answerAgain = booklet ? (a.documentId ? `/workspace/${a.documentId}?q=${question.id}` : `/booklets/${booklet}`) : `/questions/${question.id}`;
+  const solutionImages = question.layout?.solutionImages ?? [];
   const unit = units.get(question.unitId);
   const handwritten = a.imageFileIds.length > 0;
   const canMark = a.transcriptionStatus === "confirmed" || (a.transcriptionStatus === "none" && Boolean(a.typedAnswer));
@@ -82,7 +88,7 @@ export function AttemptPage() {
           <span className="flex flex-wrap items-center gap-2">
             {unit && <UnitTag shortCode={unit.shortCode} subjectId={unit.subjectId} />}
             <SourceBadge source={question.source} />
-            <span>{plural(question.marks, "mark")}</span>
+            {question.marks > 0 && <span>{plural(question.marks, "mark")}</span>}
             <span>· {WORKSPACE_MODE_LABELS[a.mode as WorkspaceMode] ?? a.mode}</span>
             {a.submittedAt && <span>· submitted {fmtDateTime(a.submittedAt)}</span>}
             {a.timeSpentSec ? <span>· {duration(a.timeSpentSec)}</span> : null}
@@ -133,8 +139,8 @@ export function AttemptPage() {
                 {a.documentId && (
                   <>
                     {" "}
-                    <Link to={`/workspace/${a.documentId}`} className="underline">
-                      Open the workspace
+                    <Link to={booklet ? answerAgain : `/workspace/${a.documentId}`} className="underline">
+                      {booklet ? "Open the booklet" : "Open the workspace"}
                     </Link>
                   </>
                 )}
@@ -149,9 +155,10 @@ export function AttemptPage() {
               </div>
             </div>
           )}
+          {!handwritten && !a.typedAnswer && <p className="text-sm text-slate-600 dark:text-slate-400">You marked this without writing in the app.</p>}
         </Card>
 
-        {handwritten && (
+        {handwritten && !(booklet && a.selfMark && a.transcriptionStatus === "none") && (
           <Card title="What the AI read">
             {a.transcriptionStatus === "none" && (
               <>
@@ -174,15 +181,49 @@ export function AttemptPage() {
         )}
       </div>
 
-      <Card title="Marking" className="mt-5">
-        {!marking ? (
+      {solutionImages.length > 0 && (
+        <Card title="The booklet's solution" className="mt-5">
+          <Button icon={showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowSolution((v) => !v)}>
+            {showSolution ? "Hide the solution" : "Show the solution"}
+          </Button>
+          {showSolution && (
+            <div className="mt-3 max-w-3xl space-y-3">
+              {solutionImages.map((id, i) => (
+                <StoredImage key={id} fileId={id} alt={`The booklet's solution, part ${i + 1}`} className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" />
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {booklet && (
+        <Card title="Your own mark" className="mt-5">
+          <SelfMarkButtons value={a.selfMark} disabled={self.isPending} onPick={(m) => self.mutate(m)} />
+          {a.status === "marked" && (
+            <div className="mt-3">
+              <Result attempt={a} />
+            </div>
+          )}
+          <ErrorNote error={self.error} className="mt-2" />
+        </Card>
+      )}
+
+      <Card title={booklet ? "AI marking" : "Marking"} className="mt-5">
+        {booklet && !marking && !handwritten && !a.typedAnswer ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">There is no writing or typed answer here for the AI to read.</p>
+        ) : !marking ? (
           <>
             {a.transcriptionStatus === "needs_review" && <p className="mb-3 text-sm text-amber-800 dark:text-amber-300">Check what the AI read from your handwriting first. Marking uses what you confirm.</p>}
-            <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate()}>
+            {booklet && a.transcriptionStatus === "none" && handwritten && a.selfMark && (
+              <Button variant="primary" icon={<ScanText className="size-4" />} loading={transcribe.isPending} disabled={!ai.ready} onClick={() => transcribe.mutate()}>
+                Read my handwriting
+              </Button>
+            )}
+            {(canMark || !(booklet && a.selfMark)) && <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate()}>
               Mark my answer
-            </Button>
-            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against the mark scheme. This can take a minute.</p>}
-            {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI marking needs an Anthropic API key{LOCAL ? ", which you add in Settings" : " on the server"}. You can still compare your answer with the mark scheme on the question page.</p>}
+            </Button>}
+            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? "the booklet's solution" : "the mark scheme"}. This can take a minute.</p>}
+            {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI marking needs an Anthropic API key{LOCAL ? ", which you add in Settings" : " on the server"}. You can still {booklet ? "mark it yourself" : "compare your answer with the mark scheme on the question page"}.</p>}
           </>
         ) : (
           <>
@@ -191,7 +232,7 @@ export function AttemptPage() {
               <ConfirmButton size="md" variant="ghost" icon={<RefreshCw className="size-4" />} confirmLabel="Mark again (replaces this marking)" loading={mark.isPending} disabled={!ai.ready || !canMark} onConfirm={() => mark.mutate()}>
                 Mark again
               </ConfirmButton>
-              <Button variant="ghost" icon={<PenLine className="size-4" />} onClick={() => navigate(`/questions/${question.id}`)}>
+              <Button variant="ghost" icon={<PenLine className="size-4" />} onClick={() => navigate(answerAgain)}>
                 Try the question again
               </Button>
             </div>

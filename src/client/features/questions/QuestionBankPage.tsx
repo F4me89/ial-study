@@ -175,6 +175,7 @@ export function QuestionBankPage() {
                   <option value="official">Official Pearson</option>
                   <option value="ai_generated">AI-generated practice</option>
                   <option value="user">Written by you</option>
+                  <option value="madasmaths">MadAsMaths booklets you opened</option>
                 </Select>
               )}
             </Field>
@@ -296,6 +297,8 @@ export function QuestionBankPage() {
                 <input
                   type="checkbox"
                   aria-label={`Select ${q.title}`}
+                  // Booklet questions are answered in their booklet, one at a time.
+                  disabled={q.source === "madasmaths"}
                   className="mt-1 size-5 shrink-0 accent-indigo-600"
                   checked={picked.has(q.id)}
                   onChange={(e) => toggle([q], e.target.checked)}
@@ -313,7 +316,7 @@ export function QuestionBankPage() {
                   </div>
                   <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{q.title}</div>
                   <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
-                    <span>{plural(q.marks, "mark")}</span>
+                    {q.marks > 0 && <span>{plural(q.marks, "mark")}</span>}
                     <span>Difficulty {q.difficulty}/5</span>
                     {q.topicCode && (
                       <span>

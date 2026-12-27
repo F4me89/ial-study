@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
@@ -13,7 +13,7 @@ import { QUESTION_SOURCES, RESOURCE_KINDS, SERIES } from "@shared/constants";
 
 const optionalInt = z.coerce.number().int().optional();
 
-async function readUpload(req: FastifyRequest) {
+export async function readUpload(req: FastifyRequest) {
   const part = await req.file();
   if (!part) throw badRequest("No file was uploaded.");
   const data = await part.toBuffer();
@@ -162,7 +162,8 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
       .where(
         and(
           q.unitId ? eq(resources.unitId, q.unitId) : undefined,
-          q.kind ? eq(resources.kind, q.kind) : undefined,
+          // Booklets have their own page and are listed under their topics.
+          q.kind ? eq(resources.kind, q.kind) : ne(resources.kind, "booklet"),
           // Units the student studies, plus documents not tied to a unit.
           q.studyOnly ? sql`(${resources.unitId} is null or ${units.status} <> 'excluded')` : undefined,
         ),
@@ -233,7 +234,7 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     const { id } = params(req, idParam);
     const r = db.select().from(resources).where(eq(resources.id, id)).get();
     if (!r) throw notFound("Resource");
-    if (r.catalogueKey) throw badRequest("This document is part of the built-in Pearson catalogue, so it stays. Archive any of its questions you do not want to see.");
+    if (r.catalogueKey) throw badRequest("This document is part of the built-in catalogue, so it stays. Archive any of its questions you do not want to see.");
     const used = db
       .select({ n: sql<number>`count(*)` })
       .from(attempts)
@@ -313,14 +314,14 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     return { id, stored: true, downloaded: true };
   });
 
-  /** The student's own copy of a Pearson document the app could not download. */
+  /** The student's own copy of a document the app could not download. */
   app.post("/api/files/:id/upload", async (req) => {
     const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
     const up = await readUpload(req);
     return storage.attach(id, up.data);
   });
 
-  /** Where a file came from, for offering Pearson's own link when a download fails. */
+  /** Where a file came from, for offering the site's own link when a download fails. */
   app.get("/api/files/:id/info", async (req) => {
     const { id } = params(req, z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }));
     const f = storage.get(id);

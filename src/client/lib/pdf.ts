@@ -6,6 +6,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { ApiError } from "./api";
 import { getCachedFile, putCachedFile } from "./db";
 import { LOCAL } from "./mode";
+import { readPage, type Box, type PageLayout } from "@shared/booklet";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -40,6 +41,40 @@ export async function fileBytes(fileId: string): Promise<ArrayBuffer> {
   return data;
 }
 
+const ASSETS = {
+  standardFontDataUrl: `${import.meta.env.BASE_URL}pdfjs/standard_fonts/`,
+  wasmUrl: `${import.meta.env.BASE_URL}pdfjs/wasm/`,
+  cMapUrl: `${import.meta.env.BASE_URL}pdfjs/cmaps/`,
+  cMapPacked: true,
+};
+
+// pdf.js hands the bytes to its worker, which empties them here. The server version keeps a copy
+// for its cache; the iPad-only version reads them from the device each time, so it needs none.
+const forWorker = (buf: ArrayBuffer) => new Uint8Array(LOCAL ? buf : buf.slice(0));
+
+/**
+ * Reads every page of a MadAsMaths booklet for the positions of its text, boxes and frames.
+ * Pictures are skipped, which keeps a page to a few milliseconds.
+ */
+export async function readLayouts(fileId: string, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<PageLayout[]> {
+  const doc = await pdfjs.getDocument({ data: forWorker(await fileBytes(fileId)), ...ASSETS, maxImageSize: 1 }).promise;
+  try {
+    const out: PageLayout[] = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      signal.throwIfAborted();
+      const page = await doc.getPage(n);
+      const { width, height, transform } = page.getViewport({ scale: 1 });
+      const [operators, content] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
+      out.push(readPage({ page: n, width, height, transform, operators, ops: pdfjs.OPS, text: content.items }));
+      page.cleanup();
+      onProgress(n, doc.numPages);
+    }
+    return out;
+  } finally {
+    void doc.loadingTask.destroy();
+  }
+}
+
 const MAX_OPEN = 6;
 const open = new Map<string, Promise<PDFDocumentProxy>>();
 
@@ -51,17 +86,7 @@ export function loadPdf(fileId: string): Promise<PDFDocumentProxy> {
     open.set(fileId, existing);
     return existing;
   }
-  const p = fileBytes(fileId).then(
-    (buf) =>
-      pdfjs.getDocument({
-        // pdf.js transfers the buffer to its worker, so it gets a copy and the cache keeps the original.
-        data: new Uint8Array(buf.slice(0)),
-        standardFontDataUrl: `${import.meta.env.BASE_URL}pdfjs/standard_fonts/`,
-        wasmUrl: `${import.meta.env.BASE_URL}pdfjs/wasm/`,
-        cMapUrl: `${import.meta.env.BASE_URL}pdfjs/cmaps/`,
-        cMapPacked: true,
-      }).promise,
-  );
+  const p = fileBytes(fileId).then((buf) => pdfjs.getDocument({ data: forWorker(buf), ...ASSETS }).promise);
   p.catch(() => open.delete(fileId));
   open.set(fileId, p);
   while (open.size > MAX_OPEN) {
@@ -114,13 +139,15 @@ export function renderPage(page: PDFPageProxy, canvas: HTMLCanvasElement, cssWid
   };
 }
 
-/** Renders a PDF page to a JPEG blob, for sending handwriting to marking. */
-export async function pageToCanvas(page: PDFPageProxy, widthPx: number): Promise<HTMLCanvasElement> {
+/** Draws a PDF page, or the part of it inside `box` (page units from the top left), into a new canvas. */
+export async function pageToCanvas(page: PDFPageProxy, widthPx: number, box?: Box): Promise<HTMLCanvasElement> {
   const base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: widthPx / base.width });
+  const { x0, y0, x1, y1 } = box ?? { x0: 0, y0: 0, x1: base.width, y1: base.height };
+  const scale = widthPx / (x1 - x0);
+  const viewport = page.getViewport({ scale, offsetX: -x0 * scale, offsetY: -y0 * scale });
   const canvas = document.createElement("canvas");
-  canvas.width = Math.floor(viewport.width);
-  canvas.height = Math.floor(viewport.height);
+  canvas.width = Math.floor(widthPx);
+  canvas.height = Math.max(1, Math.floor((y1 - y0) * scale));
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);

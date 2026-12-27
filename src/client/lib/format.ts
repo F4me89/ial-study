@@ -1,3 +1,5 @@
+import { SELF_MARK_LABELS, type SelfMark } from "@shared/constants";
+
 // Formatting helpers. British English date formats.
 
 export function pct(x: number | null | undefined, digits = 0): string {
@@ -8,6 +10,11 @@ export function pct(x: number | null | undefined, digits = 0): string {
 export function marks(awarded: number | null | undefined, available: number | null | undefined): string {
   if (awarded == null || available == null) return "not marked";
   return `${fmtNum(awarded)}/${fmtNum(available)}`;
+}
+
+/** The mark that counts for an answer: the student's own ("Right"), or marks out of a total. */
+export function answerMark(a: { selfMark?: SelfMark | null; markedBy?: string | null; marksAwarded: number | null; marksAvailable: number | null }): string {
+  return a.markedBy === "student" && a.selfMark ? SELF_MARK_LABELS[a.selfMark] : marks(a.marksAwarded, a.marksAvailable);
 }
 
 export function fmtNum(n: number): string {

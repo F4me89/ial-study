@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
   ArrowLeft,
@@ -25,8 +26,15 @@ import {
   Undo2,
 } from "lucide-react";
 import type { BBox, InkTool } from "@shared/ink";
+import { questionAt } from "@shared/booklet";
+import { madBookletNamed } from "@shared/madasmaths";
 import { EXAM_CONDITION_MODES, WORKSPACE_MODE_LABELS, type WorkspaceMode } from "@shared/constants";
-import { api, errorMessage, uploadFile } from "../../lib/api";
+import { api, errorMessage, qs, uploadFile } from "../../lib/api";
+import type { BookletDetail } from "../../lib/types";
+import { MarkPanel } from "../booklets/MarkPanel";
+import { addedPages, openBooklet, workingPictures, type BookletItem, type Paper } from "../booklets/pictures";
+import { MarkButton, type Latest } from "../booklets/status";
+import { useMarking, type Answer } from "../booklets/useMarking";
 import { updateLocalDocMeta, type LocalPage } from "../../lib/db";
 import { loadPdf, type PDFDocumentProxy } from "../../lib/pdf";
 import { useSettings } from "../../lib/queries";
@@ -50,6 +58,10 @@ const GAP = 16;
 const MAX_FIT_WIDTH = 1000;
 const TIMER_SAVE_EVERY_SEC = 30;
 const FINGER_KEY = "ink.drawWithFinger";
+const NO_ANSWER: Answer = { typed: "", whole: false };
+
+/** What follows a question in the list: its marks, or a booklet's stars. */
+const weight = (q: DocQuestion) => (q.layout ? (q.layout.stars ? ` (${q.layout.stars})` : "") : q.marks != null ? ` (${q.marks})` : "");
 
 function questionLabel(q: DocQuestion) {
   return q.questionNumber ? `Question ${q.questionNumber}` : q.title;
@@ -97,10 +109,11 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   const document_ = meta.document;
   const mode = document_.mode as WorkspaceMode;
   const examConditions = EXAM_CONDITION_MODES.includes(mode);
+  const paperFileId = meta.resource?.fileId ?? null;
   const [submitted, setSubmitted] = useState(document_.status !== "in_progress");
   const readOnly = submitted;
   const settings = useSettings().data;
-  const { focusMode, setFocusMode, setTutorOpen, toggleTutor, tutorOpen, setCaptureWorking } = useUi();
+  const { focusMode, setFocusMode, setTutorOpen, toggleTutor, tutorOpen, setCaptureWorking, setShareQuestion } = useUi();
 
   // ------------------------------------------------------------------ tools
   const [penChoice, setPenChoice] = useState<Partial<PenSettings>>({});
@@ -145,6 +158,9 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     }
     return out;
   }, [visiblePages, qById]);
+  // A MadAsMaths booklet: questions sit in bands on shared pages and are marked one at a time.
+  const isBooklet = document_.kind === "booklet";
+  const booklet = useMemo(() => (isBooklet ? openBooklet(meta.questions) : null), [isBooklet, meta.questions]);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<string, HTMLElement>());
@@ -164,6 +180,8 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   }, []);
 
   const [currentId, setCurrentId] = useState<string | null>(visiblePages[0]?.id ?? null);
+  /** The booklet question level with the reader's eye: pages there hold several. */
+  const [bandId, setBandId] = useState<string | null>(booklet?.questions[0]?.id ?? null);
   const scrollRaf = useRef(0);
   const onScroll = useCallback(() => {
     if (scrollRaf.current) return;
@@ -178,20 +196,48 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
         if (s && s.offsetTop <= mid) best = p.id;
       }
       setCurrentId(best);
+      const page = booklet && visiblePages.find((p) => p.id === best);
+      const paper = best && slots.current.get(best)?.querySelector(".ink-page")?.getBoundingClientRect();
+      if (page && paper) {
+        const y = ((el.getBoundingClientRect().top + el.clientHeight * 0.35 - paper.top) * page.width) / paper.width;
+        setBandId(page.questionId ?? questionAt(booklet.bands, page.pdfPage ?? 0, y)?.id ?? null);
+      }
     });
-  }, [visiblePages]);
+  }, [visiblePages, booklet]);
   const currentIndex = Math.max(
     0,
     visiblePages.findIndex((p) => p.id === currentId),
   );
   const currentPage = visiblePages[currentIndex] ?? null;
-  const currentQuestion = currentPage?.questionId ? (qById.get(currentPage.questionId) ?? null) : null;
+  const currentQuestionId = isBooklet ? bandId : (currentPage?.questionId ?? null);
+  const currentQuestion = currentQuestionId ? (qById.get(currentQuestionId) ?? null) : null;
 
   const scrollToPage = (id: string | undefined, smooth = true) => {
     if (!id) return;
     const s = slots.current.get(id);
     if (s && scroller.current) scroller.current.scrollTo({ top: s.offsetTop - GAP, behavior: smooth ? "smooth" : "auto" });
   };
+
+  /** Brings a question's heading to the top of the screen. */
+  const scrollToQuestion = (q: DocQuestion, smooth = true) => {
+    const part = q.layout?.parts[0];
+    const page = part ? visiblePages.find((p) => p.kind === "pdf" && p.pdfPage === part.page) : undefined;
+    if (!part || !page) return scrollToPage(pagesForQuestion(q, visiblePages, paperFileId)[0]?.id, smooth);
+    const el = scroller.current;
+    const paper = slots.current.get(page.id)?.querySelector(".ink-page")?.getBoundingClientRect();
+    if (el && paper) el.scrollTo({ top: el.scrollTop + paper.top - el.getBoundingClientRect().top + (part.top * paper.width) / page.width - GAP, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  // Opened at one question, from the booklet's list.
+  const [search] = useSearchParams();
+  const startAt = useRef(search.get("q"));
+  useLayoutEffect(() => {
+    const q = startAt.current ? qById.get(startAt.current) : undefined;
+    if (!fitWidth || !q) return;
+    startAt.current = null;
+    scrollToQuestion(q, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitWidth]);
 
   // PDF files used by the pages.
   const [pdfs, setPdfs] = useState<Record<string, PDFDocumentProxy | Error>>({});
@@ -216,6 +262,28 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
 
   useEffect(() => () => clearGeometryCache(), []);
 
+  // ------------------------------------------------------------------ marking a booklet
+  const paperNow = useRef<Pick<Paper, "booklet" | "pages"> | null>(null);
+  paperNow.current = booklet && { booklet, pages: visiblePages };
+  const paper = useCallback((): Paper => {
+    if (!paperNow.current) throw new Error("This document is not a booklet.");
+    return { ...paperNow.current, strokes: doc.getStrokes, pdf: pdfFor };
+  }, [doc.getStrokes, pdfFor]);
+  const marking = useMarking(documentId, paper);
+  const bookletFile = meta.resource?.booklet ? madBookletNamed(meta.resource.booklet)?.file : undefined;
+  const standings = useQuery({ queryKey: ["booklet", bookletFile], queryFn: () => api.get<BookletDetail>(`/api/booklet${qs({ file: bookletFile })}`), enabled: Boolean(booklet && bookletFile) });
+  const latestOf = useMemo(() => new Map<string, Latest>(standings.data?.questions.map((q) => [q.id, q.latest])), [standings.data]);
+  const [markingId, setMarkingId] = useState<string | null>(null);
+  const closeMarking = useCallback(() => setMarkingId(null), []);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const beingMarked = markingId ? booklet?.questions.find((q) => q.id === markingId) : undefined;
+  /** Questions by the page their heading is on. */
+  const headingsOn = useMemo(() => {
+    const out = new Map<number, BookletItem[]>();
+    for (const q of booklet?.questions ?? []) out.set(q.layout.parts[0]!.page, [...(out.get(q.layout.parts[0]!.page) ?? []), q]);
+    return out;
+  }, [booklet]);
+
   // ------------------------------------------------------------------ editing
   const onStroke = useCallback((pageId: string, pts: number[], tool: InkTool, color: string, width: number) => doc.addStroke(pageId, pts, tool, color, width), [doc.addStroke]);
   const onErase = useCallback((pageId: string, ids: string[]) => doc.eraseStrokes(pageId, ids), [doc.eraseStrokes]);
@@ -232,6 +300,12 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     const anchor = after ?? visiblePages.at(-1) ?? null;
     const q = anchor?.questionId ? qById.get(anchor.questionId) : null;
     const id = doc.addPage(anchor?.id ?? null, kind, q ? `Answer: ${questionLabel(q)} (continued)` : "Extra page", q?.id ?? null);
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(id)));
+  };
+  /** Extra paper for one booklet question, after its last page. */
+  const addPageFor = (q: BookletItem, kind: AnswerKind) => {
+    const last = addedPages({ pages: visiblePages }, q.id).at(-1) ?? visiblePages.find((p) => p.kind === "pdf" && p.pdfPage === q.layout.parts.at(-1)?.page);
+    const id = doc.addPage(last?.id ?? null, kind, `Answer: ${questionLabel(q)} (continued)`, q.id);
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(id)));
   };
   const deletePage = (page: LocalPage) => {
@@ -305,7 +379,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     }
   }, [saveTimer]);
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || isBooklet) return;
     // The clock runs while the document is open and on screen.
     const iv = setInterval(() => {
       if (window.document.visibilityState === "visible") setElapsed((e) => e + 1);
@@ -319,7 +393,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
       window.removeEventListener("pagehide", persistTimer);
       persistTimer();
     };
-  }, [readOnly, persistTimer]);
+  }, [readOnly, isBooklet, persistTimer]);
   useEffect(() => {
     if (!readOnly && elapsed - savedElapsed.current >= TIMER_SAVE_EVERY_SEC) persistTimer();
   }, [elapsed, readOnly, persistTimer]);
@@ -346,9 +420,27 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
 
   const currentRef = useRef(currentPage);
   currentRef.current = currentPage;
+  const questionRef = useRef(currentQuestion);
+  questionRef.current = currentQuestion;
+  const { savePictures } = marking;
+  useEffect(() => {
+    if (!isBooklet) return;
+    setShareQuestion(async () => {
+      const q = questionRef.current;
+      if (q?.layout) await savePictures(q as BookletItem);
+    });
+    return () => setShareQuestion(null);
+  }, [isBooklet, setShareQuestion, savePictures]);
   useEffect(() => {
     // Lets the tutor see the page the student is working on, when the student ticks the option.
     setCaptureWorking(async () => {
+      const q = questionRef.current;
+      if (isBooklet) {
+        const canvases = q?.layout ? await workingPictures(paper(), q as BookletItem) : [];
+        const ids: string[] = [];
+        for (const c of canvases.slice(-3)) ids.push((await uploadFile(await canvasToJpeg(c), "working.jpg")).id);
+        return ids;
+      }
       const page = currentRef.current;
       if (!page) return [];
       const canvas = await drawPage(page, doc.getStrokes(page.id), IMAGE_WIDTH_PX, await pdfFor(page));
@@ -356,7 +448,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
       return [f.id];
     });
     return () => setCaptureWorking(null);
-  }, [setCaptureWorking, doc.getStrokes, pdfFor]);
+  }, [setCaptureWorking, doc.getStrokes, pdfFor, isBooklet, paper]);
 
   const toggleFocus = async () => {
     const on = !focusMode;
@@ -386,21 +478,15 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   };
 
   const [submitOpen, setSubmitOpen] = useState(false);
-  const paperFileId = meta.resource?.fileId ?? null;
-  const canSubmit = !readOnly && meta.questions.length > 0;
+  const canSubmit = !readOnly && !isBooklet && meta.questions.length > 0;
 
   const back = () => {
     if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
-    else navigate(document_.sessionId ? `/sessions/${document_.sessionId}` : document_.resourceId ? `/papers/${document_.resourceId}` : "/");
+    else navigate(document_.sessionId ? `/sessions/${document_.sessionId}` : meta.resource?.booklet ? `/booklets/${meta.resource.booklet}` : document_.resourceId ? `/papers/${document_.resourceId}` : "/");
   };
 
   const questionStarts = useMemo(() => {
-    const out: { q: DocQuestion; pageId: string }[] = [];
-    for (const q of meta.questions) {
-      const first = pagesForQuestion(q, visiblePages, paperFileId)[0];
-      if (first) out.push({ q, pageId: first.id });
-    }
-    return out;
+    return meta.questions.filter((q) => pagesForQuestion(q, visiblePages, paperFileId).length > 0);
   }, [meta.questions, visiblePages, paperFileId]);
 
   return (
@@ -414,11 +500,11 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold">{document_.title}</h1>
             <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-              {WORKSPACE_MODE_LABELS[mode] ?? mode}
-              {meta.resource && (meta.resource.isOfficial ? " · Official Pearson paper" : " · Your upload")}
+              {isBooklet ? "MadAsMaths booklet by Dr Trifon Madas" : (WORKSPACE_MODE_LABELS[mode] ?? mode)}
+              {!isBooklet && meta.resource && (meta.resource.isOfficial ? " · Official Pearson paper" : " · Your upload")}
             </div>
           </div>
-          <TimerChip elapsed={elapsed} remaining={remaining} />
+          {!isBooklet && <TimerChip elapsed={elapsed} remaining={remaining} />}
           <SyncIndicator compact />
           <Button size="md" variant={tutorOpen ? "primary" : "secondary"} icon={<Sparkles className="size-4" />} onClick={toggleTutor} aria-pressed={tutorOpen}>
             <span className="hidden sm:inline">Tutor</span>
@@ -492,16 +578,19 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
             <select
               aria-label="Go to a question"
               className="ml-1 h-10 shrink-0 rounded-xl border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              value={questionStarts.find((x) => x.q.id === currentQuestion?.id)?.q.id ?? ""}
-              onChange={(e) => scrollToPage(questionStarts.find((x) => x.q.id === e.target.value)?.pageId)}
+              value={questionStarts.find((q) => q.id === currentQuestion?.id)?.id ?? ""}
+              onChange={(e) => {
+                const q = qById.get(e.target.value);
+                if (q) scrollToQuestion(q);
+              }}
             >
               <option value="" disabled>
                 Go to question
               </option>
-              {questionStarts.map(({ q }) => (
+              {questionStarts.map((q) => (
                 <option key={q.id} value={q.id}>
                   {questionLabel(q)}
-                  {q.marks != null ? ` (${q.marks})` : ""}
+                  {weight(q)}
                 </option>
               ))}
             </select>
@@ -510,7 +599,8 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
           <MoreMenu
             readOnly={readOnly}
             onExport={() => void exportPdf()}
-            onAddPage={(kind) => addAnswerPage(currentPage, kind)}
+            onAddPage={(kind) => (currentQuestion?.layout ? addPageFor(currentQuestion as BookletItem, kind) : addAnswerPage(currentPage, kind))}
+            addLabel={currentQuestion?.layout ? `for ${questionLabel(currentQuestion).toLowerCase()}` : "after this one"}
             onClearPage={
               currentPage && (doc.strokes[currentPage.id] ?? []).some((s) => !s.deleted)
                 ? () => {
@@ -580,31 +670,49 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
                     <span className="font-medium text-slate-700 dark:text-slate-300">{page.label ?? `Page ${i + 1}`}</span>
                     {q && page.kind === "pdf" && <span>· {questionLabel(q)}</span>}
                     <span className="flex-1" />
-                    {!readOnly && <AddPageButton onAdd={(kind) => addAnswerPage(page, kind)} />}
+                    {!readOnly && !isBooklet && <AddPageButton onAdd={(kind) => addAnswerPage(page, kind)} />}
                     {deletable && (
                       <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-200 dark:hover:bg-slate-800" onClick={() => deletePage(page)}>
                         <Trash2 className="size-3.5" aria-hidden /> Delete page
                       </button>
                     )}
                   </div>
-                  <InkPage
-                    page={page}
-                    strokes={doc.strokes[page.id] ?? EMPTY_STROKES}
-                    cssWidth={pageWidth}
-                    pdf={page.fileId ? pdfs[page.fileId] : undefined}
-                    question={pageQuestions.get(page.id) ?? null}
-                    pen={pen}
-                    input={input}
-                    readOnly={readOnly}
-                    root={scroller}
-                    onStroke={onStroke}
-                    onErase={onErase}
-                    onArea={onArea}
-                  />
+                  <div className="relative">
+                    <InkPage
+                      page={page}
+                      strokes={doc.strokes[page.id] ?? EMPTY_STROKES}
+                      cssWidth={pageWidth}
+                      pdf={page.fileId ? pdfs[page.fileId] : undefined}
+                      question={pageQuestions.get(page.id) ?? null}
+                      covers={page.kind === "pdf" ? booklet?.covers.get(page.pdfPage ?? 0) : undefined}
+                      pen={pen}
+                      input={input}
+                      readOnly={readOnly}
+                      root={scroller}
+                      onStroke={onStroke}
+                      onErase={onErase}
+                      onArea={onArea}
+                    />
+                    {page.kind === "pdf" &&
+                      headingsOn.get(page.pdfPage ?? 0)?.map((b) => (
+                        <div key={b.id} className="absolute right-2 flex items-center gap-1.5" style={{ top: Math.max(4, (b.layout.parts[0]!.top * pageWidth) / page.width) }}>
+                          <MarkButton label={questionLabel(b)} latest={latestOf.get(b.id) ?? null} job={marking.jobs[b.id]} onClick={() => setMarkingId(b.id)} />
+                          <button
+                            type="button"
+                            aria-label={`Add a page for ${questionLabel(b).toLowerCase()}`}
+                            title="Add a page"
+                            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm"
+                            onClick={() => addPageFor(b, "lined")}
+                          >
+                            <FilePlus2 className="size-4" aria-hidden />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
                 </section>
               );
             })}
-            {!readOnly && (
+            {!readOnly && !isBooklet && (
               <div className="mx-auto flex justify-center pb-10" style={{ width: pageWidth }}>
                 <Button icon={<FilePlus2 className="size-4" />} onClick={() => addAnswerPage(null, "lined")}>
                   Add a page at the end
@@ -658,6 +766,19 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
       >
         <p className="text-sm">The time for this paper has run out. In the exam you would stop writing now. If you keep going, the extra time is recorded with your answers.</p>
       </Modal>
+
+      {beingMarked && (
+        <MarkPanel
+          key={beingMarked.id}
+          q={beingMarked}
+          latest={latestOf.get(beingMarked.id) ?? null}
+          marking={marking}
+          paper={paper}
+          answer={answers[beingMarked.id] ?? NO_ANSWER}
+          onAnswer={(a) => setAnswers((all) => ({ ...all, [beingMarked.id]: a }))}
+          onClose={closeMarking}
+        />
+      )}
 
       {submitOpen && (
         <SubmitDialog
@@ -842,7 +963,7 @@ function AddPageButton({ onAdd }: { onAdd: (kind: AnswerKind) => void }) {
   );
 }
 
-function MoreMenu({ readOnly, onExport, onAddPage, onClearPage }: { readOnly: boolean; onExport: () => void; onAddPage: (kind: AnswerKind) => void; onClearPage: (() => void) | null }) {
+function MoreMenu({ readOnly, onExport, onAddPage, addLabel, onClearPage }: { readOnly: boolean; onExport: () => void; onAddPage: (kind: AnswerKind) => void; addLabel: string; onClearPage: (() => void) | null }) {
   const pop = usePopover(270);
   const item = (label: string, action: () => void, icon: React.ReactNode, danger = false) => (
     <button
@@ -869,7 +990,7 @@ function MoreMenu({ readOnly, onExport, onAddPage, onClearPage }: { readOnly: bo
           {item("Download as PDF", onExport, <Download className="size-4" aria-hidden />)}
           {!readOnly && (
             <>
-              {(Object.keys(PAGE_KIND_LABELS) as AnswerKind[]).map((k) => item(`Add a ${PAGE_KIND_LABELS[k].toLowerCase()} after this one`, () => onAddPage(k), <FilePlus2 className="size-4" aria-hidden />))}
+              {(Object.keys(PAGE_KIND_LABELS) as AnswerKind[]).map((k) => item(`Add a ${PAGE_KIND_LABELS[k].toLowerCase()} ${addLabel}`, () => onAddPage(k), <FilePlus2 className="size-4" aria-hidden />))}
               {onClearPage && item("Clear all writing on this page", onClearPage, <Trash2 className="size-4" aria-hidden />, true)}
             </>
           )}

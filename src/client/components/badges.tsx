@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { BadgeCheck, PenLine, Sparkles, UserRound } from "lucide-react";
+import { BadgeCheck, BookOpen, PenLine, Sparkles, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { MASTERY_LABELS, type MasteryState } from "@shared/constants";
 
@@ -26,6 +26,13 @@ export function SourceBadge({ source, className }: { source: string; className?:
         <Badge className={clsx("bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200", className)} title="Written by Claude. Not Pearson material.">
           <Sparkles className="size-3.5" aria-hidden />
           AI-generated
+        </Badge>
+      );
+    case "madasmaths":
+      return (
+        <Badge className={clsx("bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200", className)} title="From a MadAsMaths booklet by Dr Trifon Madas. Not Pearson material.">
+          <BookOpen className="size-3.5" aria-hidden />
+          MadAsMaths
         </Badge>
       );
     case "user":

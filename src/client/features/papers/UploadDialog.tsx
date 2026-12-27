@@ -10,7 +10,7 @@ import { RESOURCE_KIND_LABELS, RESOURCE_KINDS, SERIES, type ResourceKind } from 
 import { Button, Checkbox, ErrorNote, Field, Input, Modal, Select, Textarea } from "../../components/ui";
 import { LOCAL } from "../../lib/mode";
 
-const MAX_BYTES = 60 * 1024 * 1024;
+const MAX_BYTES = 80 * 1024 * 1024;
 const UNIT_REQUIRED: ResourceKind[] = ["question_paper", "mark_scheme", "examiner_report"];
 
 export interface UploadPreset {
@@ -90,7 +90,7 @@ export function UploadDialog({ open, onClose, preset, onUploaded }: { open: bool
   const pick = (f: File | null) => {
     setLocalError(null);
     if (!f) return setFile(null);
-    if (f.size > MAX_BYTES) return setLocalError(`That file is ${bytes(f.size)}. The limit is 60 MB.`);
+    if (f.size > MAX_BYTES) return setLocalError(`That file is ${bytes(f.size)}. The limit is 80 MB.`);
     if (f.type && f.type !== "application/pdf" && !f.type.startsWith("image/")) return setLocalError("Upload a PDF (or an image).");
     setFile(f);
   };
@@ -113,7 +113,7 @@ export function UploadDialog({ open, onClose, preset, onUploaded }: { open: bool
       }
     >
       <div className="space-y-4">
-        <Field label="File" hint={LOCAL ? "PDF up to 60 MB. It is stored on this iPad only." : "PDF up to 60 MB. It is stored on your own server and in this device's cache, nowhere else."}>
+        <Field label="File" hint={LOCAL ? "PDF up to 80 MB. It is stored on this iPad only." : "PDF up to 80 MB. It is stored on your own server and in this device's cache, nowhere else."}>
           {(id) => <input id={id} type="file" accept="application/pdf,image/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300" />}
         </Field>
         {localError && <p className="text-sm text-rose-700">{localError}</p>}

@@ -71,7 +71,7 @@ describe("Pearson catalogue", () => {
     const qp = await paperOf("WMA11");
     const res = await t.req<any>("DELETE", `/api/resources/${qp.id}`);
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/built-in Pearson catalogue/);
+    expect(res.body.error).toMatch(/part of the built-in catalogue/);
   });
 
   it("puts official questions in the question bank with their examiner report pages", async () => {

@@ -5,7 +5,7 @@ import { NotebookPen } from "lucide-react";
 import { api, qs } from "../../lib/api";
 import { useStudyUnits, useUnitLookup } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
-import { fmtDate, fmtDateTime, fmtTime, marks, plural } from "../../lib/format";
+import { answerMark, fmtDate, fmtDateTime, fmtTime, plural } from "../../lib/format";
 import type { ActivityEvent, AttemptListItem, DocumentBundle, DocumentListItem, LearningSession } from "../../lib/types";
 import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
@@ -194,7 +194,7 @@ function Answers({ unitId }: { unitId: string }) {
   if (q.isLoading) return <PageLoading />;
   if (q.error) return <ErrorNote error={q.error} retry={() => void q.refetch()} />;
   const rows = q.data?.pages.flat() ?? [];
-  if (rows.length === 0) return <EmptyState title="No answers yet">Answers you submit from the workspace or type on a question page appear here.</EmptyState>;
+  if (rows.length === 0) return <EmptyState title="No answers yet">Answers you submit from the workspace, mark in a booklet or type on a question page appear here.</EmptyState>;
   return (
     <>
       <Card padded={false}>
@@ -216,7 +216,7 @@ function Answers({ unitId }: { unitId: string }) {
                   </span>
                   {a.status === "marked" && (
                     <>
-                      <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">{marks(a.marksAwarded, a.marksAvailable)}</span>
+                      <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">{answerMark(a)}</span>
                       <ScorePill score={a.score} />
                     </>
                   )}
@@ -268,7 +268,7 @@ function Workspaces() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{d.title}</span>
                     <span className="block text-xs text-slate-500">
-                      {d.kind === "notebook" ? "Notebook" : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
+                      {d.kind === "notebook" ? "Notebook" : d.kind === "booklet" ? `MadAsMaths booklet · ${plural(d.questionIds.length, "question")}` : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
                     </span>
                   </span>
                   {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Submitted" : "Marked"}</span>}

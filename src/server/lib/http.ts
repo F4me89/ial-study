@@ -44,7 +44,7 @@ export const boolish = z
 export function errorReply(err: unknown): { status: number; body: { error: string; code?: string } } {
   if (err instanceof HttpError) return { status: err.statusCode, body: { error: err.message, code: err.code } };
   const e = err as { statusCode?: number; code?: string; message?: string };
-  if (e.code === "FST_REQ_FILE_TOO_LARGE") return { status: 413, body: { error: "File is larger than 60 MB.", code: "too_large" } };
+  if (e.code === "FST_REQ_FILE_TOO_LARGE") return { status: 413, body: { error: "File is larger than 80 MB.", code: "too_large" } };
   if (e.statusCode && e.statusCode < 500) return { status: e.statusCode, body: { error: e.message ?? "Request failed.", code: e.code } };
   const msg = e.message ?? "";
   if (/FOREIGN KEY constraint failed/.test(msg)) return { status: 400, body: { error: "That would link records that do not belong together (for example a topic from another unit).", code: "constraint" } };

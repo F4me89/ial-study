@@ -6,6 +6,8 @@ import type { Db } from "../db/client";
 import { attempts, markings } from "../db/schema";
 import { decodePoints, freehandOptions, hasRealPressure, outlineToSvgPath, toFreehandInput } from "@shared/ink";
 import { markdownToPlainText } from "@shared/latexText";
+import type { Box } from "@shared/booklet";
+import { badRequest } from "../lib/http";
 import { getDocumentBundle } from "./documents";
 import type { FileStorage } from "./storage";
 
@@ -129,7 +131,17 @@ export async function exportDocumentPdf(db: Db, storage: FileStorage, documentId
   for (const s of bundle.strokes) strokesByPage.set(s.pageId, [...(strokesByPage.get(s.pageId) ?? []), s]);
   const qById = new Map(bundle.questions.map((q) => [q.id, q]));
 
-  for (const p of bundle.pages) {
+  // A booklet can have hundreds of pages, so only the ones written on are included. Printed answers stay hidden.
+  const booklet = bundle.document.kind === "booklet";
+  const covers = new Map<number, Box[]>();
+  if (booklet) for (const q of bundle.questions) for (const c of q.layout?.covers ?? []) covers.set(c.page, [...(covers.get(c.page) ?? []), c]);
+  const pages = booklet ? bundle.pages.filter((p) => strokesByPage.has(p.id)) : bundle.pages;
+  if (booklet && !pages.length) throw badRequest("There is no writing in this booklet yet.");
+  const cover = (page: PDFPage, n: number, x: number, top: number) => {
+    for (const c of covers.get(n) ?? []) page.drawRectangle({ x: x + c.x0, y: top - c.y1, width: c.x1 - c.x0, height: c.y1 - c.y0, color: rgb(1, 1, 1) });
+  };
+
+  for (const p of pages) {
     const strokes = strokesByPage.get(p.id) ?? [];
     if (p.kind === "pdf" && p.fileId && p.pdfPage) {
       const src = await source(p.fileId);
@@ -139,6 +151,7 @@ export async function exportDocumentPdf(db: Db, storage: FileStorage, documentId
         const [copied] = await out.copyPages(src, [p.pdfPage - 1]);
         out.addPage(copied);
         const crop = copied.getCropBox();
+        cover(copied, p.pdfPage, crop.x, crop.y + crop.height);
         drawStrokes(copied, strokes, crop.x, crop.y + crop.height);
       } else {
         // Rotated source page: draw it upright on a new page so ink coordinates line up.
@@ -148,6 +161,7 @@ export async function exportDocumentPdf(db: Db, storage: FileStorage, documentId
         const H = embedded.height;
         const place = rotation === 90 ? { x: 0, y: W } : rotation === 180 ? { x: W, y: H } : { x: H, y: 0 };
         page.drawPage(embedded, { ...place, rotate: degrees(-rotation) });
+        cover(page, p.pdfPage, 0, p.height);
         drawStrokes(page, strokes, 0, p.height);
       }
       continue;

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { foreignKey, index, integer, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import type { BookletLayout } from "@shared/booklet";
 
 // Single-user application: content tables are not scoped by user. The users table holds the
 // login account. Times are stored as Unix milliseconds.
@@ -101,7 +102,7 @@ export const files = sqliteTable("files", {
   /** Empty until the bytes are stored. Files with a sourceUrl are fetched from there on first read. */
   storagePath: text("storage_path").notNull(),
   pageCount: integer("page_count"),
-  /** Public address of an official Pearson document. The bytes are downloaded to this device when first opened. */
+  /** Public address of a Pearson document or MadAsMaths booklet. The bytes are downloaded to this device when first opened. */
   sourceUrl: text("source_url"),
   createdAt: ts("created_at").notNull().default(now),
 });
@@ -127,7 +128,7 @@ export const resources = sqliteTable(
     indexingError: text("indexing_error"),
     indexingModel: text("indexing_model"),
     notes: text("notes"),
-    /** Set for documents from the built-in Pearson catalogue (for example pearson:wbi11-01-que-20240507.pdf). */
+    /** Set for documents from the built-in Pearson catalogue (for example pearson:wbi11-01-que-20240507.pdf) and for booklets (madasmaths:<file>). */
     catalogueKey: text("catalogue_key"),
     createdAt: ts("created_at").notNull().default(now),
     updatedAt: ts("updated_at").notNull().default(now),
@@ -149,7 +150,7 @@ export const questions = sqliteTable(
       .references(() => units.id),
     topicId: text("topic_id"),
     extraTopicIds: json<string[]>("extra_topic_ids").notNull().default([]),
-    source: text("source", { enum: ["official", "ai_generated", "user"] }).notNull(),
+    source: text("source", { enum: ["official", "ai_generated", "user", "madasmaths"] }).notNull(),
     resourceId: text("resource_id").references(() => resources.id, { onDelete: "cascade" }),
     questionNumber: text("question_number"),
     pageStart: integer("page_start"),
@@ -163,6 +164,7 @@ export const questions = sqliteTable(
     /** Pages of the examiner report that discuss this question. */
     erPageStart: integer("er_page_start"),
     erPageEnd: integer("er_page_end"),
+    /** 0 when the source prints no marks (MadAsMaths booklets, until the AI has estimated them). */
     marks: integer("marks").notNull(),
     difficulty: integer("difficulty").notNull().default(3),
     title: text("title").notNull(),
@@ -171,6 +173,8 @@ export const questions = sqliteTable(
     markSchemeMd: text("mark_scheme_md"),
     solutionMd: text("solution_md"),
     parts: json<QuestionPart[]>("parts").notNull().default([]),
+    /** Where a MadAsMaths question, its answers and its worked solution are printed. */
+    layout: json<BookletLayout>("layout"),
     commandWord: text("command_word"),
     generationModel: text("generation_model"),
     contentHash: text("content_hash"),
@@ -208,7 +212,7 @@ export const workspaceDocuments = sqliteTable(
   {
     id: text("id").primaryKey(),
     title: text("title").notNull(),
-    kind: text("kind", { enum: ["paper", "questions", "notebook"] }).notNull(),
+    kind: text("kind", { enum: ["paper", "questions", "notebook", "booklet"] }).notNull(),
     mode: text("mode").notNull().default("practice"),
     resourceId: text("resource_id").references(() => resources.id, { onDelete: "set null" }),
     unitId: text("unit_id").references(() => units.id),
@@ -325,6 +329,10 @@ export const attempts = sqliteTable(
     marksAwarded: real("marks_awarded"),
     marksAvailable: integer("marks_available"),
     score: real("score"),
+    /** The student's own verdict: right, partly or wrong. */
+    selfMark: text("self_mark", { enum: ["right", "partly", "wrong"] }),
+    /** Whose mark the score comes from: the latest one given. */
+    markedBy: text("marked_by", { enum: ["ai", "student"] }),
     error: text("error"),
     createdAt: ts("created_at").notNull().default(now),
   },
@@ -343,7 +351,7 @@ export const markings = sqliteTable(
     marksAwarded: real("marks_awarded").notNull(),
     resultLabel: text("result_label").notNull(),
     feedback: json<Record<string, unknown>>("feedback").notNull(),
-    markSchemeBasis: text("mark_scheme_basis", { enum: ["official", "ai_generated", "general_criteria", "user"] }).notNull(),
+    markSchemeBasis: text("mark_scheme_basis", { enum: ["official", "ai_generated", "general_criteria", "user", "worked_solution"] }).notNull(),
     confidence: text("confidence", { enum: ["high", "medium", "low"] }).notNull(),
     createdAt: ts("created_at").notNull().default(now),
   },

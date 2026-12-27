@@ -5,13 +5,14 @@ import { Archive, ArchiveRestore, BookOpenCheck, Eye, EyeOff, Keyboard, MessageC
 import { api } from "../../lib/api";
 import { useAiReady } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { fmtDateTime, marks as fmtMarks, plural } from "../../lib/format";
+import { answerMark, fmtDateTime, plural } from "../../lib/format";
 import type { DocumentBundle, QuestionDetail } from "../../lib/types";
 import { WORKSPACE_MODE_LABELS, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { AiLabel, ScorePill, SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
 import { PdfView } from "../../components/PdfView";
-import { Button, Card, ErrorNote, Field, Input, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
+import { StoredImage } from "../../components/StoredImage";
+import { Button, Card, ErrorNote, Field, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
 import { QuestionEditor } from "./QuestionEditor";
 
 export function QuestionPage() {
@@ -57,6 +58,7 @@ export function QuestionPage() {
   const { question, unit, topic, resource, markScheme, examinerReport, attempts } = q.data;
   const official = question.source === "official";
   const generated = question.source === "ai_generated";
+  if (resource?.booklet) return <BookletQuestion d={q.data} booklet={resource.booklet} />;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
@@ -205,28 +207,73 @@ export function QuestionPage() {
         )}
       </Card>
 
-      <Card title="Your attempts" className="mt-4">
-        {attempts.length === 0 ? (
-          <p className="text-sm text-slate-500">Not attempted yet.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {attempts.map((a) => (
-              <li key={a.id}>
-                <Link to={`/attempts/${a.id}`} className="flex items-center gap-3 py-2 text-sm hover:underline">
-                  <span className="flex-1">
-                    {fmtDateTime(a.submittedAt)} · {WORKSPACE_MODE_LABELS[a.mode as WorkspaceMode] ?? a.mode}
-                  </span>
-                  <span className="text-slate-500">{a.status === "marked" ? fmtMarks(a.marksAwarded, question.marks) : a.status.replace("_", " ")}</span>
-                  {a.status === "marked" && <ScorePill score={a.score} />}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <Attempts list={attempts} />
 
       <StartDialog open={startOpen} onClose={() => setStartOpen(false)} questionId={questionId} marks={question.marks} sessionId={sessionId} />
       <QuestionEditor open={editing} onClose={() => setEditing(false)} question={question} />
+    </div>
+  );
+}
+
+function Attempts({ list }: { list: QuestionDetail["attempts"] }) {
+  return (
+    <Card title="Your attempts" className="mt-4">
+      {list.length === 0 ? (
+        <p className="text-sm text-slate-500">Not attempted yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {list.map((a) => (
+            <li key={a.id}>
+              <Link to={`/attempts/${a.id}`} className="flex items-center gap-3 py-2 text-sm hover:underline">
+                <span className="flex-1">
+                  {fmtDateTime(a.submittedAt)} · {WORKSPACE_MODE_LABELS[a.mode as WorkspaceMode] ?? a.mode}
+                </span>
+                <span className="text-slate-500">{a.status === "marked" ? answerMark(a) : a.status.replace("_", " ")}</span>
+                {a.status === "marked" && <ScorePill score={a.score} />}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** A question from a MadAsMaths booklet. It is answered and marked in the booklet itself. */
+function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string }) {
+  const { question, unit, topic, attempts, documentId } = d;
+  const images = question.layout?.questionImages ?? [];
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <PageHeader
+        back={{ to: `/booklets/${booklet}`, label: d.resource?.title ?? "Booklet" }}
+        title={question.title}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <UnitTag shortCode={unit.shortCode} subjectId={unit.subjectId} />
+            <SourceBadge source={question.source} />
+            {question.layout?.stars && <span>difficulty {question.layout.stars}</span>}
+            {topic && (
+              <Link to={`/topics/${encodeURIComponent(topic.id)}`} className="underline">
+                {topic.code} {topic.title}
+              </Link>
+            )}
+          </span>
+        }
+        actions={
+          <LinkButton variant="primary" to={documentId ? `/workspace/${documentId}?q=${question.id}` : `/booklets/${booklet}`}>
+            Open it in the booklet
+          </LinkButton>
+        }
+      />
+      {images.length > 0 && (
+        <Card title="The question">
+          {images.map((id, i) => (
+            <StoredImage key={id} fileId={id} alt={`Question ${question.questionNumber ?? ""} as printed${images.length > 1 ? `, part ${i + 1}` : ""}`} className="w-full rounded-lg bg-white" />
+          ))}
+        </Card>
+      )}
+      <Attempts list={attempts} />
     </div>
   );
 }

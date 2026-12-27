@@ -1,6 +1,7 @@
 // Links to MadAsMaths (madasmaths.com), by Dr Trifon Madas. The site lets anyone view or download
 // its files for personal use, and does not allow them to be distributed from other sites. So this
-// file holds addresses only: the app opens a booklet on the MadAsMaths site and copies nothing.
+// file holds addresses only. A booklet is downloaded from the MadAsMaths site to the student's own
+// device when they open it, and stays there: the app contains and passes on none of them.
 //
 // Topics were matched by hand from the booklets' titles and a sample of their contents.
 
@@ -215,3 +216,28 @@ export function madBooklets(unitId: string, topicCode: string): MadBooklet[] {
   const here = `${unitId}:${topicCode}`;
   return MAD_BOOKLETS.filter((b) => b.topics.some((t) => t === here || t.startsWith(`${here}.`) || here.startsWith(`${t}.`)));
 }
+
+/** The booklet's short name, used in the app's own addresses: "integration_by_parts". */
+export const madBookletName = (b: Pick<MadBooklet, "file">) => b.file.slice(b.file.lastIndexOf("/") + 1).replace(/\.pdf$/, "");
+
+export const madBookletNamed = (name: string): MadBooklet | undefined => MAD_BOOKLETS.find((b) => madBookletName(b) === name);
+
+export const madBookletFor = (file: string): MadBooklet | undefined => MAD_BOOKLETS.find((b) => b.file === file);
+
+/**
+ * The topic a booklet's questions count towards: the one the student opened it from when the
+ * booklet practises it, otherwise the first it is listed under.
+ */
+export function madBookletTopic(b: MadBooklet, openedFrom?: string | null): string {
+  const near = openedFrom ? b.topics.find((t) => t === openedFrom || t.startsWith(`${openedFrom}.`) || openedFrom.startsWith(`${t}.`)) : undefined;
+  return near ?? b.topics[0];
+}
+
+const KEY = "madasmaths:";
+
+/** Identifies the booklet among the stored documents. */
+export const madBookletKey = (b: Pick<MadBooklet, "file">) => KEY + b.file;
+
+export const isMadBookletKey = (key: string | null | undefined) => Boolean(key?.startsWith(KEY));
+
+export const madBookletFromKey = (key: string | null | undefined): MadBooklet | undefined => (key && isMadBookletKey(key) ? madBookletFor(key.slice(KEY.length)) : undefined);

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, flashcards, markings, mistakes, questions, resources, topicContent, topics, units } from "../db/schema";
+import { attempts, flashcards, markings, mistakes, questions, resources, topicContent, topics, units, workspaceDocuments } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, HttpError, notFound } from "../lib/http";
 import type { AiService, ApiMessage, ContentBlock } from "./service";
@@ -64,13 +64,33 @@ async function pdfBlock(storage: FileStorage, fileId: string, from?: number | nu
   return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") }, title };
 }
 
+/** The most marks the AI may give a question that has none printed. */
+const MAX_ESTIMATED_MARKS = 30;
+
 /** The question and its marking basis, as content blocks. */
 async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.$inferSelect) {
   const blocks: ContentBlock[] = [];
-  let basis: "official" | "ai_generated" | "general_criteria" | "user" = "general_criteria";
+  let basis: "official" | "ai_generated" | "general_criteria" | "user" | "worked_solution" = "general_criteria";
+  if (q.layout) {
+    // A MadAsMaths booklet: the pictures were taken from the student's copy when the answer was handed in.
+    const asked = await imageBlocks(storage, q.layout.questionImages ?? []);
+    if (!asked.length) throw new HttpError(409, "The app needs the page of the booklet to mark this. Open the booklet and choose AI marks it there.", "booklet_pictures_missing");
+    blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} as printed in a MadAsMaths booklet by Dr Trifon Madas ("${q.title}"). It is not a Pearson question. White areas cover the printed answers.` });
+    const solved = await imageBlocks(storage, q.layout.solutionImages ?? []);
+    if (solved.length) {
+      blocks.push(...solved, {
+        type: "text",
+        text: "Above: the booklet's printed answers and its author's handwritten worked solution, where the booklet has them. Mark against them. This is not an official mark scheme: give method and accuracy marks the way an Edexcel examiner would, and accept any other correct method. If your own working shows a printed answer is wrong, say so in \"uncertainty\".",
+      });
+      basis = "worked_solution";
+    } else {
+      blocks.push({ type: "text", text: "The booklet prints no separate answer or solution for this question. Work it out in full yourself before you mark, and say in \"criteriaApplied\" that the marking rests on your own solution." });
+    }
+    return { blocks, basis };
+  }
   if (q.source === "official" && q.resourceId) {
     const res = db.select().from(resources).where(eq(resources.id, q.resourceId)).get();
-    const origin = (r: { title: string; catalogueKey: string | null }) => (r.catalogueKey ? `Pearson's published "${r.title}"` : `the student's uploaded copy of "${r.title}"`);
+    const origin = (r: { title: string; catalogueKey: string | null }) => (r.catalogueKey?.startsWith("pearson:") ? `Pearson's published "${r.title}"` : `the student's uploaded copy of "${r.title}"`);
     if (res) {
       const doc = await pdfBlock(storage, res.fileId, q.pageStart, q.pageEnd, `Question ${q.questionNumber ?? ""} from ${res.title}`);
       if (doc) blocks.push(doc, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) from ${origin(res)}.` });
@@ -124,7 +144,7 @@ export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStor
   const images = await imageBlocks(storage, a.imageFileIds);
   if (!images.length) throw badRequest("The page images for this attempt are missing.");
   const content: ContentBlock[] = [
-    { type: "text", text: `${unitContext(unit.id, { includeTopics: false })}\nQuestion: ${q.title} (${q.marks} marks)${q.parts.length ? `, parts ${q.parts.map((p) => p.label).join(", ")}` : ""}.` },
+    { type: "text", text: `${unitContext(unit.id, { includeTopics: false })}\nQuestion: ${q.title}${q.marks ? ` (${q.marks} marks)` : ""}${q.parts.length ? `, parts ${q.parts.map((p) => p.label).join(", ")}` : ""}.` },
     ...images,
     { type: "text", text: "Transcribe the student's handwritten answer on these pages." },
   ];
@@ -192,6 +212,11 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   const unit = unitOf(db, q.unitId);
   const unitTopics = db.select({ id: topics.id, code: topics.code }).from(topics).where(eq(topics.unitId, unit.id)).all();
   const { blocks, basis } = await questionBlocks(db, storage, q);
+  // Booklets print no marks. The first marking sets the total, and later ones use the same one.
+  const setsTotal = !q.marks;
+  const total = setsTotal
+    ? `The booklet prints no marks. Decide how many marks an Edexcel paper would give the whole question (1 to ${MAX_ESTIMATED_MARKS}), put that in "marksAvailable", and mark the answer out of it.`
+    : `Mark this answer out of ${q.marks}.${q.layout ? " The booklet prints no marks: this total was set the first time the question was marked." : ""}`;
   const answerText = [
     hasTranscript ? `Student's handwritten answer (transcription confirmed by the student):\n\n${a.transcription!.lines.map((l) => `${l.part ? `${l.part} ` : ""}${l.text}`).join("\n")}` : "",
     hasTranscript && a.transcription!.diagrams.length ? `Diagrams the student drew: ${a.transcription!.diagrams.join("; ")}` : "",
@@ -206,7 +231,7 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
     ...(await imageBlocks(storage, a.imageFileIds)).slice(0, 8),
     {
       type: "text",
-      text: `Mark this answer out of ${q.marks}. Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}. Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
+      text: `${total} Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}. Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
     },
   ];
   db.update(attempts).set({ error: null }).where(eq(attempts.id, attemptId)).run();
@@ -218,7 +243,7 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
     throw err;
   }
   const m = res.data;
-  const available = q.marks;
+  const available = setsTotal ? Math.max(1, Math.min(MAX_ESTIMATED_MARKS, Math.round(m.marksAvailable) || 1)) : q.marks;
   const awarded = Math.max(0, Math.min(available, Math.round(m.marksAwarded * 2) / 2));
   const markingId = newId();
   const now = new Date();
@@ -254,9 +279,10 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
         .run();
     }
     db.update(attempts)
-      .set({ status: "marked", marksAwarded: awarded, marksAvailable: available, score: available ? awarded / available : 0, error: null })
+      .set({ status: "marked", marksAwarded: awarded, marksAvailable: available, score: available ? awarded / available : 0, markedBy: "ai", error: null })
       .where(eq(attempts.id, attemptId))
       .run();
+    if (setsTotal && q.layout) db.update(questions).set({ marks: available, layout: { ...q.layout, marksEstimated: true } }).where(eq(questions.id, q.id)).run();
   })();
   if (m.flashcards.length) {
     const cards: NewCardInput[] = m.flashcards.slice(0, 3).map((c) => ({ unitId: q.unitId, topicId: q.topicId, front: c.front, back: c.back, source: "mistake", sourceRef: attemptId }));
@@ -274,6 +300,8 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
 
 function refreshDocumentStatus(db: Db, documentId: string | null) {
   if (!documentId) return;
+  // A booklet is never finished with: its questions are marked one at a time.
+  if (db.select({ kind: workspaceDocuments.kind }).from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()?.kind === "booklet") return;
   const rows = db.select({ status: attempts.status }).from(attempts).where(eq(attempts.documentId, documentId)).all();
   if (rows.length && rows.every((r) => r.status === "marked")) {
     db.$client.prepare("update workspace_documents set status = 'marked' where id = ?").run(documentId);

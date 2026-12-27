@@ -7,10 +7,11 @@ import type { LearningProfile, Recommendation, RepeatedMistake } from "../../ser
 import type { UnitProgressSummary, WeakTopic } from "../../server/services/progress";
 import type { flashcardStats } from "../../server/services/flashcards";
 import type { listQuestions, getQuestion } from "../../server/services/questions";
+import type { answerBookletQuestion, BookletDetail as BookletDetailRow, listBooklets } from "../../server/services/booklets";
 import type { AiStatus, ModelCheck } from "../../server/ai/service";
 import type { MarkingOutput, LessonOutput } from "../../server/ai/prompts/tasks";
 import type { SendResult } from "../../server/ai/tutor";
-import type { MasteryState } from "@shared/constants";
+import type { MasteryState, SelfMark } from "@shared/constants";
 import type { AssessmentDef } from "@shared/curriculum/types";
 
 export type Jsonify<T> = T extends Date
@@ -52,6 +53,11 @@ export type FlashcardStats = Jsonify<ReturnType<typeof flashcardStats>>;
 export type QuestionList = Jsonify<ReturnType<typeof listQuestions>>;
 export type QuestionListItem = QuestionList["questions"][number];
 export type QuestionDetail = Jsonify<ReturnType<typeof getQuestion>>;
+
+export type BookletDetail = Jsonify<BookletDetailRow>;
+export type BookletQuestionState = BookletDetail["questions"][number];
+export type BookletListItem = Jsonify<ReturnType<typeof listBooklets>[number]>;
+export type BookletAttempt = Jsonify<ReturnType<typeof answerBookletQuestion>>;
 
 export type UnitAssessment = AssessmentDef;
 
@@ -150,6 +156,8 @@ export interface Dashboard {
     unitId: string;
     marksAwarded: number | null;
     marksAvailable: number | null;
+  selfMark: SelfMark | null;
+  markedBy: "ai" | "student" | null;
     score: number | null;
     mode: string;
     submittedAt: string | null;
@@ -182,6 +190,8 @@ export interface AttemptListItem {
   transcriptionStatus: string;
   marksAwarded: number | null;
   marksAvailable: number | null;
+  selfMark: SelfMark | null;
+  markedBy: "ai" | "student" | null;
   score: number | null;
   mode: string;
   submittedAt: string | null;
@@ -194,6 +204,8 @@ export interface AttemptListItem {
 export interface AttemptDetail {
   attempt: Attempt;
   question: Question;
+  /** For a MadAsMaths question: the name of its booklet's page in the app. */
+  booklet: string | null;
   marking: Marking | null;
   mistakes: Mistake[];
 }

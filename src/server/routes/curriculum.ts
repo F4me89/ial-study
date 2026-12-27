@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { body, idParam, notFound, params, query, badRequest, HttpError } from "../lib/http";
@@ -93,7 +93,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
       db
         .select({ topicId: questions.topicId, n: sql<number>`count(*)` })
         .from(questions)
-        .where(and(eq(questions.unitId, id), eq(questions.archived, false)))
+        .where(and(eq(questions.unitId, id), eq(questions.archived, false), ne(questions.source, "madasmaths")))
         .groupBy(questions.topicId)
         .all()
         .map((r) => [r.topicId, r.n]),
@@ -225,7 +225,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
       children: (tree.children.get(id) ?? []).map((c) => ({ ...c, progress: db.select().from(topicProgress).where(eq(topicProgress.topicId, c.id)).get() ?? null })),
       progress: db.select().from(topicProgress).where(eq(topicProgress.topicId, id)).get() ?? null,
       lesson: lesson ? { id: lesson.id, content: lesson.content, model: lesson.model, createdAt: lesson.createdAt } : null,
-      questionCount: db.select({ n: sql<number>`count(*)` }).from(questions).where(and(inArray(questions.topicId, scope), eq(questions.archived, false))).get()!.n,
+      questionCount: db.select({ n: sql<number>`count(*)` }).from(questions).where(and(inArray(questions.topicId, scope), eq(questions.archived, false), ne(questions.source, "madasmaths"))).get()!.n,
       flashcardCount: db.select({ n: sql<number>`count(*)` }).from(flashcards).where(inArray(flashcards.topicId, scope)).get()!.n,
       mistakes: db.select().from(mistakes).where(inArray(mistakes.topicId, scope)).orderBy(desc(mistakes.createdAt)).limit(10).all(),
       notes: db.select().from(notes).where(eq(notes.topicId, id)).orderBy(desc(notes.updatedAt)).all(),

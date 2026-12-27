@@ -37,6 +37,9 @@ interface UiState {
   /** Set by the workspace: renders and uploads the current page so the tutor can see the working. */
   captureWorking: (() => Promise<string[]>) | null;
   setCaptureWorking: (fn: (() => Promise<string[]>) | null) => void;
+  /** Set by a booklet: saves a picture of the question on screen, so the tutor can read it. */
+  shareQuestion: (() => Promise<void>) | null;
+  setShareQuestion: (fn: (() => Promise<void>) | null) => void;
 }
 
 const stored = (key: string) => {
@@ -88,6 +91,8 @@ export const useUi = create<UiState>((set) => ({
   clearTutorRequest: () => set({ tutorRequest: null }),
   captureWorking: null,
   setCaptureWorking: (fn) => set({ captureWorking: fn }),
+  shareQuestion: null,
+  setShareQuestion: (fn) => set({ shareQuestion: fn }),
 }));
 
 /** Pages call this so the tutor knows what the student is looking at. */

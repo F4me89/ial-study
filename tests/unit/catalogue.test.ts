@@ -43,6 +43,9 @@ function memoryBackend() {
     async read(path) {
       return blobs.get(path.replace(/^mem:/, "")) ?? null;
     },
+    async remove(path) {
+      blobs.delete(path.replace(/^mem:/, ""));
+    },
   };
   return { backend, blobs };
 }

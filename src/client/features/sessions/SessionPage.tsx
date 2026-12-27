@@ -5,7 +5,7 @@ import { BookOpen, ClipboardList, FileText, Layers, PenLine, Play, Sparkles, Squ
 import { api, qs } from "../../lib/api";
 import { useRefreshStudyData, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { fmtDateTime, marks, relative } from "../../lib/format";
+import { answerMark, fmtDateTime, relative } from "../../lib/format";
 import type { DocumentBundle, LearningSession, MistakeListItem, Profile, ResourceListItem, SessionActivity, SessionSummary, UnitDetail } from "../../lib/types";
 import { LEARNING_MODE_LABELS, MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type MistakeCategory, type WorkspaceMode } from "@shared/constants";
 import { AiLabel, MasteryChip, ScorePill, UnitTag } from "../../components/badges";
@@ -133,7 +133,7 @@ export function SessionPage() {
                     <li key={x.id}>
                       <Link to={`/attempts/${x.id}`} className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                         <span className="min-w-0 flex-1 truncate">{x.title}</span>
-                        <span className="text-xs text-slate-500">{x.status === "marked" ? marks(x.marksAwarded, x.marksAvailable) : x.status}</span>
+                        <span className="text-xs text-slate-500">{x.status === "marked" ? answerMark(x) : x.status}</span>
                         {x.status === "marked" && <ScorePill score={x.score} />}
                       </Link>
                     </li>

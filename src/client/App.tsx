@@ -31,6 +31,7 @@ const QuestionBank = page(() => import("./features/questions/QuestionBankPage"),
 const QuestionP = page(() => import("./features/questions/QuestionPage"), "QuestionPage");
 const Papers = page(() => import("./features/papers/PapersPage"), "PapersPage");
 const Paper = page(() => import("./features/papers/PaperPage"), "PaperPage");
+const Booklet = page(() => import("./features/booklets/BookletPage"), "BookletPage");
 const Flashcards = page(() => import("./features/flashcards/FlashcardsPage"), "FlashcardsPage");
 const Review = page(() => import("./features/flashcards/ReviewPage"), "ReviewPage");
 const Progress = page(() => import("./features/progress/ProgressPage"), "ProgressPage");
@@ -167,6 +168,7 @@ export const router = createBrowserRouter([
       { path: "questions/:questionId", element: <QuestionP /> },
       { path: "papers", element: <Papers /> },
       { path: "papers/:resourceId", element: <Paper /> },
+      { path: "booklets/:name", element: <Booklet /> },
       { path: "flashcards", element: <Flashcards /> },
       { path: "flashcards/review", element: <Review /> },
       { path: "progress", element: <Progress /> },

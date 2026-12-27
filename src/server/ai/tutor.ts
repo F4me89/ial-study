@@ -111,16 +111,29 @@ export function deleteConversation(db: Db, id: string) {
 }
 
 /** Text describing what the student is looking at: question, answer, marking. */
-async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examConditions: boolean): Promise<{ text: string; documentBlocks: ContentBlock[]; focusKey: string | null }> {
+async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examConditions: boolean): Promise<{ text: string; documentBlocks: unknown[]; focusKey: string | null }> {
   const parts: string[] = [];
-  const blocks: ContentBlock[] = [];
+  const blocks: unknown[] = [];
   let focusKey: string | null = null;
   if (ctx.questionId) {
     const q = db.select().from(questions).where(eq(questions.id, ctx.questionId)).get();
     if (q) {
       focusKey = `q:${q.id}`;
       const unit = db.select({ shortCode: units.shortCode }).from(units).where(eq(units.id, q.unitId)).get();
-      parts.push(`Question on screen: ${unit?.shortCode} ${q.questionNumber ? `question ${q.questionNumber}` : ""} "${q.title}", ${q.marks} marks, source ${q.source === "official" ? "official paper uploaded by the student" : q.source === "ai_generated" ? "AI-generated practice question" : "written by the student"}.`);
+      const source = { official: "official paper uploaded by the student", ai_generated: "AI-generated practice question", user: "written by the student", madasmaths: "a MadAsMaths booklet by Dr Trifon Madas" }[q.source];
+      parts.push(`Question on screen: ${unit?.shortCode} ${q.questionNumber ? `question ${q.questionNumber}` : ""} "${q.title}", ${q.marks ? `${q.marks} marks` : "no marks printed"}, source ${source}.`);
+      if (q.layout) {
+        const asked = q.layout.questionImages ?? [];
+        const solved = q.layout.solutionImages ?? [];
+        for (const fileId of asked) blocks.push({ type: "image_ref", fileId });
+        if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed in the booklet, with its answers covered.]` });
+        for (const fileId of solved) blocks.push({ type: "image_ref", fileId });
+        if (solved.length)
+          blocks.push({
+            type: "text",
+            text: "[Above: the booklet's printed answers and worked solution, for your reference only. The student cannot see them on the page. Do not reveal them unless the student asks for the solution or has made a real attempt.]",
+          });
+      }
       if (q.source !== "official" && q.contentMd) parts.push(`Question text:\n${q.contentMd}`);
       if (q.source !== "official" && (q.solutionMd || q.markSchemeMd)) {
         parts.push(
@@ -376,12 +389,18 @@ export async function sendTutorMessage(
   return { userMessageId: userId, assistantMessageId: assistantId, text: replyText, model: res.model, stopReason: res.stop_reason, refused, refusalCategory: res.stop_details?.category ?? null };
 }
 
-/** Number of tutor turns sent while a workspace document was open (used for exam conditions). */
-export function tutorTurnsForDocument(db: Db, documentId: string): number {
+/** Number of tutor turns sent while a workspace document was open, on one of its questions if given. */
+export function tutorTurnsForDocument(db: Db, documentId: string, questionId?: string): number {
   const row = db
     .select({ n: sql<number>`count(*)` })
     .from(tutorMessages)
-    .where(and(eq(tutorMessages.role, "context"), sql`json_extract(${tutorMessages.content}, '$[0].documentId') = ${documentId}`))
+    .where(
+      and(
+        eq(tutorMessages.role, "context"),
+        sql`json_extract(${tutorMessages.content}, '$[0].documentId') = ${documentId}`,
+        questionId ? sql`json_extract(${tutorMessages.content}, '$[0].focusKey') = ${`q:${questionId}`}` : undefined,
+      ),
+    )
     .get();
   return row?.n ?? 0;
 }

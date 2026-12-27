@@ -87,7 +87,7 @@ To make a backup:
 2. Tap **Make a backup file**, then **Save to Files**.
 3. In the share sheet, choose **Save to Files** and pick a folder in **iCloud Drive**. A file named like `IAL-Study-backup-2026-12-17.tar` is saved.
 
-The backup holds the whole database and every file you uploaded. It does not hold the API key, or Pearson's papers: those download again when you open them.
+The backup holds the whole database and every file you uploaded. It does not hold the API key, Pearson's papers or MadAsMaths booklets: the PDFs download again when you open them. What you wrote on them is in the backup.
 
 The Dashboard shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
 
@@ -100,11 +100,13 @@ To restore, on this iPad or a new one:
 
 If the file is not a backup from this app, or is damaged, the app says so and nothing changes.
 
-## Make Pearson papers load by themselves
+## Make Pearson papers and MadAsMaths booklets load by themselves
 
 Safari does not let the app read files straight from Pearson's website. Pearson's replies normally tell browsers that any site may read them, but they leave that out when a request carries a Priority header. Safari adds that header to its requests and an app cannot remove it.
 
-The way round it is a relay: a small free program in your own Cloudflare account that asks Pearson for the file and passes it to the app. Set it up once. You need a free Cloudflare account and your GitHub account.
+madasmaths.com does not tell browsers that other sites may read its files, so its booklets have the same problem.
+
+The way round it is a relay: a small free program in your own Cloudflare account that asks for the file and passes it to the app. Set it up once. You need a free Cloudflare account and your GitHub account.
 
 1. In the app, open **Settings**, then **Pearson papers**, and tap **Cloudflare setup page**. If sign-in misbehaves there, open the page in Safari itself.
 2. Sign in to Cloudflare or make an account, and connect GitHub when it asks. Cloudflare copies the `relay` folder into a new repository of yours.
@@ -112,7 +114,9 @@ The way round it is a relay: a small free program in your own Cloudflare account
 4. Copy the relay's address. It ends in `workers.dev`.
 5. Paste it into **Relay address** and tap **Check and save**. The app downloads one Pearson file through it before saving. A new relay can take a few minutes to answer, so try again if the first check fails.
 
-The relay fetches only Pearson's public International A Level PDFs, answers only this app, and stores nothing. It never receives your work or your API key. Cloudflare's free plan allows 100,000 requests a day, and each paper is one request. The address is not in backup files, so paste it again after moving to another iPad.
+The relay fetches only Pearson's public International A Level PDFs and MadAsMaths booklets, answers only this app, and stores nothing. It never receives your work or your API key. Cloudflare's free plan allows 100,000 requests a day, and each paper or booklet is one request. The address is not in backup files, so paste it again after moving to another iPad.
+
+Relays made before booklets were added fetch only Pearson papers. If yours is one, the app says so when you open a booklet. Update the relay in Cloudflare from the `relay` folder on GitHub. If your Cloudflare project is connected to that repository, it updates by itself.
 
 Without a relay, a paper that will not load shows **Upload the PDF**: open the paper on Pearson's website, save it to Files, then upload it once.
 
@@ -130,13 +134,29 @@ Pearson's past papers, mark schemes and examiner reports for every unit are buil
 
 ## MadAsMaths
 
-Maths and further maths topics link to free practice booklets on madasmaths.com, by Dr Trifon Madas. They are at the bottom of a topic's **Practice** tab. Each unit page links to the closest practice papers. Decision Maths has none, because the site does not cover it.
+Maths and further maths topics have free practice booklets by Dr Trifon Madas, from madasmaths.com. They are at the bottom of a topic's **Practice** tab, and they open in the app. Decision Maths has none, because the site does not cover it.
 
-The booklets open on the MadAsMaths site, because its terms do not allow copies on other sites. You may download them for yourself: save one to Files and upload it under **Past papers** to write on it in the app.
+1. Tap a booklet. It downloads from madasmaths.com the first time (1 to 50 MB), then opens without internet. This needs the relay above. Without one, save the PDF from madasmaths.com to Files and tap **Upload the PDF**.
+2. The app finds the questions and lists them with their stars. More stars means harder. Tap one to open the booklet there.
+3. Write under the question. The printed answers and solutions are covered. If you need more room, tap the page button beside the question.
+4. Tap **Mark** beside the question. **Show the solution** puts the booklet's solution next to your working.
+   - **Mark it yourself:** choose right, partly right or wrong. This is free and works offline. You can also do it for work on paper.
+   - **AI marks it:** the AI reads your writing, asks you if it is unsure of something, then marks it against the booklet's solution and explains. It costs a few cents of your API credit. You can go on to the next question while it works.
+   - You can do both. The newer mark counts towards your progress.
+5. **I tried it again** starts a new try and keeps the old one.
+
+Things to know:
+
+- The booklets print no marks. When the AI marks a question, it decides how many marks an exam would give it. It is not an official mark.
+- A few questions have no printed answer. The AI then works the question out before marking. In "Graph transformations: practice", four of the pages print answers in a way the app cannot cover.
+- The app was checked against 110 of the 146 booklets. If a question starts in the wrong place in one of the others, tick **Show the whole page** when you mark.
+- The booklets are for personal use and may not be shared. The app contains none of them. It downloads your own copy to your iPad, and backups leave them out. **Remove the PDF** on a booklet's page frees the space and keeps your work.
+
+Each unit page also links to the closest MadAsMaths practice papers. Those open on the website.
 
 ## Storage space
 
-The app keeps the database, your uploaded PDFs and the Pearson PDFs you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
+The app keeps the database, your uploaded PDFs, and the Pearson papers and MadAsMaths booklets you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
 
 ## Limits of this version
 

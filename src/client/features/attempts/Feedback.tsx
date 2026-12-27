@@ -22,6 +22,7 @@ const BASIS_TEXT: Record<string, string> = {
   official: "Marked against the official Pearson mark scheme.",
   ai_generated: "Marked against the AI-written mark scheme for this AI practice question. That scheme is not official.",
   user: "Marked against the mark scheme you wrote for this question.",
+  worked_solution: "Marked against the worked solution in the MadAsMaths booklet. The booklet prints no marks, so the AI chose the total. It is not an official mark scheme.",
   general_criteria: "No mark scheme was available, so this was marked against general criteria for the unit. Treat the marks as a rough guide.",
 };
 
@@ -65,7 +66,11 @@ export function Feedback({ marking, questionId }: { marking: Marking; questionId
         <AiLabel model={marking.model} what="AI-generated feedback" />
         <span className="text-xs text-slate-500">{fmtDateTime(marking.createdAt)}</span>
       </div>
-      <Notice tone="ai">This is AI-generated feedback, not official examiner marking. Pearson's examiners may award marks differently.</Notice>
+      <Notice tone="ai">
+        {marking.markSchemeBasis === "worked_solution"
+          ? "This is AI-generated feedback, not official examiner marking. The total is the AI's estimate of what an exam would give the question."
+          : "This is AI-generated feedback, not official examiner marking. Pearson's examiners may award marks differently."}
+      </Notice>
 
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/60">
@@ -160,10 +165,16 @@ export function Feedback({ marking, questionId }: { marking: Marking; questionId
         <List items={f.howToImprove} />
       </Section>
       <Section n={9} title="Model answer">
-        <p className="mb-2 text-xs text-slate-500">Written by AI. It is not an official answer.</p>
-        <Button size="sm" variant="ghost" icon={showModel ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowModel((v) => !v)}>
-          {showModel ? "Hide the model answer" : "Show the model answer"}
-        </Button>
+        {f.modelAnswer.trim() ? (
+          <>
+            <p className="mb-2 text-xs text-slate-500">Written by AI. It is not an official answer.</p>
+            <Button size="sm" variant="ghost" icon={showModel ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowModel((v) => !v)}>
+              {showModel ? "Hide the model answer" : "Show the model answer"}
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-400">See the booklet's own worked solution.</p>
+        )}
         {showModel && (
           <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/40 p-4 dark:border-violet-900 dark:bg-violet-950/30">
             <Markdown>{f.modelAnswer}</Markdown>

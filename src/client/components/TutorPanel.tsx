@@ -31,7 +31,7 @@ const QUICK_PROMPTS = [
 ];
 
 export function TutorPanel({ docked }: { docked: boolean }) {
-  const { tutorOpen, setTutorOpen, conversationId, setConversationId, screen, sessionId, tutorRequest, clearTutorRequest, captureWorking } = useUi();
+  const { tutorOpen, setTutorOpen, conversationId, setConversationId, screen, sessionId, tutorRequest, clearTutorRequest, captureWorking, shareQuestion } = useUi();
   const qc = useQueryClient();
   const { ready, status } = useAiReady();
   const [showList, setShowList] = useState(false);
@@ -116,6 +116,8 @@ export function TutorPanel({ docked }: { docked: boolean }) {
     abortRef.current = controller;
     try {
       let imageFileIds: string[] = [];
+      // Without its picture the tutor still knows the question's number and booklet, so a failure here is not an error.
+      await shareQuestion?.().catch(() => undefined);
       if (attachWorking && captureWorking && !retry) {
         imageFileIds = await captureWorking();
         setPending((p) => (p ? { ...p, imageCount: imageFileIds.length } : p));

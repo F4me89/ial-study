@@ -76,6 +76,8 @@ export function sessionActivity(db: Db, id: string) {
       status: attempts.status,
       marksAwarded: attempts.marksAwarded,
       marksAvailable: attempts.marksAvailable,
+      selfMark: attempts.selfMark,
+      markedBy: attempts.markedBy,
       score: attempts.score,
       submittedAt: attempts.submittedAt,
     })

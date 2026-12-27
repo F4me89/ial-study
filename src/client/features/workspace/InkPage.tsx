@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import clsx from "clsx";
 import { MAX_POINTS_PER_STROKE, strokeHitTest, type BBox, type InkTool } from "@shared/ink";
+import type { Box } from "@shared/booklet";
 import type { LocalPage, LocalStroke } from "../../lib/db";
 import type { PDFDocumentProxy } from "../../lib/pdf";
 import { PageCanvas } from "../../components/PdfView";
@@ -38,6 +39,8 @@ interface Props {
   cssWidth: number;
   pdf: PDFDocumentProxy | Error | undefined;
   question: PageQuestion | null;
+  /** Printed answers to hide, in page units. Keep the same array between renders. */
+  covers?: readonly Box[];
   pen: PenSettings;
   input: InputPrefs;
   readOnly: boolean;
@@ -75,7 +78,7 @@ let penLastAt = 0;
 const round = (v: number, f: number) => Math.round(v * f) / f;
 
 /** One workspace page: its background (PDF page, question text or ruling) and the handwriting. */
-export const InkPage = memo(function InkPage({ page, strokes, cssWidth, pdf, question, pen, input, readOnly, root, onStroke, onErase, onArea }: Props) {
+export const InkPage = memo(function InkPage({ page, strokes, cssWidth, pdf, question, covers, pen, input, readOnly, root, onStroke, onErase, onArea }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<SVGPathElement>(null);
   const area = useRef<SVGRectElement>(null);
@@ -298,6 +301,16 @@ export const InkPage = memo(function InkPage({ page, strokes, cssWidth, pdf, que
             <Spinner label="Loading the page" />
           </div>
         ))}
+      {covers?.map((c, i) => (
+        <div
+          key={i}
+          aria-hidden
+          className="absolute flex items-end justify-end overflow-hidden bg-white p-1 text-[10px] text-slate-300 select-none"
+          style={{ left: `${(100 * c.x0) / page.width}%`, top: `${(100 * c.y0) / page.height}%`, width: `${(100 * (c.x1 - c.x0)) / page.width}%`, height: `${(100 * (c.y1 - c.y0)) / page.height}%` }}
+        >
+          {c.x1 - c.x0 > 90 && c.y1 - c.y0 > 14 && "Answer hidden"}
+        </div>
+      ))}
       {page.kind === "question" && <QuestionText question={question} width={page.width} scale={cssWidth / page.width} />}
       <svg
         viewBox={`0 0 ${page.width} ${page.height}`}

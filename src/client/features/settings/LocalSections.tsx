@@ -192,8 +192,8 @@ export function LocalPearsonSection() {
           <div className="min-w-0 flex-1">
             <div className="font-medium break-words">{relay ? `Papers download through ${relay}.` : "Paper downloads are not set up."}</div>
             <p className="text-slate-600 dark:text-slate-400">
-              Safari does not let this app read files straight from Pearson's website. A relay is a small free program in your own Cloudflare account that fetches a paper from Pearson and passes it to this app. It cannot see your
-              work or your API key.
+              Safari does not let this app read files straight from the websites of Pearson and MadAsMaths. A relay is a small free program in your own Cloudflare account that fetches a paper or a booklet and passes it to this app. It
+              cannot see your work or your API key.
             </p>
           </div>
         </div>
@@ -230,7 +230,7 @@ export function LocalPearsonSection() {
             </Button>
           )}
         </form>
-        {save.data?.pearsonRelay && <Notice tone="success">It works. Papers, mark schemes and examiner reports now load when you open them.</Notice>}
+        {save.data?.pearsonRelay && <Notice tone="success">It works. Papers, mark schemes, examiner reports and MadAsMaths booklets now load when you open them.</Notice>}
         <ErrorNote error={save.error} />
       </div>
     </Card>

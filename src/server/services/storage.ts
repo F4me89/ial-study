@@ -9,23 +9,26 @@ import { badRequest, HttpError, notFound } from "../lib/http";
 // same PDF twice stores it once, and cached copies never go stale. The bytes live in a backend:
 // the local disk for the server, IndexedDB for the iPad-only version.
 
-export const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
+const TOO_LARGE = `File is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`;
 const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
 
 export interface BlobBackend {
   /** Stores the bytes and returns the path recorded in the files table. */
   write(id: string, mime: string, data: Uint8Array): Promise<string>;
   read(storagePath: string): Promise<Uint8Array | null>;
+  /** Deletes the bytes. Missing ones are ignored. */
+  remove(storagePath: string): Promise<void>;
 }
 
 /** Downloads a file's bytes. Swapped out in tests. */
 export type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; contentType: string; data: Uint8Array }>;
 
-/** A download that failed before Pearson's reply could be read. */
+/** A download that failed before the site's reply could be read. */
 export class FetchFailure extends Error {
   constructor(
     message: string,
-    /** In a browser: whether Pearson's site answered at all. null when unknown. */
+    /** In a browser: whether the site answered at all. null when unknown. */
     public reachable: boolean | null,
   ) {
     super(message);
@@ -50,9 +53,10 @@ export const defaultFetcher: Fetcher = async (url) => {
   }
 };
 
-/** The address of a Pearson file on the student's own relay (see relay/). */
+/** The address of a Pearson paper or MadAsMaths booklet on the student's own relay (see relay/). */
 export function viaRelay(relay: string, url: string): string {
-  return relay + new URL(url).pathname;
+  const { hostname, pathname } = new URL(url);
+  return relay + (hostname === "madasmaths.com" ? "/madasmaths" : "") + pathname;
 }
 
 /**
@@ -95,10 +99,47 @@ async function answers(url: string): Promise<boolean | null> {
   }
 }
 
-/** Neither the student's relay nor Pearson's site could be read. */
+/** Neither the student's relay nor the site itself could be read. */
 export class RelayFailure extends Error {}
 
 const UPLOAD_HINT = "You can open it on Pearson's website, save it to Files, then choose Upload the PDF here.";
+const MAD_HINT = "You can open it on madasmaths.com, save it to Files, then choose Upload the PDF here.";
+const isMad = (url: string) => new URL(url).hostname === "madasmaths.com";
+
+/** Explains a download whose reply could not be read. */
+function unreadable(url: string, name: string, err: unknown): string {
+  const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
+  const reachable = err instanceof FetchFailure ? err.reachable : null;
+  if (isMad(url)) {
+    if (err instanceof RelayFailure) return `Your relay did not answer, so ${name} could not be downloaded${detail}. Check the internet connection, then check the relay in Settings under Pearson papers. ${MAD_HINT}`;
+    if (reachable === false) return `This device could not reach madasmaths.com to download ${name}${detail}. Check the internet connection. ${MAD_HINT}`;
+    if (reachable === true) return `madasmaths.com does not let an app read its files, so ${name} needs your relay. Set it up in Settings under Pearson papers. ${MAD_HINT}`;
+    return `Could not download ${name} from madasmaths.com${detail}. Check the internet connection and try again. ${MAD_HINT}`;
+  }
+  const message =
+    err instanceof RelayFailure
+      ? `Your Pearson relay did not answer, so ${name} could not be downloaded${detail}. Check the internet connection, then check the relay in Settings under Pearson papers.`
+      : reachable === false
+        ? `This device could not reach Pearson's website to download ${name}${detail}. Check the internet connection. A school-managed iPad, a content blocker, a VPN or iCloud Private Relay can also block qualifications.pearson.com.`
+        : reachable === true
+          ? `Pearson's website answered, but Safari did not let the app read ${name}${detail}. To make papers load by themselves, set up the free relay in Settings under Pearson papers.`
+          : `Could not download ${name} from Pearson${detail}. Check the internet connection and try again.`;
+  return `${message} ${UPLOAD_HINT}`;
+}
+
+/** Explains a reply that is not the PDF. */
+function notThePdf(url: string, name: string, res: { ok: boolean; status: number; data: Uint8Array }): string {
+  const why = res.ok ? "the reply was not a PDF" : `status ${res.status}`;
+  if (!isMad(url)) return `Pearson did not return ${name} (${why}). Pearson may have moved or restricted it. ${UPLOAD_HINT}`;
+  const said = String.fromCharCode(...res.data.subarray(0, 60));
+  if (said.startsWith("This relay only fetches Pearson"))
+    return `Your relay is an older version that only fetches Pearson papers. Update it in Cloudflare from the relay folder on GitHub, then try again. ${MAD_HINT}`;
+  return `madasmaths.com did not return ${name} (${why}). The file may have moved. ${MAD_HINT}`;
+}
+
+const startsAsPdf = (data: Uint8Array) => data.length > 4 && String.fromCharCode(...data.subarray(0, 5)) === "%PDF-";
+
+const asBuffer = (data: Uint8Array) => (Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength));
 
 export class FileStorage {
   /** Downloads in progress, so two pages asking for the same paper share one download. */
@@ -113,7 +154,7 @@ export class FileStorage {
 
   async save(data: Buffer, originalName: string, mime: string) {
     if (!ALLOWED_MIME.has(mime)) throw badRequest(`Unsupported file type ${mime}. Upload a PDF or an image.`);
-    if (data.length > MAX_UPLOAD_BYTES) throw badRequest("File is larger than 60 MB.");
+    if (data.length > MAX_UPLOAD_BYTES) throw badRequest(TOO_LARGE);
     if (mime === "application/pdf" && Buffer.from(data.subarray(0, 5)).toString("latin1") !== "%PDF-") throw badRequest("The file is not a valid PDF.");
     const id = sha256(data);
     const existing = this.db.select().from(files).where(eq(files.id, id)).get();
@@ -142,18 +183,18 @@ export class FileStorage {
     let data = row.storagePath ? await this.backend.read(row.storagePath) : null;
     if (!data && row.sourceUrl) data = await this.download(row.id);
     if (!data) return null;
-    return { data: Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength), mime: row.mime, name: row.originalName };
+    return { data: asBuffer(data), mime: row.mime, name: row.originalName };
   }
 
   /**
-   * Keeps a PDF the student saved from Pearson's website as the bytes of a Pearson document, for
-   * when the app cannot download it itself. The page count must match, so a wrong file is refused.
+   * Keeps a PDF the student saved from the web as the bytes of a document the app has an address for,
+   * for when the app cannot download it itself. The page count must match, so a wrong file is refused.
    */
   async attach(id: string, data: Buffer) {
     const row = this.get(id);
     if (!row) throw notFound("File");
     if (Buffer.from(data.subarray(0, 5)).toString("latin1") !== "%PDF-") throw badRequest("The file is not a valid PDF.");
-    if (data.length > MAX_UPLOAD_BYTES) throw badRequest("File is larger than 60 MB.");
+    if (data.length > MAX_UPLOAD_BYTES) throw badRequest(TOO_LARGE);
     const pages = await pdfPageCount(data);
     if (row.pageCount && pages !== row.pageCount)
       throw badRequest(`That PDF has ${pages} pages, but ${row.originalName} has ${row.pageCount}. Check that you chose ${row.originalName}.`);
@@ -162,7 +203,11 @@ export class FileStorage {
     if (sha256(data) !== id)
       this.db
         .update(resources)
-        .set({ notes: "This copy differs from the one the question index was made from. Check that the question pages line up." })
+        .set(
+          row.sourceUrl && isMad(row.sourceUrl)
+            ? { indexingStatus: "none" }
+            : { notes: "This copy differs from the one the question index was made from. Check that the question pages line up." },
+        )
         .where(eq(resources.fileId, id))
         .run();
     return { id, stored: true };
@@ -176,8 +221,8 @@ export class FileStorage {
   }
 
   /**
-   * Downloads an official document from its public Pearson address and keeps the bytes, so it
-   * opens offline from then on. Throws a readable error when Pearson does not return the PDF.
+   * Downloads a file from its public address and keeps the bytes, so it opens offline from then
+   * on. Throws a readable error when the site does not return the PDF.
    */
   download(id: string): Promise<Uint8Array> {
     const running = this.inflight.get(id);
@@ -187,47 +232,60 @@ export class FileStorage {
     return job;
   }
 
+  private async fetchPdf(url: string, name: string): Promise<Uint8Array> {
+    let res: Awaited<ReturnType<Fetcher>>;
+    try {
+      res = await this.fetcher(url);
+    } catch (err) {
+      throw new HttpError(502, unreadable(url, name, err), "download_failed");
+    }
+    if (!res.ok || !startsAsPdf(res.data)) throw new HttpError(502, notThePdf(url, name, res), "download_failed");
+    return res.data;
+  }
+
   private async fetchAndStore(id: string): Promise<Uint8Array> {
     const row = this.get(id);
     if (!row?.sourceUrl) throw notFound("File");
-    const name = row.originalName;
-    let res: Awaited<ReturnType<Fetcher>>;
-    try {
-      res = await this.fetcher(row.sourceUrl);
-    } catch (err) {
-      const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
-      const reachable = err instanceof FetchFailure ? err.reachable : null;
-      const message =
-        err instanceof RelayFailure
-          ? `Your Pearson relay did not answer, so ${name} could not be downloaded${detail}. Check the internet connection, then check the relay in Settings under Pearson papers.`
-          : reachable === false
-          ? `This device could not reach Pearson's website to download ${name}${detail}. Check the internet connection. A school-managed iPad, a content blocker, a VPN or iCloud Private Relay can also block qualifications.pearson.com.`
-          : reachable === true
-            ? `Pearson's website answered, but Safari did not let the app read ${name}${detail}. To make papers load by themselves, set up the free relay in Settings under Pearson papers.`
-            : `Could not download ${name} from Pearson${detail}. Check the internet connection and try again.`;
-      throw new HttpError(502, `${message} ${UPLOAD_HINT}`, "download_failed");
-    }
-    const looksLikePdf = res.data.length > 4 && String.fromCharCode(...res.data.subarray(0, 5)) === "%PDF-";
-    if (!res.ok || !looksLikePdf) {
-      throw new HttpError(
-        502,
-        `Pearson did not return ${name} (${res.ok ? "the reply was not a PDF" : `status ${res.status}`}). ` +
-          `Pearson may have moved or restricted it. ${UPLOAD_HINT}`,
-        "download_failed",
-      );
-    }
-    const storagePath = await this.backend.write(id, row.mime, res.data);
-    const changed = sha256(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength)) !== id;
-    this.db.update(files).set({ storagePath, size: res.data.length }).where(eq(files.id, id)).run();
+    const data = await this.fetchPdf(row.sourceUrl, row.originalName);
+    const storagePath = await this.backend.write(id, row.mime, data);
+    const changed = sha256(asBuffer(data)) !== id;
+    this.db.update(files).set({ storagePath, size: data.length }).where(eq(files.id, id)).run();
     if (changed) {
-      // Pearson replaced the file after the catalogue was built: the question page numbers may be off.
-      this.db
-        .update(resources)
-        .set({ notes: "Pearson has updated this document since the question index was made. Check that the question pages line up." })
-        .where(eq(resources.fileId, id))
-        .run();
+      // The file was replaced after its questions were indexed. A booklet is read again when it opens;
+      // for a paper the student is told that the page numbers may be off.
+      const patch = isMad(row.sourceUrl)
+        ? { indexingStatus: "none" as const }
+        : { notes: "Pearson has updated this document since the question index was made. Check that the question pages line up." };
+      this.db.update(resources).set(patch).where(eq(resources.fileId, id)).run();
     }
-    return res.data;
+    return data;
+  }
+
+  /** Downloads a PDF the app has only an address for, and keeps it as a file that can be fetched again. */
+  async saveFrom(url: string, name: string) {
+    return this.keep(await this.fetchPdf(url, name), url, name);
+  }
+
+  /** Keeps a PDF that belongs to a public address: downloaded from there, or the student's saved copy. */
+  async keep(data: Uint8Array, url: string, name: string) {
+    if (!startsAsPdf(data)) throw badRequest("The file is not a valid PDF.");
+    if (data.length > MAX_UPLOAD_BYTES) throw badRequest(TOO_LARGE);
+    const id = sha256(asBuffer(data));
+    const existing = this.get(id);
+    const mime = existing?.mime ?? "application/pdf";
+    const storagePath = await this.backend.write(id, mime, data);
+    if (existing) this.db.update(files).set({ storagePath, size: data.length, sourceUrl: existing.sourceUrl ?? url }).where(eq(files.id, id)).run();
+    else this.db.insert(files).values({ id, mime, size: data.length, originalName: name.slice(0, 200), storagePath, sourceUrl: url }).run();
+    return this.get(id)!;
+  }
+
+  /** Frees the space a downloaded file takes. It downloads again when it is next opened. */
+  async forget(id: string) {
+    const row = this.get(id);
+    if (!row) throw notFound("File");
+    if (!row.sourceUrl) throw badRequest("This file is your own upload, so the app cannot fetch it again. It stays on the device.");
+    if (row.storagePath) await this.backend.remove(row.storagePath);
+    this.db.update(files).set({ storagePath: "" }).where(eq(files.id, id)).run();
   }
 }
 

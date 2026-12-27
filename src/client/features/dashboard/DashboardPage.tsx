@@ -5,7 +5,7 @@ import { CalendarClock, ChevronRight, Layers, PenLine, Play } from "lucide-react
 import { api } from "../../lib/api";
 import { useScreenContext, useUi } from "../../lib/store";
 import { useUnitLookup } from "../../lib/queries";
-import { daysUntil, marks, pct, relative } from "../../lib/format";
+import { answerMark, daysUntil, pct, relative } from "../../lib/format";
 import type { Dashboard, DocumentListItem, LearningSession, Recommendation } from "../../lib/types";
 import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
 import { MasteryChip, ScorePill, UnitTag } from "../../components/badges";
@@ -275,7 +275,7 @@ export function DashboardPage() {
                     <Link to={`/attempts/${r.attemptId}`} className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                       <UnitTag shortCode={units.get(r.unitId)?.shortCode ?? r.unitId} subjectId={units.get(r.unitId)?.subjectId} />
                       <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                      <span className="tabular-nums text-slate-600">{marks(r.marksAwarded, r.marksAvailable)}</span>
+                      <span className="tabular-nums text-slate-600">{answerMark(r)}</span>
                       <ScorePill score={r.score} />
                     </Link>
                   </li>

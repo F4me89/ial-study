@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardList, Layers, MessageSquare, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
@@ -23,7 +23,8 @@ export function TopicPage() {
   const { topicId = "" } = useParams();
   const enc = encodeURIComponent(topicId);
   const q = useQuery({ queryKey: ["topic", topicId], queryFn: () => api.get<TopicDetail>(`/api/topics/${enc}`) });
-  const [tab, setTab] = useState<Tab>("lesson");
+  const [search] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(search.get("tab") === "practice" ? "practice" : "lesson");
   const askTutor = useUi((s) => s.askTutor);
   const { setConversationId, setTutorOpen } = useUi();
   useScreenContext({
@@ -292,7 +293,7 @@ function PracticeTab({ d }: { d: TopicDetail }) {
           No questions yet. Upload a past paper under <Link to="/papers" className="underline">Past papers</Link> and index it, or generate practice questions with Claude.
         </Notice>
       )}
-      <MadBooklets unitId={d.unit.id} topicCode={d.topic.code} />
+      <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
       <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [d.unit.id], topicIds: [d.topic.id], count: 4 }} />
       <GenerateDialog open={generate} onClose={() => setGenerate(false)} unitId={d.unit.id} topicIds={[d.topic.id]} />
     </div>

@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { MAD_BASE, sampleBooklet } from "../fixtures/booklet.mjs";
 import { PEARSON_BASE, standInFor } from "../fixtures/pearsonStandIns.mjs";
 
 export { expect };
@@ -71,6 +72,12 @@ export async function usePearsonStandIns(page: Page) {
     if (!bytes) return route.fulfill({ status: 404, body: "Not found", headers: { "access-control-allow-origin": "*" } });
     return route.fulfill({ status: 200, contentType: "application/pdf", body: Buffer.from(bytes), headers: { "access-control-allow-origin": "*" } });
   });
+}
+
+/** MadAsMaths booklets are replaced by a generated one, in the same way. */
+export async function useBookletStandIn(page: Page) {
+  if (!LOCAL_TARGET) return;
+  await page.route(`${MAD_BASE}/**`, async (route) => route.fulfill({ status: 200, contentType: "application/pdf", body: await sampleBooklet({ title: route.request().url().split("/").pop() }), headers: { "access-control-allow-origin": "*" } }));
 }
 
 /** The drawing surface of a workspace page, found by the page's label. */

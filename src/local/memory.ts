@@ -23,6 +23,9 @@ export function memoryPersistence(): Persistence & { saves: number } {
         const b = blobs.get(path.replace(/^idb:/, ""));
         return b ? new Uint8Array(b.data) : null;
       },
+      async remove(path: string) {
+        blobs.delete(path.replace(/^idb:/, ""));
+      },
     },
     async allBlobs() {
       return [...blobs.values()];

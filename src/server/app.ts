@@ -18,6 +18,7 @@ import { registerCurriculumRoutes } from "./routes/curriculum";
 import { registerStudyRoutes } from "./routes/study";
 import { registerQuestionRoutes } from "./routes/questions";
 import { registerWorkspaceRoutes } from "./routes/workspace";
+import { registerBookletRoutes } from "./routes/booklets";
 import { registerFlashcardRoutes } from "./routes/flashcards";
 import { registerSystemRoutes } from "./routes/system";
 import { registerBackupRoutes } from "./routes/backups";
@@ -66,6 +67,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
   registerStudyRoutes(app, ctx);
   registerQuestionRoutes(app, ctx);
   registerWorkspaceRoutes(app, ctx);
+  registerBookletRoutes(app, ctx);
   registerFlashcardRoutes(app, ctx);
   registerSystemRoutes(app, ctx);
   registerBackupRoutes(app, ctx);

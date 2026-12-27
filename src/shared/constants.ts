@@ -42,14 +42,27 @@ export const MASTERY_LABELS: Record<MasteryState, string> = {
   needs_revision: "Needs revision",
 };
 
-export const QUESTION_SOURCES = ["official", "ai_generated", "user"] as const;
+export const QUESTION_SOURCES = ["official", "ai_generated", "user", "madasmaths"] as const;
 export type QuestionSource = (typeof QUESTION_SOURCES)[number];
 
 export const QUESTION_SOURCE_LABELS: Record<QuestionSource, string> = {
   official: "Official Pearson",
   ai_generated: "AI-generated",
   user: "Written by you",
+  madasmaths: "MadAsMaths",
 };
+
+/** How a student marks their own answer, and the share of the marks each one stands for. */
+export const SELF_MARKS = ["right", "partly", "wrong"] as const;
+export type SelfMark = (typeof SELF_MARKS)[number];
+
+export const SELF_MARK_LABELS: Record<SelfMark, string> = {
+  right: "Right",
+  partly: "Partly right",
+  wrong: "Wrong",
+};
+
+export const SELF_MARK_SCORES: Record<SelfMark, number> = { right: 1, partly: 0.5, wrong: 0 };
 
 export const RESOURCE_KINDS = ["question_paper", "mark_scheme", "examiner_report", "specification", "notes", "other"] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];

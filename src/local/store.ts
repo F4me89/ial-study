@@ -46,6 +46,9 @@ export function idbBackend(store: Store): BlobBackend {
       const row = await store.get("blobs", storagePath.replace(/^idb:/, ""));
       return row ? new Uint8Array(row.data) : null;
     },
+    async remove(storagePath) {
+      await store.delete("blobs", storagePath.replace(/^idb:/, ""));
+    },
   };
 }
 

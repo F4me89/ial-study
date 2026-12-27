@@ -34,6 +34,7 @@ The curriculum lives in `src/shared/curriculum/`. If Pearson changes a specifica
 - **Subjects.** Units, topics and specification points, with lessons and worked examples written by Claude and labelled as AI-generated.
 - **Question bank.** About 3,800 official questions from Pearson's past papers, each filed under a specification topic and linked to its mark scheme pages, plus questions written by Claude and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
 - **Past papers.** Pearson's past papers, mark schemes and examiner reports for every unit are built in: 695 papers from 2016 to 2025. Each PDF downloads from Pearson the first time you open it and then stays on the device. "Save for offline" downloads a unit's papers in one go. You can also upload your own documents, find the questions in them with Claude, or add questions by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination.
+- **MadAsMaths booklets.** Maths and further maths topics have practice booklets by Dr Trifon Madas from madasmaths.com. A booklet downloads the first time you open it. Write under each question with the printed answers covered, then mark it yourself against the booklet's solution, or have Claude mark it. The booklets print no marks, so Claude decides the total and says so.
 - **Writing workspace.** Write on the paper's own pages with pen and highlighter, or type an answer when you submit. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
 - **Marking.** Claude first reads your handwriting. Any line it is unsure of is shown next to your writing, for you to confirm or correct before marking starts. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History, and the four assessment objectives in Business. Feedback has ten parts and states how confident the marking is.
 - **Tutor.** Open it from any page. It sees what you are working on, your latest attempt and marking, recent mistakes on the topic, a learning profile built from your records, and summaries of earlier conversations on the same topic. In timed and independent examinations it gives no hints unless you ask for one.
@@ -56,6 +57,8 @@ Marking is always labelled "AI-generated feedback, not official examiner marking
 The app's code contains no Pearson papers, mark schemes or examiner reports. It holds a catalogue of their public addresses on Pearson's website, with page numbers, file hashes and the topic each question was matched to (`src/shared/pearson/catalogue.json`). When you open a paper, the app downloads it from Pearson and keeps it in your private data, for you alone. Backups leave Pearson's PDFs out, because they can be downloaded again.
 
 Pearson keeps the newest papers (the 2026 series) and four October 2019 papers behind a login for teachers. The app lists them as locked. If your school gives you a copy, upload it on the Past papers page. You can upload any other document you have too. Tick "This is an official Pearson document" only for genuine Pearson documents.
+
+MadAsMaths booklets work the same way. The code holds their addresses on madasmaths.com and none of their content. The site allows downloads for personal use and no redistribution, so each booklet goes from the site to your device, and backups leave it out.
 
 ## Requirements
 
@@ -192,7 +195,8 @@ drizzle        database migrations
 - Offline use and adding to the Home Screen need HTTPS, or `localhost`.
 - M3 and S3 are not in the app.
 - The built-in questions were found and filed by a script, not by a person. Topics were matched automatically: if one looks wrong, change it with Edit on the question. A few questions have no examiner report pages or D1 answer book pages linked. Eight older papers have no text layer, so their questions are not indexed: index them with Claude from the paper's page, or add them by hand.
-- Pearson can move or remove a file. The app then says it could not download it, and you can upload your own copy.
+- The questions in MadAsMaths booklets are found by a script when a booklet opens. It was checked against 110 of the 146 linked booklets. A few questions print their answer in a way the app cannot cover, and a few have no printed answer.
+- Pearson or MadAsMaths can move or remove a file. The app then says it could not download it, and you can upload your own copy.
 - There is one account. The app is meant for one person on their own server.
 
 ## Sources

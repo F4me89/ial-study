@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { attempts, files, inkStrokes, learningSessions, questions, resources, units, workspaceDocuments, workspacePages } from "../db/schema";
 import { newId } from "../lib/ids";
@@ -8,8 +8,10 @@ import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
 import { documentPages, documentStrokes } from "./ink";
 import { logEvent } from "./events";
+import { bookletNameOf } from "./questions";
 
-// Handwriting workspace documents: a past paper, a set of questions, or a free notebook.
+// Handwriting workspace documents: a past paper, a set of questions, a MadAsMaths booklet (made in
+// services/booklets.ts) or a free notebook.
 // Pages are PDF pages (from any uploaded file), question pages (question text rendered by the
 // app with space to write), or blank, lined and grid answer pages.
 
@@ -132,6 +134,7 @@ export async function createQuestionSetDocument(
   const byId = new Map(rows.map((q) => [q.id, q]));
   const ordered = input.questionIds.map((qid) => byId.get(qid)).filter((q): q is NonNullable<typeof q> => Boolean(q));
   if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
+  if (ordered.some((q) => q.source === "madasmaths")) throw badRequest("Booklet questions are answered in their booklet.");
   const unitIds = [...new Set(ordered.map((q) => q.unitId))];
 
   // Work out the pages before writing anything, so a broken PDF does not leave half a document.
@@ -213,9 +216,10 @@ export function getDocumentBundle(db: Db, id: string) {
   const qs = doc.questionIds.length ? db.select().from(questions).where(inArray(questions.id, doc.questionIds)).all() : [];
   const qById = new Map(qs.map((q) => [q.id, q]));
   const docAttempts = db
-    .select({ id: attempts.id, questionId: attempts.questionId, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable })
+    .select({ id: attempts.id, questionId: attempts.questionId, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable, selfMark: attempts.selfMark, markedBy: attempts.markedBy, createdAt: attempts.createdAt })
     .from(attempts)
-    .where(eq(attempts.documentId, id))
+    // A booklet deleted and opened again keeps the marks given in its earlier document.
+    .where(doc.kind === "booklet" && doc.questionIds.length ? or(eq(attempts.documentId, id), inArray(attempts.questionId, doc.questionIds)) : eq(attempts.documentId, id))
     .orderBy(desc(attempts.createdAt))
     .all();
   const resource = doc.resourceId ? db.select().from(resources).where(eq(resources.id, doc.resourceId)).get() : null;
@@ -238,11 +242,12 @@ export function getDocumentBundle(db: Db, id: string) {
         pageStart: q.pageStart,
         pageEnd: q.pageEnd,
         resourceId: q.resourceId,
+        layout: q.layout,
         // Official question text is shown from the PDF page itself.
         contentMd: q.source === "official" ? null : q.contentMd,
         hasMarkScheme: Boolean(q.markSchemeMd || q.markSchemeResourceId),
       })),
-    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial } : null,
+    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial, booklet: bookletNameOf(resource.catalogueKey) } : null,
     attempts: docAttempts,
   };
 }
@@ -292,6 +297,7 @@ export interface SubmissionAnswer {
 export function submitDocument(db: Db, documentId: string, input: { answers: SubmissionAnswer[]; timeSpentSec?: number | null; hintsUsed?: number; tutorAssisted?: boolean }) {
   const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
   if (!doc) throw notFound("Document");
+  if (doc.kind === "booklet") throw badRequest("Booklet questions are marked one at a time.");
   if (!input.answers.length) throw badRequest("Nothing to submit: no answers were included.");
   const pageRows = db.select().from(workspacePages).where(eq(workspacePages.documentId, documentId)).all();
   const pageIds = new Set(pageRows.map((p) => p.id));

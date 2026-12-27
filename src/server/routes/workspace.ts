@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
-import { attempts, markings, mistakes, questions, workspaceDocuments } from "../db/schema";
+import { attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
 import { syncRequest } from "@shared/sync";
 import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
 import { applySyncOps } from "../services/ink";
@@ -13,6 +13,7 @@ import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/feat
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
+import { bookletNameOf } from "../services/questions";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
   app.post("/api/documents", async (req) => {
@@ -104,6 +105,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     );
     const q = db.select().from(questions).where(eq(questions.id, input.questionId)).get();
     if (!q) throw notFound("Question");
+    if (q.source === "madasmaths") throw badRequest("Booklet questions are answered in their booklet.");
     const id = newId();
     const now = new Date();
     db.insert(attempts)
@@ -118,10 +120,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const a = db.select().from(attempts).where(eq(attempts.id, id)).get();
     if (!a) throw notFound("Attempt");
     const q = db.select().from(questions).where(eq(questions.id, a.questionId)).get()!;
+    const resource = q.resourceId ? db.select({ key: resources.catalogueKey }).from(resources).where(eq(resources.id, q.resourceId)).get() : null;
     const marking = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).get() ?? null;
     return {
       attempt: a,
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
+      /** Set when the question comes from a MadAsMaths booklet: the name of its page in the app. */
+      booklet: bookletNameOf(resource?.key),
       marking,
       mistakes: db.select().from(mistakes).where(eq(mistakes.attemptId, id)).all(),
     };
