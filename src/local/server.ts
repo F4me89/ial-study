@@ -47,15 +47,16 @@ export const DEFAULT_MODEL = "claude-sonnet-5-5";
 interface AiPrefs {
   apiKey: string | null;
   model: string;
+  markingModel: string | null;
   refusalFallback: "off" | "default";
 }
 
 function readPrefs(kv: KeyValue): AiPrefs {
   try {
     const v = JSON.parse(kv.getItem(AI_KEY) ?? "{}") as Partial<AiPrefs>;
-    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
+    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, markingModel: v.markingModel || null, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
   } catch {
-    return { apiKey: null, model: DEFAULT_MODEL, refusalFallback: "off" };
+    return { apiKey: null, model: DEFAULT_MODEL, markingModel: null, refusalFallback: "off" };
   }
 }
 
@@ -127,6 +128,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     isProduction: true,
     anthropicApiKey: prefs.apiKey,
     model: prefs.model,
+    markingModel: prefs.markingModel,
     refusalFallback: prefs.refusalFallback,
     efforts: { tutor: "medium", marking: "high", transcription: "medium", generation: "high", light: "low" },
     backupIntervalHours: 0,
@@ -180,6 +182,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     const n = (t: typeof attempts | typeof workspaceDocuments | typeof filesTable) => db.select({ n: count() }).from(t).get()?.n ?? 0;
     return {
       model: config.model,
+      markingModel: config.markingModel,
       refusalFallback: config.refusalFallback,
       keySaved: Boolean(p.apiKey),
       keyEnding: p.apiKey ? p.apiKey.slice(-4) : null,
@@ -189,12 +192,14 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     };
   });
 
+  const modelId = z.string().trim().min(3).max(100).regex(/^[a-z0-9.\-]+$/, "Use the model ID, for example claude-sonnet-5-5.");
   app.patch("/api/local/ai", async (req) => {
     const input = body(
       req as never,
       z.object({
         apiKey: z.string().trim().max(400).nullable().optional(),
-        model: z.string().trim().min(3).max(100).regex(/^[a-z0-9.\-]+$/, "Use the model ID, for example claude-sonnet-5-5.").optional(),
+        model: modelId.optional(),
+        markingModel: modelId.nullable().optional(),
         refusalFallback: z.enum(["off", "default"]).optional(),
       }),
     );
@@ -206,6 +211,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
       ai.setApiKey(key);
     }
     if (input.model) p.model = config.model = input.model;
+    if (input.markingModel !== undefined) p.markingModel = config.markingModel = input.markingModel;
     if (input.refusalFallback) p.refusalFallback = config.refusalFallback = input.refusalFallback;
     kv.setItem(AI_KEY, JSON.stringify(p));
     return ai.status();

@@ -88,7 +88,8 @@ All settings are environment variables in `.env`. Restart the server after chang
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | empty | Your Anthropic API key. AI features are off without it. |
-| `CLAUDE_MODEL` | `claude-sonnet-5-5` | The model used for every AI feature. |
+| `CLAUDE_MODEL` | `claude-sonnet-5-5` | The model used for the AI features. |
+| `CLAUDE_MARKING_MODEL` | empty | A different model for marking answers. Empty means marking uses `CLAUDE_MODEL`. |
 | `AI_REFUSAL_FALLBACK` | `off` | What happens when Claude's safety checks decline a request. See below. |
 | `AI_EFFORT_TUTOR` | `medium` | Effort for tutor replies. |
 | `AI_EFFORT_MARKING` | `high` | Effort for marking. |
@@ -108,7 +109,7 @@ Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. Higher effort give
 
 The app uses Claude Sonnet 5.5, model ID `claude-sonnet-5-5`, through Anthropic's official TypeScript SDK. At startup the server asks Anthropic's Models API whether that model is available to your key, and logs the answer. Settings shows the model and has a button to check it again.
 
-The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. Every stored AI output records the model that wrote it.
+The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. `CLAUDE_MARKING_MODEL` sets a separate model for marking. In the iPad version, both are chosen in Settings. Every stored AI output records the model that wrote it.
 
 When Claude's safety checks decline a request, the default (`AI_REFUSAL_FALLBACK=off`) is to tell you it was declined and stop there. With `AI_REFUSAL_FALLBACK=default`, Anthropic's server-side fallback may answer some declined requests with another model. The app then shows which model answered.
 

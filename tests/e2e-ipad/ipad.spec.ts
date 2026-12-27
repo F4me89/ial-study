@@ -25,9 +25,16 @@ test("the API key is kept on the device and checked before it is saved", async (
   await expect(page.getByText("ending in 9876")).toBeVisible();
   await page.reload();
   await expect(page.getByText("ending in 9876")).toBeVisible();
-  await page.getByLabel("Model ID").fill("claude-sonnet-5");
+  await page.getByLabel("Marking model").selectOption("claude-opus-5-6");
+  await expect(page.getByText("available to it")).toContainText("claude-opus-5-6 are");
+  if (process.env.SHOT_AI) await page.screenshot({ path: process.env.SHOT_AI });
+  await page.reload();
+  await expect(page.getByLabel("Marking model")).toHaveValue("claude-opus-5-6");
+  await page.getByLabel("Marking model").selectOption({ label: "Same as the main model" });
+  await page.getByLabel("Main model").selectOption({ label: "Another model ID" });
+  await page.getByLabel("Model ID", { exact: true }).fill("claude-sonnet-5");
   await page.getByRole("button", { name: "Save model" }).click();
-  await expect(page.getByText("is available to it")).toContainText("claude-sonnet-5");
+  await expect(page.getByText("available to it")).toContainText("claude-sonnet-5");
   await page.getByRole("button", { name: "Remove key" }).click();
   await expect(page.getByText("No Anthropic API key is saved.")).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ial.local.ai") ?? "{}").apiKey)).toBeNull();

@@ -27,6 +27,8 @@ export interface AppConfig {
   isProduction: boolean;
   anthropicApiKey: string | null;
   model: string;
+  /** The model that marks answers. null: the same model as everything else. */
+  markingModel: string | null;
   /** "off": a declined request stays declined. "default": opt in to Anthropic's server-side fallback. */
   refusalFallback: "off" | "default";
   efforts: { tutor: EffortLevel; marking: EffortLevel; transcription: EffortLevel; generation: EffortLevel; light: EffortLevel };
@@ -54,6 +56,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     isProduction: process.env.NODE_ENV === "production",
     anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
     model: process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
+    markingModel: process.env.CLAUDE_MARKING_MODEL?.trim() || null,
     refusalFallback: process.env.AI_REFUSAL_FALLBACK === "default" ? "default" : "off",
     efforts: {
       tutor: effort("AI_EFFORT_TUTOR", "medium"),

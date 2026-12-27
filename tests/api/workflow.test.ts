@@ -166,6 +166,24 @@ describe("submit, transcribe, confirm, mark", () => {
     expect(parsed.getPageCount()).toBe(3);
   });
 
+  it("marks with the marking model when one is chosen, and checks both models", async () => {
+    t.ctx.config.markingModel = "claude-opus-5-6";
+    try {
+      const q = await makeQuestion();
+      const typed = await t.req<any>("POST", "/api/attempts", { questionId: q.id, typedAnswer: "answer" });
+      t.fake.next("", { stopReason: "refusal", category: "general_harms", model: "claude-opus-5-6" });
+      const res = await t.req<any>("POST", `/api/attempts/${typed.body.id}/mark`);
+      expect((t.fake.calls.at(-1)!.params as any).model).toBe("claude-opus-5-6");
+      expect(res.body.error).toMatch(/Claude \(claude-opus-5-6\) declined/);
+      for (const f of ["tutor", "transcription", "generation", "flashcards", "lesson", "indexing"] as const) expect(t.ctx.ai.modelFor(f)).toBe("claude-sonnet-5-5");
+      const checked = await t.req<any>("POST", "/api/ai/verify");
+      expect(checked.body).toMatchObject({ model: "claude-sonnet-5-5", check: { ok: true, model: "claude-sonnet-5-5" }, markingModel: "claude-opus-5-6", markingCheck: { ok: true, model: "claude-opus-5-6" } });
+    } finally {
+      t.ctx.config.markingModel = null;
+    }
+    expect((await t.req<any>("GET", "/api/ai/status")).body).toMatchObject({ markingModel: null, markingCheck: null });
+  });
+
   it("reports a refusal instead of using another model", async () => {
     const q = await makeQuestion();
     const typed = await t.req<any>("POST", "/api/attempts", { questionId: q.id, typedAnswer: "answer" });

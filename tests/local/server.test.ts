@@ -124,6 +124,14 @@ describe("iPad-only server", () => {
     const backup = await server.exportBackup();
     const contents = readBackup(new Uint8Array(await backup.blob.arrayBuffer()));
     expect(Buffer.from(contents.db).includes(Buffer.from("sk-ant-api03"))).toBe(false);
+    expect(status.markingModel).toBeNull();
+    status = await (await call(server, "PATCH", "/api/local/ai", { markingModel: "claude-opus-5-6" })).json();
+    expect(status).toMatchObject({ model: "claude-sonnet-5-5", markingModel: "claude-opus-5-6" });
+    expect(server.ctx.ai.modelFor("marking")).toBe("claude-opus-5-6");
+    expect(server.ctx.ai.modelFor("tutor")).toBe("claude-sonnet-5-5");
+    expect(JSON.parse(kv.getItem("ial.local.ai")!).markingModel).toBe("claude-opus-5-6");
+    status = await (await call(server, "PATCH", "/api/local/ai", { markingModel: null })).json();
+    expect(status.markingModel).toBeNull();
     status = await (await call(server, "PATCH", "/api/local/ai", { apiKey: null })).json();
     expect(status.configured).toBe(false);
     server.close();

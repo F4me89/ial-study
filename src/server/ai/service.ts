@@ -25,8 +25,11 @@ export interface ModelCheck {
 export interface AiStatus {
   configured: boolean;
   model: string;
+  /** The model chosen for marking, or null when marking uses the main model. */
+  markingModel: string | null;
   refusalFallback: "off" | "default";
   check: ModelCheck | null;
+  markingCheck: ModelCheck | null;
   message: string;
 }
 
@@ -120,6 +123,7 @@ export interface StructuredResult<T> {
 }
 
 const MODEL_CHECK_KEY = "ai.modelCheck";
+const MARKING_CHECK_KEY = "ai.markingModelCheck";
 
 export class AiService {
   private current: ClaudeClient | null;
@@ -153,6 +157,11 @@ export class AiService {
     return this.config.model;
   }
 
+  /** The model for one kind of request. Only marking can have its own, and only if the student chose it. */
+  modelFor(feature: Feature): string {
+    return (feature === "marking" && this.config.markingModel) || this.config.model;
+  }
+
   get configured() {
     return this.client !== null;
   }
@@ -164,29 +173,39 @@ export class AiService {
   status(): AiStatus {
     const check = getSetting<ModelCheck | null>(this.db, MODEL_CHECK_KEY, null);
     const relevant = check && check.model === this.model ? check : null;
+    const markingModel = this.modelFor("marking") === this.model ? null : this.modelFor("marking");
+    const lastMarking = markingModel ? getSetting<ModelCheck | null>(this.db, MARKING_CHECK_KEY, null) : null;
+    const markingCheck = lastMarking && lastMarking.model === markingModel ? lastMarking : null;
     let message: string;
     if (!this.configured) message = `No API key is configured. ${this.config.apiKeyHelp} AI features are switched off until then.`;
     else if (!relevant) message = `Model ${this.model} has not been checked yet.`;
     else if (relevant.ok) message = `Model ${this.model} is available${relevant.displayName ? ` (${relevant.displayName})` : ""}.`;
     else message = `Model ${this.model} could not be used: ${relevant.error}`;
-    return { configured: this.configured, model: this.model, refusalFallback: this.config.refusalFallback, check: relevant, message };
+    return { configured: this.configured, model: this.model, markingModel, refusalFallback: this.config.refusalFallback, check: relevant, markingCheck, message };
   }
 
-  /** Checks the configured model ID against the Models API. Does not try any other model. */
+  /** Checks the configured model IDs against the Models API. Does not try any other model. */
   async verifyModel(): Promise<ModelCheck> {
+    const marking = this.modelFor("marking");
+    const [main, forMarking] = await Promise.all([this.checkModel(this.model), marking === this.model ? null : this.checkModel(marking)]);
+    if (this.client) {
+      setSetting(this.db, MODEL_CHECK_KEY, main);
+      if (forMarking) setSetting(this.db, MARKING_CHECK_KEY, forMarking);
+    }
+    return main;
+  }
+
+  private async checkModel(model: string): Promise<ModelCheck> {
     const checkedAt = new Date().toISOString();
     if (!this.client) {
-      return { ok: false, model: this.model, checkedAt, error: "No API key configured." };
+      return { ok: false, model, checkedAt, error: "No API key configured." };
     }
-    let result: ModelCheck;
     try {
-      const info = await this.client.models.retrieve(this.model);
-      result = { ok: true, model: this.model, checkedAt, displayName: info.display_name };
+      const info = await this.client.models.retrieve(model);
+      return { ok: true, model, checkedAt, displayName: info.display_name };
     } catch (err) {
-      result = { ok: false, model: this.model, checkedAt, error: describeApiError(err, this.model).message };
+      return { ok: false, model, checkedAt, error: describeApiError(err, model).message };
     }
-    setSetting(this.db, MODEL_CHECK_KEY, result);
-    return result;
   }
 
   private requireClient(): ClaudeClient {
@@ -199,7 +218,7 @@ export class AiService {
   private baseParams(opts: CallOptions) {
     const effort: EffortLevel = this.config.efforts[opts.effortKey];
     const params: Record<string, unknown> = {
-      model: this.model,
+      model: this.modelFor(opts.feature),
       max_tokens: opts.maxTokens,
       system: opts.system,
       messages: opts.messages,
@@ -228,7 +247,7 @@ export class AiService {
     try {
       res = await this.endpoint(client, params).create(params, { signal: opts.signal });
     } catch (err) {
-      throw describeApiError(err, this.model);
+      throw describeApiError(err, this.modelFor(opts.feature));
     }
     this.logUsage(opts.feature, res);
     if (res.stop_reason === "refusal") throw new AiRefusalError(res.stop_details?.category ?? null, res.model);
@@ -256,14 +275,14 @@ export class AiService {
     try {
       stream = this.endpoint(client, params).stream(params, { signal: opts.signal });
     } catch (err) {
-      throw describeApiError(err, this.model);
+      throw describeApiError(err, this.modelFor(opts.feature));
     }
     stream.on("text", opts.onText);
     let res: ApiResponse;
     try {
       res = await stream.finalMessage();
     } catch (err) {
-      throw describeApiError(err, this.model);
+      throw describeApiError(err, this.modelFor(opts.feature));
     }
     this.logUsage(opts.feature, res);
     return res;
@@ -276,7 +295,7 @@ export class AiService {
         .values({
           id: newId(),
           feature,
-          model: res.model ?? this.model,
+          model: res.model ?? this.modelFor(feature),
           inputTokens: res.usage?.input_tokens ?? 0,
           outputTokens: res.usage?.output_tokens ?? 0,
           cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0,
@@ -295,7 +314,7 @@ export function describeApiError(err: unknown, model: string): HttpError {
   if (err instanceof HttpError) return err;
   if (err instanceof Anthropic.AuthenticationError) return new AiUnavailableError("The Anthropic API rejected the API key (401). Check ANTHROPIC_API_KEY.");
   if (err instanceof Anthropic.PermissionDeniedError) return new AiUnavailableError(`This API key is not allowed to use ${model} (403).`);
-  if (err instanceof Anthropic.NotFoundError) return new AiUnavailableError(`Model ${model} was not found for this API key (404). Check CLAUDE_MODEL. The app does not switch models on its own.`);
+  if (err instanceof Anthropic.NotFoundError) return new AiUnavailableError(`Model ${model} was not found for this API key (404). Check the model ID. The app does not switch models on its own.`);
   if (err instanceof Anthropic.RateLimitError) return new HttpError(429, "Claude's rate limit was reached. Wait a minute and try again.", "ai_rate_limited");
   if (err instanceof Anthropic.BadRequestError) return new HttpError(502, `Claude rejected the request: ${err.message}`, "ai_bad_request");
   if (err instanceof Anthropic.APIConnectionTimeoutError) return new HttpError(504, "Claude took too long to answer. Try again.", "ai_timeout");

@@ -5,12 +5,13 @@ import { api } from "../../lib/api";
 import { saveBlob } from "../../lib/download";
 import { fmtDateTime, relative } from "../../lib/format";
 import type { AiStatus } from "../../lib/types";
-import { Button, Card, ErrorNote, Field, Input, Modal, Notice } from "../../components/ui";
+import { Button, Card, ErrorNote, Field, Input, Modal, Notice, Select } from "../../components/ui";
 
 // Settings sections for the iPad-only version, where the app's data and API key live on this device.
 
 export interface LocalState {
   model: string;
+  markingModel: string | null;
   refusalFallback: "off" | "default";
   keySaved: boolean;
   keyEnding: string | null;
@@ -28,19 +29,77 @@ export function useLocalState() {
 
 const server = () => import("../../../local/boot").then((m) => m.localServer());
 
+const MODELS = [
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6 (about twice the price of Sonnet)" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+];
+const OTHER = "other";
+const SAME = "same";
+
+/** Chooses a model from a short list, or by typing its ID. The app uses exactly what is chosen. */
+function ModelPicker({ label, hint, value, allowSame, busy, onChoose }: { label: string; hint: string; value: string | null; allowSame?: boolean; busy: boolean; onChoose: (model: string | null) => void }) {
+  const [typing, setTyping] = useState<string | null>(null);
+  const listed = value === null || MODELS.some((m) => m.id === value);
+  return (
+    <div className="space-y-2">
+      <Field label={label} hint={hint}>
+        {(id) => (
+          <Select
+            id={id}
+            disabled={busy}
+            value={typing !== null ? OTHER : (value ?? SAME)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === OTHER) return setTyping("");
+              setTyping(null);
+              onChoose(v === SAME ? null : v);
+            }}
+          >
+            {allowSame && <option value={SAME}>Same as the main model</option>}
+            {MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+            {!listed && <option value={value!}>{value}</option>}
+            <option value={OTHER}>Another model ID</option>
+          </Select>
+        )}
+      </Field>
+      {typing !== null && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!typing.trim()) return;
+            onChoose(typing.trim());
+            setTyping(null);
+          }}
+        >
+          <Field label="Model ID" className="min-w-64 flex-1">
+            {(id) => <Input id={id} autoCapitalize="off" autoComplete="off" spellCheck={false} placeholder="claude-..." value={typing} onChange={(e) => setTyping(e.target.value)} />}
+          </Field>
+          <Button type="submit" disabled={!typing.trim()}>
+            Save model
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** The API key and model form. */
 export function LocalAiKey() {
   const qc = useQueryClient();
   const state = useLocalState();
   const [key, setKey] = useState("");
-  const [model, setModel] = useState<string | null>(null);
   const update = useMutation({
-    mutationFn: (body: { apiKey?: string | null; model?: string; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
+    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
     onSuccess: (s) => {
       qc.setQueryData(["ai-status"], s);
       void qc.invalidateQueries({ queryKey: ["local-state"] });
       setKey("");
-      setModel(null);
     },
   });
   const st = state.data;
@@ -77,20 +136,23 @@ export function LocalAiKey() {
           </form>
         </div>
       </div>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (model && model.trim() !== st.model) update.mutate({ model: model.trim() });
-        }}
-      >
-        <Field label="Model ID" hint="The app uses exactly this model. Check it below after changing it." className="min-w-64 flex-1">
-          {(id) => <Input id={id} autoCapitalize="off" spellCheck={false} value={model ?? st.model} onChange={(e) => setModel(e.target.value)} />}
-        </Field>
-        <Button type="submit" disabled={!model || model.trim() === st.model} loading={update.isPending && update.variables?.model !== undefined}>
-          Save model
-        </Button>
-      </form>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ModelPicker
+          label="Main model"
+          hint="Tutor, reading handwriting, lessons, questions and flashcards."
+          value={st.model}
+          busy={update.isPending}
+          onChoose={(m) => m && update.mutate({ model: m })}
+        />
+        <ModelPicker
+          label="Marking model"
+          hint="Marks your answers. Each piece of feedback shows which model wrote it."
+          value={st.markingModel}
+          allowSame
+          busy={update.isPending}
+          onChoose={(m) => update.mutate({ markingModel: m })}
+        />
+      </div>
       <div className="rounded-xl bg-slate-50 p-3 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
         <div className="font-medium text-slate-800 dark:text-slate-200">If the model declines a request</div>
         <label className="mt-1 flex items-start gap-2">

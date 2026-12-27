@@ -68,7 +68,7 @@ The app works offline once it has been opened once with a connection. AI feature
 4. In the app, open **Settings**. Under **AI**, paste the key and tap **Save key**.
 5. Tap **Check the model now**. It should say the model is available.
 
-The app uses `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. You can type a different model ID in **Model ID**, but the app will use exactly what you type. It never switches models without telling you.
+The app starts with `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. **Main model** sets the model for the tutor, reading handwriting, lessons and questions. **Marking model** sets the one that marks your answers, so you can mark with Opus and use Sonnet for the rest. Choose **Another model ID** to type one that is not listed. The app uses exactly what you choose. It never switches models without telling you.
 
 How the key is kept:
 

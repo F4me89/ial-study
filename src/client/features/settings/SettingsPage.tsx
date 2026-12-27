@@ -53,6 +53,15 @@ export function SettingsPage() {
   );
 }
 
+function CheckLine({ check }: { check: ModelCheck }) {
+  return (
+    <p className={check.ok ? "mt-1 flex items-center gap-1 text-emerald-700 dark:text-emerald-400" : "mt-1 flex items-center gap-1 text-rose-700 dark:text-rose-300"}>
+      {check.ok ? <CheckCircle2 className="size-4 shrink-0" /> : <XCircle className="size-4 shrink-0" />}
+      {check.ok ? `${check.displayName ?? check.model} is available, checked ${relative(check.checkedAt)}.` : `${check.model} is not available: ${check.error ?? "unknown error"} (checked ${relative(check.checkedAt)}).`}
+    </p>
+  );
+}
+
 function AiSection() {
   const qc = useQueryClient();
   const status = useAiStatus();
@@ -64,7 +73,7 @@ function AiSection() {
     mutationFn: () => api.post<AiStatus & { check: ModelCheck }>("/api/ai/verify"),
     onSuccess: (s) => qc.setQueryData(["ai-status"], s),
   });
-  const s = verify.data ?? status.data;
+  const s = status.data;
   const check = s?.check;
   const totals = (usage.data ?? []).reduce(
     (t, r) => ({
@@ -103,25 +112,33 @@ function AiSection() {
               {!LOCAL && (
                 <div className="font-medium">
                   Model: <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.model}</code>
+                  {s.markingModel && (
+                    <>
+                      , marking: <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.markingModel}</code>
+                    </>
+                  )}
                 </div>
               )}
               {LOCAL ? (
                 <p className="text-slate-600 dark:text-slate-400">
-                  Checks that your key works and that <code>{s.model}</code> is available to it.
+                  Checks that your key works and that <code>{s.model}</code>
+                  {s.markingModel ? (
+                    <>
+                      {" "}
+                      and <code>{s.markingModel}</code> are
+                    </>
+                  ) : (
+                    " is"
+                  )}{" "}
+                  available to it.
                 </p>
               ) : (
-                <p className="text-slate-600 dark:text-slate-400">Set with CLAUDE_MODEL on the server. The app uses exactly this model and never switches to another one without telling you.</p>
+                <p className="text-slate-600 dark:text-slate-400">Set with CLAUDE_MODEL, and CLAUDE_MARKING_MODEL for marking, on the server. The app uses exactly what is set and never switches to another one without telling you.</p>
               )}
-              {check && (
-                <p className={check.ok ? "mt-1 flex items-center gap-1 text-emerald-700 dark:text-emerald-400" : "mt-1 flex items-center gap-1 text-rose-700 dark:text-rose-300"}>
-                  {check.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
-                  {check.ok
-                    ? `Available${check.displayName ? ` (${check.displayName})` : ""}, checked ${relative(check.checkedAt)}.`
-                    : `Not available: ${check.error ?? "unknown error"} (checked ${relative(check.checkedAt)}).`}
-                </p>
-              )}
+              {check && <CheckLine check={check} />}
+              {s.markingCheck && <CheckLine check={s.markingCheck} />}
               <Button size="sm" className="mt-2" loading={verify.isPending} disabled={!s.configured} onClick={() => verify.mutate()}>
-                Check the model now
+                {s.markingModel ? "Check the models now" : "Check the model now"}
               </Button>
               <ErrorNote error={verify.error} className="mt-2" />
             </div>
