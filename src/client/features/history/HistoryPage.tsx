@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { NotebookPen } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useStudyUnits, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { answerMark, fmtDate, fmtDateTime, fmtTime, plural } from "../../lib/format";
 import type { ActivityEvent, AttemptListItem, DocumentBundle, DocumentListItem, LearningSession } from "../../lib/types";
@@ -67,9 +67,10 @@ function eventLink(e: ActivityEvent): string | null {
 
 function Timeline({ unitId }: { unitId: string }) {
   const PAGE = 50;
+  const subjectId = useSubjectId();
   const q = useInfiniteQuery({
-    queryKey: ["history", unitId],
-    queryFn: ({ pageParam }) => api.get<ActivityEvent[]>(`/api/history${qs({ unitId, limit: PAGE, before: pageParam ?? undefined })}`),
+    queryKey: ["history", subjectId, unitId],
+    queryFn: ({ pageParam }) => api.get<ActivityEvent[]>(`/api/history${qs({ subjectId, unitId, limit: PAGE, before: pageParam ?? undefined })}`),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.length < PAGE ? null : new Date(last[last.length - 1].oldestAt).getTime()),
   });
@@ -137,7 +138,8 @@ function Timeline({ unitId }: { unitId: string }) {
 function Sessions() {
   const [status, setStatus] = useState<"" | "active" | "completed">("");
   const [limit, setLimit] = useState(30);
-  const q = useQuery({ queryKey: ["sessions", status, limit], queryFn: () => api.get<LearningSession[]>(`/api/sessions${qs({ status, limit })}`) });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["sessions", subjectId, status, limit], queryFn: () => api.get<LearningSession[]>(`/api/sessions${qs({ subjectId, status, limit })}`) });
   const lookup = useUnitLookup();
   return (
     <>
@@ -184,10 +186,11 @@ function Sessions() {
 
 function Answers({ unitId }: { unitId: string }) {
   const PAGE = 50;
+  const subjectId = useSubjectId();
   const lookup = useUnitLookup();
   const q = useInfiniteQuery({
-    queryKey: ["attempts", unitId],
-    queryFn: ({ pageParam }) => api.get<AttemptListItem[]>(`/api/attempts${qs({ unitId, limit: PAGE, before: pageParam ?? undefined })}`),
+    queryKey: ["attempts", subjectId, unitId],
+    queryFn: ({ pageParam }) => api.get<AttemptListItem[]>(`/api/attempts${qs({ subjectId, unitId, limit: PAGE, before: pageParam ?? undefined })}`),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.length < PAGE ? null : Date.parse(last[last.length - 1].createdAt)),
   });
@@ -240,7 +243,8 @@ function Answers({ unitId }: { unitId: string }) {
 function Workspaces() {
   const [status, setStatus] = useState("");
   const [creating, setCreating] = useState(false);
-  const q = useQuery({ queryKey: ["documents", status], queryFn: () => api.get<DocumentListItem[]>(`/api/documents${qs({ status, limit: 100 })}`) });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["documents", subjectId, status], queryFn: () => api.get<DocumentListItem[]>(`/api/documents${qs({ subjectId, status, limit: 100 })}`) });
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -289,7 +293,7 @@ function NewNotebookDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [title, setTitle] = useState("");
   const [unitId, setUnitId] = useState("");
   const create = useMutation({
-    mutationFn: () => api.post<DocumentBundle>("/api/documents", { kind: "notebook", title: title.trim() || "Notebook", unitId: unitId || null }),
+    mutationFn: () => api.post<DocumentBundle>("/api/documents", { kind: "notebook", title: title.trim() || "Notebook", unitId: unitId || units[0]?.id }),
     onSuccess: (b) => navigate(`/workspace/${b.document.id}`),
   });
   return (
@@ -308,10 +312,9 @@ function NewNotebookDialog({ open, onClose }: { open: boolean; onClose: () => vo
     >
       <div className="space-y-4">
         <Field label="Title">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: S1 correlation working" maxLength={200} autoFocus />}</Field>
-        <Field label="Unit" hint="Optional. The tutor uses it for context when you ask for help in this notebook.">
+        <Field label="Unit" hint="The notebook is filed here. The tutor uses it for context when you ask for help.">
           {(id) => (
-            <Select id={id} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              <option value="">No unit</option>
+            <Select id={id} value={unitId || units[0]?.id} onChange={(e) => setUnitId(e.target.value)}>
               {units.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.shortCode}: {u.name}

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ClipboardList, FileText, Layers, PenLine, Play, Sparkles, Square, Timer } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useRefreshStudyData, useUnitLookup } from "../../lib/queries";
+import { useRefreshStudyData, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { answerMark, fmtDateTime, relative } from "../../lib/format";
 import type { DocumentBundle, LearningSession, MistakeListItem, Profile, ResourceListItem, SessionActivity, SessionSummary, UnitDetail } from "../../lib/types";
@@ -22,6 +22,7 @@ export function SessionPage() {
   const units = useUnitLookup();
   useScreenContext({
     screen: q.data ? `Study session: ${LEARNING_MODE_LABELS[q.data.session.mode as LearningMode]} (${q.data.session.title})` : "Study session",
+    subjectId: q.data?.session.subjectId,
     unitId: q.data?.session.unitIds.length === 1 ? q.data.session.unitIds[0] : null,
     topicId: q.data?.session.topicIds.length === 1 ? q.data.session.topicIds[0] : null,
   });
@@ -390,7 +391,8 @@ function MistakeList({ session, onRetry }: { session: LearningSession; onRetry: 
 }
 
 function WeakList({ session, onPractise }: { session: LearningSession; onPractise: () => void }) {
-  const p = useQuery({ queryKey: ["profile"], queryFn: () => api.get<Profile>("/api/profile") });
+  const subjectId = useSubjectId();
+  const p = useQuery({ queryKey: ["profile", subjectId], queryFn: () => api.get<Profile>(`/api/profile${qs({ subjectId })}`) });
   const weak = p.data?.weakTopics.filter((w) => session.unitIds.includes(w.unitId)) ?? [];
   return (
     <Card title="Weak topics in these units" actions={weak.length > 0 && <Button size="sm" variant="primary" onClick={onPractise}>Practise weak topics</Button>}>

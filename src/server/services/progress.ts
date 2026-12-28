@@ -235,12 +235,12 @@ export interface WeakTopic {
   reasons: string[];
 }
 
-/** Weak topics in units the student takes, ranked weakest first. Based on stored results only. */
-export function weakTopics(db: Db, opts: { unitIds?: string[]; limit?: number } = {}): WeakTopic[] {
+/** Weak topics in the units the student takes in one subject, ranked weakest first. Based on stored results only. */
+export function weakTopics(db: Db, opts: { subjectId: string; unitIds?: string[]; limit?: number }): WeakTopic[] {
   const unitRows = db
     .select({ id: units.id })
     .from(units)
-    .where(and(ne(units.status, "excluded"), opts.unitIds?.length ? inArray(units.id, opts.unitIds) : undefined))
+    .where(and(ne(units.status, "excluded"), eq(units.subjectId, opts.subjectId), opts.unitIds?.length ? inArray(units.id, opts.unitIds) : undefined))
     .all();
   const since = new Date(Date.now() - 60 * 86_400_000);
   const out: WeakTopic[] = [];

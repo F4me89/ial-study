@@ -1,5 +1,5 @@
 import type { Db } from "../db/client";
-import { learningEvents, learningSessions } from "../db/schema";
+import { learningEvents, learningSessions, units } from "../db/schema";
 import { newId } from "../lib/ids";
 import { eq } from "drizzle-orm";
 
@@ -41,7 +41,7 @@ export function logEvent(db: Db, e: EventInput) {
       id: newId(),
       type: e.type,
       sessionId: e.sessionId ?? null,
-      subjectId: e.subjectId ?? null,
+      subjectId: e.subjectId ?? (e.unitId ? db.select({ s: units.subjectId }).from(units).where(eq(units.id, e.unitId)).get()?.s : null) ?? null,
       unitId: e.unitId ?? null,
       topicId: e.topicId ?? null,
       refId: e.refId ?? null,

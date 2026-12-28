@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: "off",
     screenshot: "only-on-failure",
+    // A control that is missing fails its test in seconds, not after the whole time limit.
+    actionTimeout: 20_000,
   },
   projects: [
     { name: "setup", testMatch: /account\.setup\.ts/ },

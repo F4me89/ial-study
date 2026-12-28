@@ -13,6 +13,7 @@ import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/feat
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
+import { requireSubject, scopeSubject } from "../services/subjectScope";
 import { bookletNameOf } from "../services/questions";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
@@ -31,8 +32,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
   });
 
   app.get("/api/documents", async (req) => {
-    const q = query(req, z.object({ status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), resourceId: z.string().optional(), limit: z.coerce.number().int().optional() }));
-    return listDocuments(db, q);
+    const q = query(req, z.object({ subjectId: z.string().optional(), status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), resourceId: z.string().optional(), limit: z.coerce.number().int().optional() }));
+    // The work on one paper, or in one session, needs no subject. Every other list covers one subject.
+    return listDocuments(db, { ...q, subjectId: q.resourceId || q.sessionId ? scopeSubject(db, q) : requireSubject(db, q) });
   });
 
   app.get("/api/documents/:id", async (req) => getDocumentBundle(db, params(req, idParam).id));

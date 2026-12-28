@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Brain, Clock, Flame, History, Layers, Pause, Pencil, Play, Plus, Shuffle, Sigma, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { Brain, Clock, Flame, History, Layers, Pause, Pencil, Play, Plus, Sigma, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useAiReady, useCurriculum, useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useAiReady, useStudyUnits, useSubject, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { fmtDateTime, pct, plural, relative, until } from "../../lib/format";
 import type { Flashcard, FlashcardReview, FlashcardStats } from "../../lib/types";
@@ -19,20 +19,21 @@ const SOURCE_LABELS: Record<string, string> = { manual: "Written by you", ai_gen
 
 export function FlashcardsPage() {
   const navigate = useNavigate();
-  const curriculum = useCurriculum();
+  const subjectId = useSubjectId();
+  const { subject } = useSubject();
   const { units } = useStudyUnits();
   const lookup = useUnitLookup();
   const ai = useAiReady();
   const [editor, setEditor] = useState<{ card?: Flashcard | null } | null>(null);
   const [fromText, setFromText] = useState(false);
   const [formula, setFormula] = useState(false);
-  const [scoped, setScoped] = useState<"unit" | "topic" | "subject" | null>(null);
+  const [scoped, setScoped] = useState<"unit" | "topic" | null>(null);
   useScreenContext({ screen: "Flashcards" });
 
-  const stats = useQuery({ queryKey: ["flashcard-stats"], queryFn: () => api.get<FlashcardStats>("/api/flashcards/stats") });
+  const stats = useQuery({ queryKey: ["flashcard-stats", subjectId], queryFn: () => api.get<FlashcardStats>(`/api/flashcards/stats${qs({ subjectId })}`) });
   const s = stats.data;
 
-  const review = (params: Record<string, string | string[] | undefined>) => navigate(`/flashcards/review${qs(params)}`);
+  const review = (params: Record<string, string | string[] | undefined>) => navigate(`/flashcards/review${qs({ subjectId, ...params })}`);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -70,12 +71,11 @@ export function FlashcardsPage() {
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Review</h2>
       <div className="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Mode icon={<Clock className="size-5" />} title="Daily review" text={s ? `${plural(s.dueNow, "card")} due, plus new cards up to your daily limit.` : "Cards due today."} onClick={() => review({ kind: "due" })} primary />
-        <Mode icon={<Shuffle className="size-5" />} title="Mixed" text="Due cards from all your units, interleaved." onClick={() => review({ kind: "mixed" })} />
         <Mode icon={<Flame className="size-5" />} title="Difficult cards" text="Cards you often forget or rate as hard." onClick={() => review({ kind: "difficult" })} />
         <Mode icon={<Undo2 className="size-5" />} title="Recently forgotten" text="Cards you forgot in the last 7 days." onClick={() => review({ kind: "recent_failed" })} />
         <Mode icon={<Layers className="size-5" />} title="By unit" text="Every card in one unit, most overdue first." onClick={() => setScoped("unit")} />
         <Mode icon={<Brain className="size-5" />} title="By topic" text="Every card in one topic and its subtopics." onClick={() => setScoped("topic")} />
-        <Mode icon={<Play className="size-5" />} title="By subject" text="Every card in one subject." onClick={() => setScoped("subject")} />
+        <Mode icon={<Play className="size-5" />} title="Everything" text={`Every card in ${subject?.name ?? "this subject"}, most overdue first.`} onClick={() => review({ kind: "subject" })} />
       </div>
 
       {s && s.perUnit.length > 0 && (
@@ -117,7 +117,6 @@ export function FlashcardsPage() {
       <ScopeDialog
         kind={scoped}
         onClose={() => setScoped(null)}
-        subjects={curriculum.data?.subjects ?? []}
         units={units}
         onStart={(p) => {
           setScoped(null);
@@ -154,32 +153,28 @@ function Mode({ icon, title, text, onClick, primary }: { icon: React.ReactNode; 
 function ScopeDialog({
   kind,
   onClose,
-  subjects,
   units,
   onStart,
 }: {
-  kind: "unit" | "topic" | "subject" | null;
+  kind: "unit" | "topic" | null;
   onClose: () => void;
-  subjects: { id: string; name: string }[];
   units: { id: string; shortCode: string; name: string }[];
   onStart: (p: Record<string, string | string[]>) => void;
 }) {
-  const [subjectId, setSubjectId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [topicId, setTopicId] = useState<string | null>(null);
   useEffect(() => {
     if (kind) {
-      setSubjectId(subjects[0]?.id ?? "");
       setUnitId(units[0]?.id ?? "");
       setTopicId(null);
     }
-  }, [kind, subjects, units]);
-  const ready = kind === "subject" ? Boolean(subjectId) : kind === "unit" ? Boolean(unitId) : Boolean(topicId);
+  }, [kind, units]);
+  const ready = kind === "unit" ? Boolean(unitId) : Boolean(topicId);
   return (
     <Modal
       open={kind !== null}
       onClose={onClose}
-      title={kind === "subject" ? "Review a subject" : kind === "unit" ? "Review a unit" : "Review a topic"}
+      title={kind === "unit" ? "Review a unit" : "Review a topic"}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -188,7 +183,7 @@ function ScopeDialog({
           <Button
             variant="primary"
             disabled={!ready}
-            onClick={() => onStart(kind === "subject" ? { kind: "subject", subjectId } : kind === "unit" ? { kind: "unit", unitIds: [unitId] } : { kind: "topic", unitIds: [unitId], topicIds: [topicId!] })}
+            onClick={() => onStart(kind === "unit" ? { kind: "unit", unitIds: [unitId] } : { kind: "topic", unitIds: [unitId], topicIds: [topicId!] })}
           >
             Start
           </Button>
@@ -196,38 +191,24 @@ function ScopeDialog({
       }
     >
       <div className="space-y-4">
-        {kind === "subject" ? (
-          <Field label="Subject">
-            {(id) => (
-              <Select id={id} value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-                {subjects.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        ) : (
-          <Field label="Unit">
-            {(id) => (
-              <Select
-                id={id}
-                value={unitId}
-                onChange={(e) => {
-                  setUnitId(e.target.value);
-                  setTopicId(null);
-                }}
-              >
-                {units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.shortCode} {u.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        )}
+        <Field label="Unit">
+          {(id) => (
+            <Select
+              id={id}
+              value={unitId}
+              onChange={(e) => {
+                setUnitId(e.target.value);
+                setTopicId(null);
+              }}
+            >
+              {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.shortCode} {u.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         {kind === "topic" && unitId && <Field label="Topic">{(id) => <TopicSelect id={id} unitId={unitId} value={topicId} onChange={setTopicId} />}</Field>}
       </div>
     </Modal>
@@ -236,6 +217,7 @@ function ScopeDialog({
 
 function Browser({ onEdit }: { onEdit: (card: Flashcard) => void }) {
   const qc = useQueryClient();
+  const subjectId = useSubjectId();
   const { units } = useStudyUnits();
   const lookup = useUnitLookup();
   const [unitId, setUnitId] = useState("");
@@ -251,8 +233,8 @@ function Browser({ onEdit }: { onEdit: (card: Flashcard) => void }) {
   useEffect(() => setOffset(0), [unitId, source, term]);
   const PAGE = 30;
   const list = useQuery({
-    queryKey: ["flashcards", unitId, source, term, offset],
-    queryFn: () => api.get<{ cards: Flashcard[]; total: number }>(`/api/flashcards${qs({ unitId, source, search: term, limit: PAGE, offset })}`),
+    queryKey: ["flashcards", subjectId, unitId, source, term, offset],
+    queryFn: () => api.get<{ cards: Flashcard[]; total: number }>(`/api/flashcards${qs({ subjectId, unitId, source, search: term, limit: PAGE, offset })}`),
     placeholderData: keepPreviousData,
   });
   const invalidate = () => {

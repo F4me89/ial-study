@@ -9,6 +9,7 @@ import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, se
 import { catalogueInfo } from "../services/catalogue";
 import { generateQuestions, indexResource } from "../ai/features";
 import { logEvent } from "../services/events";
+import { requireSubject, scopeSubject } from "../services/subjectScope";
 import { QUESTION_SOURCES, RESOURCE_KINDS, SERIES } from "@shared/constants";
 
 const optionalInt = z.coerce.number().int().optional();
@@ -49,6 +50,9 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
         offset: optionalInt,
       }),
     );
+    // A paper's own questions need no subject. Every other list covers one subject.
+    if (q.resourceId) scopeSubject(db, q);
+    else requireSubject(db, q);
     return listQuestions(db, q);
   });
 
@@ -146,7 +150,8 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
   });
 
   app.get("/api/resources", async (req) => {
-    const q = query(req, z.object({ unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional(), studyOnly: boolish.optional() }));
+    const q = query(req, z.object({ subjectId: z.string().optional(), unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional(), studyOnly: boolish.optional() }));
+    const subjectId = requireSubject(db, q);
     return db
       .select({
         r: resources,
@@ -161,7 +166,8 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
       .leftJoin(units, eq(units.id, resources.unitId))
       .where(
         and(
-          q.unitId ? eq(resources.unitId, q.unitId) : undefined,
+          // A document never filed under a unit shows in every subject, so it can be found and filed.
+          q.unitId ? eq(resources.unitId, q.unitId) : sql`(${resources.unitId} is null or ${units.subjectId} = ${subjectId})`,
           // Booklets have their own page and are listed under their topics.
           q.kind ? eq(resources.kind, q.kind) : ne(resources.kind, "booklet"),
           // Units the student studies, plus documents not tied to a unit.

@@ -50,7 +50,7 @@ describe("Pearson catalogue", () => {
     expect(qp.examinerReportId).toBeTruthy();
     const info = await t.req<any>("GET", "/api/catalogue");
     expect(info.body).toMatchObject({ version: "test", locked: [{ unit: "WMA11", series: "June", year: 2026 }] });
-    const study = await t.req<any[]>("GET", "/api/resources?studyOnly=1");
+    const study = await t.req<any[]>("GET", "/api/resources?subjectId=mathematics&studyOnly=1");
     expect(study.body.some((r: any) => r.unitId === "WMA11")).toBe(true);
   });
 

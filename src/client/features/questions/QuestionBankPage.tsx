@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { ClipboardList, FileText, Filter, Plus, RotateCcw, Search, Sparkles, Target, Timer, X } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useAiReady, useCurriculum, useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useAiReady, useStudyUnits, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { plural } from "../../lib/format";
 import type { DocumentBundle, QuestionList } from "../../lib/types";
@@ -15,7 +15,7 @@ import { GenerateDialog } from "./GenerateDialog";
 import { QuestionEditor, TopicSelect } from "./QuestionEditor";
 
 const PAGE_SIZE = 40;
-const FILTER_KEYS = ["subjectId", "unitId", "topicId", "source", "year", "series", "paperCode", "difficultyMin", "difficultyMax", "status", "search"] as const;
+const FILTER_KEYS = ["unitId", "topicId", "source", "year", "series", "paperCode", "difficultyMin", "difficultyMax", "status", "search"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 const STATUS_LABELS = { unattempted: "Not attempted", attempted: "Attempted", incorrect: "Lost marks last time", correct: "Full or near-full marks" } as const;
@@ -23,7 +23,7 @@ const STATUS_LABELS = { unattempted: "Not attempted", attempted: "Attempted", in
 export function QuestionBankPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const curriculum = useCurriculum();
+  const subjectId = useSubjectId();
   const { units } = useStudyUnits();
   const lookup = useUnitLookup();
   const ai = useAiReady();
@@ -60,10 +60,6 @@ export function QuestionBankPage() {
     if (v) next.set(k, v);
     else next.delete(k);
     if (k === "unitId") next.delete("topicId");
-    if (k === "subjectId") {
-      next.delete("unitId");
-      next.delete("topicId");
-    }
     setParams(next, { replace: true });
   };
   useEffect(() => {
@@ -82,13 +78,12 @@ export function QuestionBankPage() {
   useScreenContext({ screen: "Question bank", unitId: filters.unitId ?? null, topicId: filters.topicId ?? null });
 
   const list = useQuery({
-    queryKey: ["questions", filters, offset],
-    queryFn: () => api.get<QuestionList>(`/api/questions${qs({ ...filters, limit: PAGE_SIZE, offset })}`),
+    queryKey: ["questions", subjectId, filters, offset],
+    queryFn: () => api.get<QuestionList>(`/api/questions${qs({ subjectId, ...filters, limit: PAGE_SIZE, offset })}`),
     placeholderData: keepPreviousData,
   });
 
-  const visibleUnits = filters.subjectId ? units.filter((u) => u.subjectId === filters.subjectId) : units;
-  const unitIdsForPractice = filters.unitId ? [filters.unitId] : visibleUnits.map((u) => u.id);
+  const unitIdsForPractice = filters.unitId ? [filters.unitId] : units.map((u) => u.id);
   const activeFilterCount = FILTER_KEYS.filter((k) => k !== "search" && filters[k]).length;
   const rows = list.data?.questions ?? [];
   const allOnPageSelected = rows.length > 0 && rows.every((r) => picked.has(r.id));
@@ -111,10 +106,10 @@ export function QuestionBankPage() {
       />
 
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <QuickMode icon={<ClipboardList className="size-5" />} title="Practice set" text="Mixed questions from the filters below." onClick={() => setPractice({ unitIds: unitIdsForPractice, topicIds: filters.topicId ? [filters.topicId] : undefined, count: 5 })} />
+        <QuickMode icon={<ClipboardList className="size-5" />} title="Practice set" text="Questions from the filters below." onClick={() => setPractice({ unitIds: unitIdsForPractice, topicIds: filters.topicId ? [filters.topicId] : undefined, count: 5 })} />
         <QuickMode icon={<Target className="size-5" />} title="Weak topics" text="Questions on the topics your results show are weakest." onClick={() => setPractice({ unitIds: unitIdsForPractice, weakTopics: true, count: 5 })} />
         <QuickMode icon={<RotateCcw className="size-5" />} title="Retry incorrect" text="Questions where you lost marks last time." onClick={() => setPractice({ unitIds: unitIdsForPractice, onlyIncorrect: true, count: 5 })} />
-        <QuickMode icon={<Timer className="size-5" />} title="Mixed timed exam" text="A timed set across several units, under exam conditions." onClick={() => setPractice({ unitIds: unitIdsForPractice, mode: "timed", count: 8, timeLimitMin: 60 })} />
+        <QuickMode icon={<Timer className="size-5" />} title="Timed set" text="Questions from the units you choose, under exam conditions." onClick={() => setPractice({ unitIds: unitIdsForPractice, mode: "timed", count: 8, timeLimitMin: 60 })} />
       </div>
 
       <Card padded={false} className="mb-4">
@@ -123,24 +118,16 @@ export function QuestionBankPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
             <Input aria-label="Search questions" placeholder="Search titles and text" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="pl-9" />
           </div>
-          <Select aria-label="Subject" value={filters.subjectId ?? ""} onChange={(e) => setFilter("subjectId", e.target.value || null)} className="w-auto">
-            <option value="">All subjects</option>
-            {curriculum.data?.subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
           <Select aria-label="Unit" value={filters.unitId ?? ""} onChange={(e) => setFilter("unitId", e.target.value || null)} className="w-auto">
             <option value="">All units</option>
-            {visibleUnits.map((u) => (
+            {units.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.shortCode} {u.name}
               </option>
             ))}
           </Select>
           <Button variant={showFilters ? "subtle" : "ghost"} icon={<Filter className="size-4" />} onClick={() => setShowFilters((v) => !v)}>
-            More filters{activeFilterCount > (filters.unitId ? 1 : 0) + (filters.subjectId ? 1 : 0) ? ` (${activeFilterCount - (filters.unitId ? 1 : 0) - (filters.subjectId ? 1 : 0)})` : ""}
+            More filters{activeFilterCount > (filters.unitId ? 1 : 0) ? ` (${activeFilterCount - (filters.unitId ? 1 : 0)})` : ""}
           </Button>
           {(activeFilterCount > 0 || filters.search) && (
             <Button

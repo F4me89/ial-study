@@ -411,7 +411,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   useScreenContext({
     screen: `Handwriting workspace: ${document_.title}${currentPage?.label ? `, ${currentPage.label}` : ""}`,
     documentId,
-    unitId: document_.unitId,
+    unitId: document_.unitId ?? currentQuestion?.unitId ?? meta.questions[0]?.unitId ?? null,
     questionId: currentQuestion?.id ?? null,
     mode,
     note: readOnly ? "This work is finished and locked." : examConditions ? "The student chose exam conditions for this document." : null,

@@ -35,7 +35,7 @@ export function SubmissionPage() {
     queryFn: () => api.get<AttemptListItem[]>(`/api/attempts${qs({ documentId, limit: 100 })}`),
     enabled: Boolean(documentId),
   });
-  useScreenContext({ screen: doc.data ? `Submitted work: ${doc.data.document.title}` : "Submitted work", documentId, unitId: doc.data?.document.unitId ?? null });
+  useScreenContext({ screen: doc.data ? `Submitted work: ${doc.data.document.title}` : "Submitted work", documentId, unitId: doc.data?.document.unitId ?? doc.data?.questions[0]?.unitId ?? null });
 
   const order = doc.data?.document.questionIds ?? [];
   // Newest first within a question. The latest answer to a question counts, earlier ones are kept for the record.

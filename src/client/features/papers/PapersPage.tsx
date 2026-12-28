@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudDownload, FileText, Lock, Upload } from "lucide-react";
 import { api, errorMessage, qs } from "../../lib/api";
-import { useStudyUnits } from "../../lib/queries";
+import { useStudyUnits, useSubjectId } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { plural } from "../../lib/format";
 import type { CatalogueInfo, CurriculumUnit, ResourceListItem } from "../../lib/types";
@@ -35,12 +35,13 @@ export function PapersPage() {
   const kindFilter = (params.get("kind") ?? "question_paper") as ResourceKind | "all";
   const allOptions = params.get("options") === "all";
   const { units } = useStudyUnits();
+  const subjectId = useSubjectId();
   const [uploading, setUploading] = useState(false);
   useScreenContext({ screen: "Past papers", unitId: unitFilter || null });
 
   const list = useQuery({
-    queryKey: ["resources", unitFilter || "study"],
-    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs(unitFilter ? { unitId: unitFilter } : { studyOnly: "1" })}`),
+    queryKey: ["resources", subjectId, unitFilter],
+    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs(unitFilter ? { unitId: unitFilter } : { subjectId, studyOnly: "1" })}`),
   });
   const catalogue = useQuery({ queryKey: ["catalogue"], queryFn: () => api.get<CatalogueInfo>("/api/catalogue"), staleTime: Infinity });
 

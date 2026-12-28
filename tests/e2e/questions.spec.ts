@@ -81,10 +81,14 @@ test("question bank filters keep units apart", async ({ page }, testInfo) => {
   await make("WST02", "S2 Poisson distribution");
   await make("WDM11", "D1 Prim's algorithm");
 
+  await page.goto("/units/WST02");
+  await expect(page.getByRole("button", { name: /^Subject: Further Mathematics/ })).toBeVisible();
   await page.goto("/questions");
   const unitFilter = page.getByRole("combobox", { name: "Unit" }).first();
   await unitFilter.selectOption("WST02");
   await expect(page.getByText("S2 Poisson distribution")).toBeVisible();
+  // S1 is a Mathematics unit, so Further Mathematics does not offer it at all.
+  await expect(unitFilter.locator('option[value="WST01"]')).toHaveCount(0);
   await expect(page.getByText("S1 discrete random variable")).toHaveCount(0);
   await expect(page.getByText("D1 Prim's algorithm")).toHaveCount(0);
   await unitFilter.selectOption("WDM11");

@@ -82,7 +82,7 @@ describe("MadAsMaths booklets", () => {
     await t.req("POST", "/api/booklet/download", { file: FILE });
     expect(asked).toHaveLength(1);
     // It is not one of the past papers.
-    expect((await t.req<any[]>("GET", "/api/resources")).body.some((r) => r.title === "Integration by parts")).toBe(false);
+    expect((await t.req<any[]>("GET", "/api/resources?subjectId=mathematics")).body.some((r) => r.title === "Integration by parts")).toBe(false);
   });
 
   it("open as one document with a page per PDF page and the questions in printed order", async () => {

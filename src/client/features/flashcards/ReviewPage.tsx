@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircleQuestion, Pause, Pencil } from "lucide-react";
 import { api, ApiError, qs } from "../../lib/api";
-import { useUnitLookup } from "../../lib/queries";
+import { useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { pct, plural } from "../../lib/format";
 import type { Flashcard, QueueCard } from "../../lib/types";
@@ -14,7 +14,6 @@ import { CardEditor } from "./CardEditor";
 
 const KIND_TITLES: Record<string, string> = {
   due: "Daily review",
-  mixed: "Mixed review",
   difficult: "Difficult cards",
   recent_failed: "Recently forgotten",
   unit: "Unit review",
@@ -49,7 +48,9 @@ export function ReviewPage() {
   const kind = params.get("kind") ?? "due";
   const unitIds = params.get("unitIds") ?? "";
   const topicIds = params.get("topicIds") ?? "";
-  const subjectId = params.get("subjectId") ?? "";
+  const current = useSubjectId();
+  // The units in the address decide the subject. Otherwise it is the subject on screen.
+  const subjectId = unitIds || topicIds ? "" : params.get("subjectId") || current;
   const query = useQuery({
     queryKey: ["flashcard-queue", kind, unitIds, topicIds, subjectId],
     queryFn: () => api.get<{ cards: QueueCard[] }>(`/api/flashcards/queue${qs({ kind, unitIds, topicIds, subjectId, limit: 100 })}`),
@@ -189,7 +190,7 @@ export function ReviewPage() {
           </Card>
         ) : (
           <EmptyState title="Nothing to review here" action={<LinkButton to="/flashcards">Back to flashcards</LinkButton>}>
-            {kind === "due" || kind === "mixed" ? "No cards are due, and no new cards are left for today. Come back later, or review a unit or topic." : "There are no cards for this selection."}
+            {kind === "due" ? "No cards are due, and no new cards are left for today. Come back later, or review a unit or topic." : "There are no cards for this selection."}
           </EmptyState>
         )
       ) : waiting ? (

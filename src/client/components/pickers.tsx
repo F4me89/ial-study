@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "../lib/api";
-import type { CurriculumSubject, CurriculumUnit, UnitDetail, UnitTopic } from "../lib/types";
+import type { CurriculumUnit, UnitDetail, UnitTopic } from "../lib/types";
 import { LevelBadge, MasteryChip, SubjectDot } from "./badges";
 import { Spinner } from "./ui";
 
@@ -32,30 +32,6 @@ export function UnitChips({ units, selected, onChange, single }: { units: Curric
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** Subject chooser for the session set-up, with a "mixed" choice across subjects. */
-export function SubjectChips({ subjects, value, onChange }: { subjects: CurriculumSubject[]; value: string; onChange: (id: string) => void }) {
-  const options = [...subjects.map((s) => ({ id: s.id, name: s.name })), { id: "mixed", name: "Mixed" }];
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          aria-pressed={value === s.id}
-          onClick={() => onChange(s.id)}
-          className={clsx(
-            "flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium touch-target",
-            value === s.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
-          )}
-        >
-          {s.id !== "mixed" && <SubjectDot subjectId={s.id} className={value === s.id ? "ring-2 ring-white" : ""} />}
-          {s.name}
-        </button>
-      ))}
     </div>
   );
 }

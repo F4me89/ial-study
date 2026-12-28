@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronRight, Info } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useStudyUnits } from "../../lib/queries";
+import { useStudyUnits, useSubjectId } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { daysUntil, fmtDate, pct, plural, relative } from "../../lib/format";
 import type { MistakeListItem, Profile, Recommendation } from "../../lib/types";
@@ -23,7 +23,8 @@ export function ProgressPage() {
   const [practice, setPractice] = useState<PracticePreset | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   useScreenContext({ screen: "Progress", unitId: unitFilter || null });
-  const q = useQuery({ queryKey: ["profile"], queryFn: () => api.get<Profile>("/api/profile") });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["profile", subjectId], queryFn: () => api.get<Profile>(`/api/profile${qs({ subjectId })}`) });
 
   // Scroll to a section named in the address (for example #mistakes from a recommendation).
   useEffect(() => {
@@ -260,10 +261,11 @@ function MasteryRules() {
 function MistakesSection({ unitFilter, repeated }: { unitFilter: string; repeated: Profile["repeatedMistakes"] }) {
   const qc = useQueryClient();
   const { units } = useStudyUnits();
+  const subjectId = useSubjectId();
   const [showResolved, setShowResolved] = useState(false);
   const m = useQuery({
-    queryKey: ["mistakes", unitFilter, showResolved],
-    queryFn: () => api.get<MistakeListItem[]>(`/api/mistakes${qs({ unitId: unitFilter, resolved: showResolved ? undefined : false, limit: 100 })}`),
+    queryKey: ["mistakes", subjectId, unitFilter, showResolved],
+    queryFn: () => api.get<MistakeListItem[]>(`/api/mistakes${qs({ subjectId, unitId: unitFilter, resolved: showResolved ? undefined : false, limit: 100 })}`),
   });
   const toggle = useMutation({
     mutationFn: ({ id, resolved }: { id: string; resolved: boolean }) => api.patch(`/api/mistakes/${id}`, { resolved }),

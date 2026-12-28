@@ -1,14 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { BookOpen, Brain, ClipboardList, FileText, RotateCcw, Target, Timer } from "lucide-react";
 import { api } from "../../lib/api";
-import { useCurriculum } from "../../lib/queries";
+import { useStudyUnits, useSubjectId } from "../../lib/queries";
 import { useUi } from "../../lib/store";
 import type { LearningSession } from "../../lib/types";
 import { LEARNING_MODE_LABELS, LEARNING_MODES, type LearningMode } from "@shared/constants";
-import { SubjectChips, TopicPicker, UnitChips } from "../../components/pickers";
+import { TopicPicker, UnitChips } from "../../components/pickers";
 import { Button, Checkbox, ErrorNote, Field } from "../../components/ui";
 
 const MODE_INFO: Record<LearningMode, { icon: typeof BookOpen; text: string }> = {
@@ -21,13 +21,13 @@ const MODE_INFO: Record<LearningMode, { icon: typeof BookOpen; text: string }> =
   weak_topics: { icon: Target, text: "Topics where your marked work shows gaps." },
 };
 
-/** Choose subject, units, topics and a learning mode, then start a session. */
+/** Choose units, topics and a learning mode, then start a session. */
 export function SessionSetup() {
-  const { data } = useCurriculum();
+  const { units } = useStudyUnits();
+  const subjectId = useSubjectId();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const setSessionId = useUi((s) => s.setSessionId);
-  const [subjectId, setSubjectId] = useState<string>("mathematics");
   const [unitIds, setUnitIds] = useState<string[]>([]);
   const [chooseTopics, setChooseTopics] = useState(false);
   const [topicIds, setTopicIds] = useState<string[]>([]);
@@ -35,19 +35,13 @@ export function SessionSetup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  const subjects = data?.subjects ?? [];
-  const units = useMemo(() => {
-    const all = subjects.flatMap((s) => s.units.filter((u) => u.status !== "excluded"));
-    return subjectId === "mixed" ? all : all.filter((u) => u.subjectId === subjectId);
-  }, [subjects, subjectId]);
-
   async function start() {
     setBusy(true);
     setError(null);
     try {
       const s = await api.post<LearningSession>("/api/sessions", {
         mode,
-        subjectId: subjectId === "mixed" ? null : subjectId,
+        subjectId,
         unitIds,
         topicIds: chooseTopics ? topicIds : [],
       });
@@ -63,20 +57,7 @@ export function SessionSetup() {
 
   return (
     <div className="space-y-4">
-      <Field label="Subject">
-        {() => (
-          <SubjectChips
-            subjects={subjects}
-            value={subjectId}
-            onChange={(id) => {
-              setSubjectId(id);
-              setUnitIds([]);
-              setTopicIds([]);
-            }}
-          />
-        )}
-      </Field>
-      <Field label={subjectId === "mixed" ? "Units (choose two or more for mixed practice)" : "Units"}>
+      <Field label="Units">
         {() =>
           units.length ? (
             <UnitChips

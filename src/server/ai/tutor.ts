@@ -8,6 +8,7 @@ import { buildTutorSystemPrompt, renderTurnContext } from "./prompts/tutor";
 import { isSystemRoleUnsupported, isThinkingHistoryError, type AiService, type ApiMessage, type ApiResponse, type ContentBlock } from "./service";
 import { focusDigest, profileDigest } from "../services/profile";
 import { getSetting } from "../services/settings";
+import { conversationInSubject, requireSubject } from "../services/subjectScope";
 import { extractPdfPages, type FileStorage } from "../services/storage";
 import { logEvent } from "../services/events";
 import { recomputeUnit } from "../services/progress";
@@ -18,6 +19,7 @@ import { recomputeUnit } from "../services/progress";
 
 export interface ScreenContext {
   screen: string;
+  subjectId?: string | null;
   unitId?: string | null;
   topicId?: string | null;
   questionId?: string | null;
@@ -46,27 +48,34 @@ export function createConversation(
     unitId = unitId ?? t.unitId;
     if (t.unitId !== unitId) throw badRequest("The topic is not part of the selected unit.");
   }
+  const subjectId = requireSubject(db, { subjectId: input.subjectId, unitId: unitId ?? questionUnit(db, input), topicId: input.topicId });
   const unit = unitId ? db.select().from(units).where(eq(units.id, unitId)).get() : null;
-  if (unitId && !unit) throw notFound("Unit");
   const id = newId();
   db.insert(tutorConversations)
     .values({
       id,
       sessionId: input.sessionId ?? null,
-      subjectId: input.subjectId ?? unit?.subjectId ?? null,
+      subjectId,
       unitId,
       topicId: input.topicId ?? null,
       questionId: input.questionId ?? null,
       attemptId: input.attemptId ?? null,
       title: input.title?.trim() || "New conversation",
       model,
-      systemPrompt: buildTutorSystemPrompt({ unitId, selectedOption: unit?.selectedOption }),
+      systemPrompt: buildTutorSystemPrompt({ subjectId, unitId, selectedOption: unit?.selectedOption }),
     })
     .run();
   return db.select().from(tutorConversations).where(eq(tutorConversations.id, id)).get()!;
 }
 
-export function listConversations(db: Db, opts: { unitId?: string; topicId?: string; questionId?: string; sessionId?: string; limit?: number } = {}) {
+/** The unit of the question or answer on screen. */
+function questionUnit(db: Db, ctx: { questionId?: string | null; attemptId?: string | null }): string | null {
+  if (ctx.questionId) return db.select({ u: questions.unitId }).from(questions).where(eq(questions.id, ctx.questionId)).get()?.u ?? null;
+  if (ctx.attemptId) return db.select({ u: questions.unitId }).from(attempts).innerJoin(questions, eq(questions.id, attempts.questionId)).where(eq(attempts.id, ctx.attemptId)).get()?.u ?? null;
+  return null;
+}
+
+export function listConversations(db: Db, opts: { subjectId?: string | null; unitId?: string; topicId?: string; questionId?: string; sessionId?: string; limit?: number } = {}) {
   return db
     .select({
       id: tutorConversations.id,
@@ -82,6 +91,7 @@ export function listConversations(db: Db, opts: { unitId?: string; topicId?: str
     .from(tutorConversations)
     .where(
       and(
+        opts.subjectId ? conversationInSubject(opts.subjectId) : undefined,
         opts.unitId ? eq(tutorConversations.unitId, opts.unitId) : undefined,
         opts.topicId ? eq(tutorConversations.topicId, opts.topicId) : undefined,
         opts.questionId ? eq(tutorConversations.questionId, opts.questionId) : undefined,
@@ -276,11 +286,15 @@ export async function sendTutorMessage(
     db.update(tutorMessages).set({ error: reply?.error ?? "superseded", clientId: null }).where(eq(tutorMessages.id, prior.id)).run();
   }
 
+  // A conversation stays in its subject. One from before subjects were kept apart joins the subject on screen.
+  const subjectId = requireSubject(db, { subjectId: conv.subjectId ?? input.context.subjectId, unitId: input.context.unitId ?? questionUnit(db, input.context), topicId: input.context.topicId });
+  if (!conv.subjectId) db.update(tutorConversations).set({ subjectId }).where(eq(tutorConversations.id, conversationId)).run();
+
   const rows = db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conversationId)).orderBy(asc(tutorMessages.createdAt)).all();
   const meta = lastContextMeta(rows);
   const examConditions = EXAM_CONDITION_MODES.includes((input.context.mode ?? "") as WorkspaceMode);
   const focus = await focusFor(db, storage, input.context, examConditions);
-  const digest = profileDigest(db);
+  const digest = profileDigest(db, subjectId);
   const digestHash = sha256(digest).slice(0, 16);
   const onScreen = focusDigest(db, { unitId: input.context.unitId ?? conv.unitId, topicId: input.context.topicId ?? conv.topicId });
   const contextText = renderTurnContext({

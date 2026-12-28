@@ -42,6 +42,8 @@ let firstQueuedAt: number | null = null;
 /** Fallback queue when IndexedDB cannot be used. */
 const memoryQueue: QueuedOp[] = [];
 let memorySeq = -1;
+/** Changes on their way to this device's storage. */
+const writing = new Set<Promise<unknown>>();
 
 function online() {
   // In the iPad-only version the server is in this page, so saving never needs a connection.
@@ -67,14 +69,20 @@ function setStatusFromState(pending: number) {
 /** Records a change locally and schedules sending it. */
 export async function enqueue(documentId: string, ops: SyncOp[], changes: { strokes?: LocalStroke[]; pages?: LocalPage[]; timerElapsedSec?: number } = {}) {
   if (!ops.length) return;
+  // Not saved from this moment, so the indicator says so before anything is written.
+  if (useSync.getState().status === "saved") useSync.setState({ status: "saving" });
+  const write = writeChanges(documentId, ops, changes);
+  writing.add(write);
   try {
-    await writeChanges(documentId, ops, changes);
+    await write;
   } catch {
     for (const op of ops) memoryQueue.push({ seq: memorySeq--, documentId, op, queuedAt: Date.now() });
     useSync.setState({
       memoryOnly: true,
       error: "This device could not store your changes (storage full or unavailable). They are being sent straight to the server. Keep this page open until it shows Saved.",
     });
+  } finally {
+    writing.delete(write);
   }
   await refreshCount();
   scheduleFlush();
@@ -213,6 +221,7 @@ export function flush(): Promise<void> {
 export async function waitForSync(documentId: string, timeoutMs = 20000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    await Promise.allSettled([...writing]);
     await flush();
     const left = (await queueCount(documentId)) + memoryQueue.filter((q) => q.documentId === documentId).length;
     if (left === 0) return true;

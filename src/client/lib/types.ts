@@ -329,4 +329,5 @@ export type Settings = Partial<{
   "ink.defaultColor": string;
   "ink.defaultWidth": number;
   "display.theme": "light" | "dark" | "system";
+  "study.subject": string;
 }>;

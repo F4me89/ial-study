@@ -1,5 +1,7 @@
 import { api, expect, test } from "./helpers";
 
+test.use({ subject: "further-mathematics" });
+
 test("create a card, refuse a duplicate, then review it", async ({ page }) => {
   await page.goto("/flashcards");
   await page.getByRole("button", { name: "New card", exact: true }).click();
@@ -39,7 +41,7 @@ test("create a card, refuse a duplicate, then review it", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Review finished" })).toBeVisible();
   await expect(page.getByText("You reviewed 1 card")).toBeVisible();
 
-  const history = await api(page, "GET", "/api/history?limit=10");
+  const history = await api(page, "GET", "/api/history?subjectId=further-mathematics&limit=10");
   expect(history.some((e: any) => e.type === "flashcard.reviewed")).toBe(true);
 });
 

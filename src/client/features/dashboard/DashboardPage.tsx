@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, Layers, PenLine, Play } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, qs } from "../../lib/api";
 import { useScreenContext, useUi } from "../../lib/store";
-import { useUnitLookup } from "../../lib/queries";
+import { useSubject, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { answerMark, daysUntil, pct, relative } from "../../lib/format";
 import type { Dashboard, DocumentListItem, LearningSession, Recommendation } from "../../lib/types";
 import { LEARNING_MODE_LABELS, type LearningMode } from "@shared/constants";
@@ -45,8 +45,10 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const setSessionId = useUi((s) => s.setSessionId);
   const units = useUnitLookup();
-  const q = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<Dashboard>("/api/dashboard") });
-  const docs = useQuery({ queryKey: ["documents", "in_progress"], queryFn: () => api.get<DocumentListItem[]>("/api/documents?status=in_progress&limit=20") });
+  const subjectId = useSubjectId();
+  const { subject } = useSubject();
+  const q = useQuery({ queryKey: ["dashboard", subjectId], queryFn: () => api.get<Dashboard>(`/api/dashboard${qs({ subjectId })}`) });
+  const docs = useQuery({ queryKey: ["documents", subjectId, "in_progress"], queryFn: () => api.get<DocumentListItem[]>(`/api/documents${qs({ subjectId, status: "in_progress", limit: 20 })}`) });
   // A question set with every answer handed in is done with. A paper stays here until it is finished.
   const openDocs = (docs.data ?? []).filter((d) => d.kind !== "questions" || d.answered < d.questionIds.length).slice(0, 5);
   const [practice, setPractice] = useState<PracticePreset | null>(null);
@@ -87,7 +89,7 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">Pearson Edexcel International Advanced Level: Mathematics, Further Mathematics, History, Business and Biology.</p>
+      <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">Pearson Edexcel International Advanced Level {subject?.name}.</p>
 
       {LOCAL && <BackupReminder />}
       {!d.ai.configured && (

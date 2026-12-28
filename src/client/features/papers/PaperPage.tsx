@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileCheck2, Link2, Pencil, Play, Plus, Sparkles, Timer, Trash2, Upload } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useAiReady, useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useAiReady, useStudyUnits, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { plural, relative } from "../../lib/format";
 import type { DocumentBundle, Resource, ResourceDetail, ResourceListItem } from "../../lib/types";
@@ -246,9 +246,10 @@ export function PaperPage() {
 
 function LinkRow({ label, linked, unitId, kind, onLink, onUpload }: { label: string; linked: { id: string; title: string } | null; unitId: string | null; kind: ResourceKind; onLink: (id: string | null) => void; onUpload: () => void }) {
   const [choosing, setChoosing] = useState(false);
+  const subjectId = useSubjectId();
   const options = useQuery({
     queryKey: ["resources", unitId ?? "", kind],
-    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs({ unitId: unitId ?? undefined, kind })}`),
+    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs({ ...(unitId ? { unitId } : { subjectId }), kind })}`),
     enabled: choosing,
   });
   return (

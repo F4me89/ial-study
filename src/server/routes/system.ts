@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body } from "../lib/http";
 import { aiUsage, settings } from "../db/schema";
+import { SUBJECTS } from "@shared/curriculum";
 import { USER_SETTING_KEYS, setSetting } from "../services/settings";
 
 const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> = {
@@ -14,6 +15,7 @@ const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> =
   "ink.defaultColor": z.string().regex(/^#[0-9a-fA-F]{6}$/),
   "ink.defaultWidth": z.number().min(0.5).max(12),
   "display.theme": z.enum(["light", "dark", "system"]),
+  "study.subject": z.enum(SUBJECTS.map((s) => s.id) as [string, ...string[]]),
 };
 
 export function registerSystemRoutes(app: FastifyInstance, { db, ai }: AppContext) {

@@ -6,9 +6,9 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 
 | Phase | State |
 |---|---|
-| 1. Bugs | in progress |
-| 2. Separate subjects | not started |
-| 3. Simpler design | not started |
+| 1. Bugs | done |
+| 2. Separate subjects | done |
+| 3. Simpler design | in progress |
 | 4. Cheaper AI | not started |
 | 5. Topical questions | not started |
 | 6. Cheat sheets | not started |
@@ -27,12 +27,26 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Fixed by dropping the queue when you leave a review.
 - Also added: a "Suspend" button in the review, moving on when a card was deleted elsewhere, and ignoring the second tap of a double tap after rating.
 
+### Phase 2: separate subjects
+- The app asks for a subject the first time. After that every screen shows only that subject. The button at the top of the screen changes it. The choice is kept on the device and in the settings.
+- "Mixed", "Mixed timed exam", the mixed flashcard queue and every "All subjects" filter are gone. The question bank has a "Timed set" from one subject instead.
+- The server refuses a list with no subject, and refuses anything that covers two subjects.
+- The tutor only gets the learning profile and pages of the subject the chat is about.
+
 ### Extra fixes
+- The save indicator now says "Saving" from the moment the pen lifts. Before, it could show "Saved" for a moment while the stroke was still being stored.
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
 
 ## Decisions
 - Tutor messages about a question you already handed in no longer count as help on the questions still open.
 - A question set (not a paper) leaves the "Continue" list once every question in it is submitted.
+- Opening a link or going back to something in another subject switches the app to that subject.
+- The daily limit of new flashcards counts for each subject separately.
+- Old sessions that mixed subjects show in the history of each subject they covered. They can't be resumed from "Continue".
+- Papers, notebooks and chats that were never filed under a unit show in every subject. An old chat with no subject joins the subject you next use it in.
+- Old activity lines with no unit, subject or document no longer show in the history. They are still in the database.
+- Uploads and new notebooks need a unit now, so they always belong to a subject.
+- Changing subject puts away the open tutor chat and study session. Both can be opened again.
 
 ## Problems
-- None so far.
+- `~/.claude/usage.json` does not exist, so usage can't be checked before each phase.

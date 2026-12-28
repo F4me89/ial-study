@@ -275,7 +275,7 @@ function Preferences({ settings }: { settings: Settings }) {
               />
             )}
           </Field>
-          <Field label="New cards per day" hint="New cards added to the daily review, at most.">
+          <Field label="New cards per day" hint="New cards added to the daily review of each subject, at most.">
             {(id) => (
               <Input
                 id={id}

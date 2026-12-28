@@ -1,3 +1,4 @@
+import { SUBJECTS } from "@shared/curriculum";
 import { QUALIFICATION_RULES, STYLE_RULES, unitContext } from "./common";
 
 // The tutor's system prompt. It is built once per conversation and stored with it, so the
@@ -27,8 +28,10 @@ Honesty:
 - If you are not sure of a fact, a specification detail or a mark scheme convention, say so.
 - Do not claim to be an examiner and do not present your judgement as official marking.`;
 
-export function buildTutorSystemPrompt(opts: { unitId?: string | null; selectedOption?: string | null }): string {
+export function buildTutorSystemPrompt(opts: { subjectId?: string | null; unitId?: string | null; selectedOption?: string | null }): string {
   const parts = [TUTOR_CORE, QUALIFICATION_RULES, STYLE_RULES];
+  const subject = SUBJECTS.find((s) => s.id === opts.subjectId);
+  if (subject) parts.push(`This conversation is about ${subject.name} only. The student studies one subject at a time in the app, so keep examples, practice and suggestions inside ${subject.name}.`);
   if (opts.unitId) parts.push(`This conversation started in this unit:\n${unitContext(opts.unitId, { selectedOption: opts.selectedOption })}`);
   return parts.join("\n\n");
 }

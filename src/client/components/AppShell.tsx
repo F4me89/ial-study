@@ -6,12 +6,13 @@ import { BookOpen, FileText, GraduationCap, History, Layers, LayoutDashboard, Li
 import { api } from "../lib/api";
 import { signOut as endSession } from "../lib/account";
 import { useUi } from "../lib/store";
-import { useAiStatus } from "../lib/queries";
+import { useAiStatus, useSettings, useSubject, useUnitLookup } from "../lib/queries";
 import type { SessionActivity } from "../lib/types";
 import { LEARNING_MODE_LABELS, type LearningMode } from "@shared/constants";
+import { ChooseSubject, SubjectSwitcher } from "./SubjectSwitcher";
 import { SyncIndicator } from "./SyncIndicator";
 import { TutorPanel } from "./TutorPanel";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, PageLoading } from "./ui";
 import { LOCAL } from "../lib/mode";
 
 const NAV = [
@@ -36,12 +37,41 @@ function useWide(min: number) {
   return wide;
 }
 
+/** Pages that cover a whole subject, so they need one to be chosen first. */
+const SUBJECT_PAGES = /^\/(|subjects|questions|papers|flashcards(\/review)?|progress|history)\/?$/;
+
+/**
+ * Keeps the subject in step with the page. A page about something in another subject (a link, the
+ * back button) switches the app to that subject, so the two are never mixed. A device that has no
+ * subject yet takes the one saved in the student's settings.
+ */
+function useSubjectSync() {
+  const { subjectId, setSubject, screen } = useUi();
+  const units = useUnitLookup();
+  const { data } = useSubject();
+  const settings = useSettings();
+  const saved = settings.data?.["study.subject"];
+  const pageSubject = screen.unitId ? units.get(screen.unitId)?.subjectId : screen.subjectId;
+  useEffect(() => {
+    if (pageSubject && pageSubject !== subjectId) setSubject(pageSubject, { keepScreen: true });
+    // Only when the page changes: choosing another subject leaves the page first.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, pageSubject]);
+  useEffect(() => {
+    if (!subjectId && saved) setSubject(saved, { keepScreen: true });
+  }, [subjectId, saved, setSubject]);
+  const known = !data || data.subjects.some((s) => s.id === subjectId);
+  return { chosen: Boolean(subjectId) && known, loading: !subjectId && settings.isLoading };
+}
+
 export function AppShell({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
   const { tutorOpen, toggleTutor, focusMode } = useUi();
   const [drawer, setDrawer] = useState(false);
   const location = useLocation();
   const dockTutor = useWide(1280);
   const ai = useAiStatus();
+  const subject = useSubjectSync();
+  const needsSubject = !subject.chosen && SUBJECT_PAGES.test(location.pathname);
 
   useEffect(() => setDrawer(false), [location.pathname]);
   const writing = /^\/workspace\/[^/]+\/?$/.test(location.pathname);
@@ -116,6 +146,7 @@ export function AppShell({ username, onSignedOut }: { username: string; onSigned
             <IconButton label="Menu" className="md:hidden" onClick={() => setDrawer(true)}>
               <Menu className="size-5" />
             </IconButton>
+            <SubjectSwitcher compact />
             <SessionBar />
             <div className="flex-1" />
             <SyncIndicator />
@@ -125,7 +156,7 @@ export function AppShell({ username, onSignedOut }: { username: string; onSigned
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-y-auto" id="main">
-          <Outlet />
+          {needsSubject ? subject.loading ? <PageLoading /> : <ChooseSubject /> : <Outlet />}
         </main>
       </div>
 

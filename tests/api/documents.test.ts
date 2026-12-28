@@ -218,6 +218,7 @@ describe("learning history", () => {
     const rows = [0, 1, 2, 2, 2, 3, 4].map((offset, i) => ({
       id: `evt_${String(i).padStart(8, "0")}`,
       type: "note.saved",
+      subjectId: "mathematics",
       payload: {},
       createdAt: new Date(base + offset * 1000),
     }));
@@ -225,7 +226,7 @@ describe("learning history", () => {
     const seen: string[] = [];
     let before: number | undefined;
     for (let guard = 0; guard < 10; guard++) {
-      const page = await t2.req<any[]>("GET", `/api/history?type=note.saved&limit=2${before ? `&before=${before}` : ""}`);
+      const page = await t2.req<any[]>("GET", `/api/history?subjectId=mathematics&type=note.saved&limit=2${before ? `&before=${before}` : ""}`);
       if (!page.body.length) break;
       seen.push(...page.body.map((e) => e.id));
       before = new Date(page.body[page.body.length - 1].oldestAt).getTime();

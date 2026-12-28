@@ -8,6 +8,7 @@ import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
 import { documentPages, documentStrokes } from "./ink";
 import { logEvent } from "./events";
+import { documentInSubject, documentSubject, requireSubject, scopeSubject } from "./subjectScope";
 import { bookletNameOf } from "./questions";
 
 // Handwriting workspace documents: a past paper, a set of questions, a MadAsMaths booklet (made in
@@ -51,9 +52,12 @@ function checkMode(mode: string): WorkspaceMode {
   return mode as WorkspaceMode;
 }
 
-function checkSession(db: Db, sessionId?: string | null) {
+/** The session a document belongs to. A session and its documents are about the same subject. */
+function checkSession(db: Db, sessionId: string | null | undefined, unitIds: string[]) {
   if (!sessionId) return null;
-  if (!db.select({ id: learningSessions.id }).from(learningSessions).where(eq(learningSessions.id, sessionId)).get()) throw notFound("Session");
+  const s = db.select({ subjectId: learningSessions.subjectId }).from(learningSessions).where(eq(learningSessions.id, sessionId)).get();
+  if (!s) throw notFound("Session");
+  scopeSubject(db, { subjectId: s.subjectId, unitIds });
   return sessionId;
 }
 
@@ -80,7 +84,7 @@ export async function createPaperDocument(
         mode,
         resourceId: res.id,
         unitId: res.unitId,
-        sessionId: checkSession(db, input.sessionId),
+        sessionId: checkSession(db, input.sessionId, res.unitId ? [res.unitId] : []),
         questionIds: paperQuestions.map((q) => q.id),
         timeLimitSec: input.timeLimitSec ?? null,
         startedAt: now,
@@ -144,6 +148,7 @@ export async function createQuestionSetDocument(
   if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
   if (ordered.some((q) => q.source === "madasmaths")) throw badRequest("Booklet questions are answered in their booklet.");
   const unitIds = [...new Set(ordered.map((q) => q.unitId))];
+  const subjectId = requireSubject(db, { unitIds });
 
   // Work out the pages before writing anything, so a broken PDF does not leave half a document.
   const pagePlan: Omit<PageInsert, "documentId" | "sortKey">[] = [];
@@ -181,7 +186,7 @@ export async function createQuestionSetDocument(
         kind: "questions",
         mode,
         unitId: unitIds.length === 1 ? unitIds[0] : null,
-        sessionId: checkSession(db, input.sessionId),
+        sessionId: checkSession(db, input.sessionId, unitIds),
         questionIds: ordered.map((q) => q.id),
         timeLimitSec: input.timeLimitSec ?? null,
         startedAt: now,
@@ -190,7 +195,7 @@ export async function createQuestionSetDocument(
       .run();
     pagePlan.forEach((p, i) => db.insert(workspacePages).values({ ...p, documentId: id, sortKey: (i + 1) * 1000 }).run());
   })();
-  logEvent(db, { type: "document.opened", sessionId: input.sessionId, unitId: unitIds.length === 1 ? unitIds[0] : null, refId: id, payload: { kind: "questions", mode, count: ordered.length } });
+  logEvent(db, { type: "document.opened", sessionId: input.sessionId, subjectId, unitId: unitIds.length === 1 ? unitIds[0] : null, refId: id, payload: { kind: "questions", mode, count: ordered.length } });
   return getDocumentBundle(db, id);
 }
 
@@ -199,7 +204,7 @@ export function createNotebook(db: Db, input: { title: string; unitId?: string |
   const id = newId();
   db.$client.transaction(() => {
     db.insert(workspaceDocuments)
-      .values({ id, title: input.title.trim() || "Notebook", kind: "notebook", mode: "practice", unitId: input.unitId ?? null, sessionId: checkSession(db, input.sessionId) })
+      .values({ id, title: input.title.trim() || "Notebook", kind: "notebook", mode: "practice", unitId: input.unitId ?? null, sessionId: checkSession(db, input.sessionId, input.unitId ? [input.unitId] : []) })
       .run();
     db.insert(workspacePages)
       .values({ id: newId(), documentId: id, kind: "lined", label: "Page 1", width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height, sortKey: 1000 })
@@ -267,12 +272,13 @@ export function getDocumentBundle(db: Db, id: string) {
   };
 }
 
-export function listDocuments(db: Db, opts: { status?: string; sessionId?: string; resourceId?: string; limit?: number } = {}) {
+export function listDocuments(db: Db, opts: { subjectId?: string | null; status?: string; sessionId?: string; resourceId?: string; limit?: number } = {}) {
   const docs = db
     .select()
     .from(workspaceDocuments)
     .where(
       and(
+        opts.subjectId ? documentInSubject(db, opts.subjectId) : undefined,
         opts.status ? eq(workspaceDocuments.status, opts.status as "in_progress" | "submitted" | "marked") : undefined,
         opts.sessionId ? eq(workspaceDocuments.sessionId, opts.sessionId) : undefined,
         opts.resourceId ? eq(workspaceDocuments.resourceId, opts.resourceId) : undefined,
@@ -388,7 +394,7 @@ export function submitDocument(db: Db, documentId: string, input: { answers: Sub
     if (!created.length) throw badRequest("No answers found: write on the answer pages or type an answer before submitting.");
     db.update(workspaceDocuments).set({ updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
   })();
-  logEvent(db, { type: "attempt.submitted", sessionId: doc.sessionId, unitId: doc.unitId, refId: documentId, payload: { attempts: created.length } });
+  logEvent(db, { type: "attempt.submitted", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { attempts: created.length } });
   return created;
 }
 
@@ -412,7 +418,7 @@ export function finishDocument(db: Db, documentId: string) {
   if (doc.status === "in_progress") {
     const now = new Date();
     db.update(workspaceDocuments).set({ status: finishedStatus(db, documentId), submittedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
-    logEvent(db, { type: "document.finished", sessionId: doc.sessionId, unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
+    logEvent(db, { type: "document.finished", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
   }
   return db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()!;
 }
@@ -423,7 +429,7 @@ export function reopenDocument(db: Db, documentId: string) {
   if (doc.status !== "in_progress") {
     const now = new Date();
     db.update(workspaceDocuments).set({ status: "in_progress", submittedAt: null, lastOpenedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
-    logEvent(db, { type: "document.reopened", sessionId: doc.sessionId, unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
+    logEvent(db, { type: "document.reopened", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
   }
   return db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()!;
 }

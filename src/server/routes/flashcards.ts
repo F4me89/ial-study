@@ -19,6 +19,7 @@ import {
 } from "../services/flashcards";
 import { flashcardsFromText } from "../ai/features";
 import { recomputeUnit } from "../services/progress";
+import { requireSubject, subjectQuery } from "../services/subjectScope";
 import { FLASHCARD_SOURCES } from "@shared/constants";
 
 const csv = z
@@ -31,6 +32,7 @@ export function registerFlashcardRoutes(app: FastifyInstance, { db, ai }: AppCon
     const q = query(
       req,
       z.object({
+        subjectId: z.string().optional(),
         unitId: z.string().optional(),
         topicId: z.string().optional(),
         source: z.enum(FLASHCARD_SOURCES).optional(),
@@ -39,6 +41,7 @@ export function registerFlashcardRoutes(app: FastifyInstance, { db, ai }: AppCon
         offset: z.coerce.number().int().optional(),
       }),
     );
+    requireSubject(db, q);
     return cardsInScope(db, q);
   });
 
@@ -88,7 +91,7 @@ export function registerFlashcardRoutes(app: FastifyInstance, { db, ai }: AppCon
     return { card, intervals: previewIntervals(db, card) };
   });
 
-  app.get("/api/flashcards/stats", async () => flashcardStats(db));
+  app.get("/api/flashcards/stats", async (req) => flashcardStats(db, requireSubject(db, query(req, subjectQuery))));
 
   app.get("/api/flashcards/:id/reviews", async (req) => cardReviews(db, params(req, idParam).id));
 

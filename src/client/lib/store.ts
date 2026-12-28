@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 export interface ScreenContext {
   screen: string;
+  subjectId?: string | null;
   unitId?: string | null;
   topicId?: string | null;
   questionId?: string | null;
@@ -16,6 +17,10 @@ export interface ScreenContext {
 }
 
 interface UiState {
+  /** The one subject the app is showing. Null until the student has chosen. */
+  subjectId: string | null;
+  /** Changes the subject. The tutor chat and study session of the old subject are put away. */
+  setSubject: (id: string, opts?: { keepScreen?: boolean }) => void;
   tutorOpen: boolean;
   setTutorOpen: (open: boolean) => void;
   toggleTutor: () => void;
@@ -59,6 +64,13 @@ const store = (key: string, value: string | null) => {
 };
 
 export const useUi = create<UiState>((set) => ({
+  subjectId: stored("ui.subjectId"),
+  setSubject: (id, opts) => {
+    store("ui.subjectId", id);
+    store("ui.conversationId", null);
+    store("ui.sessionId", null);
+    set({ subjectId: id, conversationId: null, sessionId: null, tutorRequest: null, ...(opts?.keepScreen ? {} : { screen: { screen: "Home" } }) });
+  },
   tutorOpen: stored("ui.tutorOpen") === "1",
   setTutorOpen: (open) => {
     store("ui.tutorOpen", open ? "1" : "0");
