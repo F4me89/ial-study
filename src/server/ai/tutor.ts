@@ -389,7 +389,11 @@ export async function sendTutorMessage(
   return { userMessageId: userId, assistantMessageId: assistantId, text: replyText, model: res.model, stopReason: res.stop_reason, refused, refusalCategory: res.stop_details?.category ?? null };
 }
 
-/** Number of tutor turns sent while a workspace document was open, on one of its questions if given. */
+/**
+ * Number of tutor turns sent while a workspace document was open, on one of its questions if given.
+ * Without a question, talk about a question after its answer was handed in is not counted: it is
+ * not help with the answers still being written.
+ */
 export function tutorTurnsForDocument(db: Db, documentId: string, questionId?: string): number {
   const row = db
     .select({ n: sql<number>`count(*)` })
@@ -398,7 +402,9 @@ export function tutorTurnsForDocument(db: Db, documentId: string, questionId?: s
       and(
         eq(tutorMessages.role, "context"),
         sql`json_extract(${tutorMessages.content}, '$[0].documentId') = ${documentId}`,
-        questionId ? sql`json_extract(${tutorMessages.content}, '$[0].focusKey') = ${`q:${questionId}`}` : undefined,
+        questionId
+          ? sql`json_extract(${tutorMessages.content}, '$[0].focusKey') = ${`q:${questionId}`}`
+          : sql`not exists (select 1 from attempts a where a.document_id = ${documentId} and 'q:' || a.question_id = json_extract(${tutorMessages.content}, '$[0].focusKey') and a.created_at <= ${tutorMessages.createdAt})`,
       ),
     )
     .get();

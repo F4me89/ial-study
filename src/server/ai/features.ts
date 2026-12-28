@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, flashcards, markings, mistakes, questions, resources, topicContent, topics, units, workspaceDocuments } from "../db/schema";
+import { attempts, flashcards, markings, mistakes, questions, resources, topicContent, topics, units } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, HttpError, notFound } from "../lib/http";
 import type { AiService, ApiMessage, ContentBlock } from "./service";
@@ -27,6 +27,7 @@ import { extractPdfPages, type FileStorage } from "../services/storage";
 import { createCards, type NewCardInput } from "../services/flashcards";
 import { insertQuestion, topicIdFromCode } from "../services/questions";
 import { recomputeUnit } from "../services/progress";
+import { refreshFinishedStatus, sharedPages } from "../services/documents";
 import { logEvent } from "../services/events";
 import { activityRecord, factualSummary, sessionActivity, completeSession } from "../services/sessions";
 import type { Transcription } from "../db/schema";
@@ -133,6 +134,14 @@ async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.
   return { blocks, basis };
 }
 
+/** Tells the AI which printed pages also hold another question, so it does not read that answer as this one. */
+function sharedPageNote(db: Db, a: typeof attempts.$inferSelect, q: typeof questions.$inferSelect): string {
+  const shared = sharedPages(db, a);
+  if (!shared.length) return "";
+  const list = shared.map((s) => `printed page ${s.page} also holds question ${s.questionNumbers.join(" and ")}`).join("; ");
+  return ` Some pages are shared: ${list}. Use only the writing that answers question ${q.questionNumber ?? q.title}. Leave out writing that answers another question.`;
+}
+
 // ---------------------------------------------------------------------------------------------
 
 export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string) {
@@ -146,7 +155,7 @@ export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStor
   const content: ContentBlock[] = [
     { type: "text", text: `${unitContext(unit.id, { includeTopics: false })}\nQuestion: ${q.title}${q.marks ? ` (${q.marks} marks)` : ""}${q.parts.length ? `, parts ${q.parts.map((p) => p.label).join(", ")}` : ""}.` },
     ...images,
-    { type: "text", text: "Transcribe the student's handwritten answer on these pages." },
+    { type: "text", text: `Transcribe the student's handwritten answer on these pages.${sharedPageNote(db, a, q)}` },
   ];
   db.update(attempts).set({ transcriptionStatus: "pending", error: null }).where(eq(attempts.id, attemptId)).run();
   try {
@@ -231,7 +240,7 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
     ...(await imageBlocks(storage, a.imageFileIds)).slice(0, 8),
     {
       type: "text",
-      text: `${total} Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}. Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
+      text: `${total} Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}.${sharedPageNote(db, a, q)} Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
     },
   ];
   db.update(attempts).set({ error: null }).where(eq(attempts.id, attemptId)).run();
@@ -294,18 +303,8 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   }
   logEvent(db, { type: "attempt.marked", sessionId: a.sessionId, unitId: q.unitId, topicId: q.topicId, refId: attemptId, payload: { score: available ? awarded / available : 0, model: res.model } });
   recomputeUnit(db, q.unitId);
-  refreshDocumentStatus(db, a.documentId);
+  refreshFinishedStatus(db, a.documentId);
   return db.select().from(markings).where(eq(markings.id, markingId)).get()!;
-}
-
-function refreshDocumentStatus(db: Db, documentId: string | null) {
-  if (!documentId) return;
-  // A booklet is never finished with: its questions are marked one at a time.
-  if (db.select({ kind: workspaceDocuments.kind }).from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()?.kind === "booklet") return;
-  const rows = db.select({ status: attempts.status }).from(attempts).where(eq(attempts.documentId, documentId)).all();
-  if (rows.length && rows.every((r) => r.status === "marked")) {
-    db.$client.prepare("update workspace_documents set status = 'marked' where id = ?").run(documentId);
-  }
 }
 
 // ---------------------------------------------------------------------------------------------

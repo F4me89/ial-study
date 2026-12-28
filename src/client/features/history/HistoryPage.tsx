@@ -56,7 +56,7 @@ export function HistoryPage() {
 
 function eventLink(e: ActivityEvent): string | null {
   if (e.type.startsWith("attempt.") && e.refId) return `/attempts/${e.refId}`;
-  if (e.type === "document.opened" && e.refId) return `/workspace/${e.refId}`;
+  if (e.type.startsWith("document.") && e.refId) return `/workspace/${e.refId}`;
   if (e.type.startsWith("session.") && e.sessionId) return `/sessions/${e.sessionId}`;
   if ((e.type.startsWith("lesson.") || e.type === "note.saved") && e.topicId) return `/topics/${encodeURIComponent(e.topicId)}`;
   if (e.type.startsWith("paper.") && e.refId) return `/papers/${e.refId}`;
@@ -247,7 +247,7 @@ function Workspaces() {
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
           <option value="">All workspaces</option>
           <option value="in_progress">In progress</option>
-          <option value="submitted">Submitted</option>
+          <option value="submitted">Finished</option>
           <option value="marked">Marked</option>
         </Select>
         <span className="flex-1" />
@@ -271,7 +271,7 @@ function Workspaces() {
                       {d.kind === "notebook" ? "Notebook" : d.kind === "booklet" ? `MadAsMaths booklet · ${plural(d.questionIds.length, "question")}` : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
                     </span>
                   </span>
-                  {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Submitted" : "Marked"}</span>}
+                  {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Finished" : "Marked"}</span>}
                 </Link>
               </li>
             ))}

@@ -60,13 +60,13 @@ test("answer your own question by hand, export it and submit it", async ({ page 
   }, `/api/documents/${documentId}/export.pdf`);
   expect(pdf).toEqual({ status: 200, type: "application/pdf", head: "%PDF-" });
 
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Submit 1 answer/ }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Submit 1 answer and finish" }).click();
   await page.waitForURL(/\/submitted$/, { timeout: 30_000 });
 
-  // Reopened after submitting, the workspace is read-only.
+  // Opened again after finishing, the workspace is read-only.
   await page.goto(`/workspace/${documentId}`);
-  await expect(page.getByText(/You submitted this/)).toBeVisible();
+  await expect(page.getByText(/You finished this/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Pen (P)" })).toHaveCount(0);
   await expectStrokes(inkSurface(page, `Answer: ${title}`), 3);
   const attempts = await api(page, "GET", `/api/attempts?documentId=${documentId}`);

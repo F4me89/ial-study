@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircleQuestion, Pencil } from "lucide-react";
-import { api, qs } from "../../lib/api";
+import { MessageCircleQuestion, Pause, Pencil } from "lucide-react";
+import { api, ApiError, qs } from "../../lib/api";
 import { useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { pct, plural } from "../../lib/format";
@@ -38,6 +38,9 @@ const REQUEUE_WITHIN_MS = 20 * 60_000;
 
 type ReviewCard = QueueCard & { requeued?: boolean };
 
+/** A second tap this soon after rating a card is a double tap, not a wish to see the next answer. */
+const DOUBLE_TAP_MS = 300;
+
 export function ReviewPage() {
   const [params] = useSearchParams();
   const qc = useQueryClient();
@@ -50,8 +53,12 @@ export function ReviewPage() {
   const query = useQuery({
     queryKey: ["flashcard-queue", kind, unitIds, topicIds, subjectId],
     queryFn: () => api.get<{ cards: QueueCard[] }>(`/api/flashcards/queue${qs({ kind, unitIds, topicIds, subjectId, limit: 100 })}`),
+    // A review works through one snapshot of the queue: refetching part-way would start it again.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    // The snapshot is dropped on leaving, so opening a review again always asks for the current cards.
+    gcTime: 0,
   });
 
   const [queue, setQueue] = useState<ReviewCard[]>([]);
@@ -61,6 +68,7 @@ export function ReviewPage() {
   const [now, setNow] = useState(() => Date.now());
   const [reviewEarly, setReviewEarly] = useState(false);
   const shownAt = useRef(Date.now());
+  const ratedAt = useRef(0);
 
   useEffect(() => {
     if (query.data) {
@@ -91,6 +99,7 @@ export function ReviewPage() {
     mutationFn: ({ c, rating }: { c: QueueCard; rating: number }) =>
       api.post<{ card: Flashcard; intervals: QueueCard["intervals"] }>(`/api/flashcards/${c.id}/review`, { rating, durationMs: Math.min(3_600_000, Date.now() - shownAt.current), sessionId }),
     onSuccess: ({ card: updated, intervals }, { c, rating }) => {
+      ratedAt.current = Date.now();
       setResults((r) => [...r, { cardId: c.id, rating }]);
       setQueue((q) => {
         const rest = q.slice(1);
@@ -105,9 +114,24 @@ export function ReviewPage() {
       setNow(Date.now());
       shownAt.current = Date.now();
       void qc.invalidateQueries({ queryKey: ["flashcard-stats"] });
+      void qc.invalidateQueries({ queryKey: ["flashcards"] });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
+    onError: (err, { c }) => {
+      if (err instanceof ApiError && err.status === 404) drop(c.id);
+    },
   });
+
+  // The card is out of this review: suspended just now, or deleted since the review began.
+  const drop = (id: string) => {
+    setQueue((q) => q.filter((c) => c.id !== id));
+    setRevealed(false);
+    shownAt.current = Date.now();
+    void qc.invalidateQueries({ queryKey: ["flashcard-stats"] });
+    void qc.invalidateQueries({ queryKey: ["flashcards"] });
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  const suspend = useMutation({ mutationFn: (id: string) => api.patch(`/api/flashcards/${id}`, { suspended: true }), onSuccess: (_r, id) => drop(id), onError: (err, id) => err instanceof ApiError && err.status === 404 && drop(id) });
 
   const onRate = useCallback(
     (rating: number) => {
@@ -195,8 +219,11 @@ export function ReviewPage() {
             {card.state === 0 && <span className="font-medium text-indigo-700 dark:text-indigo-300">New card</span>}
             {card.lapses > 0 && <span>Forgotten {plural(card.lapses, "time")} before</span>}
             <span className="flex-1" />
-            <button type="button" className="flex items-center gap-1 underline" onClick={() => setEditing(card)}>
-              <Pencil className="size-3.5" /> Edit
+            <button type="button" className="flex min-h-9 items-center gap-1 px-1 underline" onClick={() => setEditing(card)}>
+              <Pencil className="size-3.5" aria-hidden /> Edit
+            </button>
+            <button type="button" className="flex min-h-9 items-center gap-1 px-1 underline" disabled={suspend.isPending} onClick={() => suspend.mutate(card.id)} title="Stop showing this card. You can resume it on the Flashcards page.">
+              <Pause className="size-3.5" aria-hidden /> Suspend
             </button>
             {card.topicId && (
               <Link to={`/topics/${encodeURIComponent(card.topicId)}`} className="underline">
@@ -205,7 +232,7 @@ export function ReviewPage() {
             )}
           </div>
 
-          <div className="min-h-64 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <section aria-label="Card" className="min-h-64 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
             <div className="text-lg">
               <Markdown>{card.front}</Markdown>
             </div>
@@ -219,11 +246,11 @@ export function ReviewPage() {
                 )}
               </div>
             )}
-          </div>
+          </section>
 
           <div className="safe-bottom sticky bottom-0 mt-4 bg-slate-50/90 py-3 backdrop-blur dark:bg-slate-950/90">
             {!revealed ? (
-              <Button variant="primary" size="lg" className="w-full" onClick={() => setRevealed(true)}>
+              <Button variant="primary" size="lg" className="w-full" onClick={() => Date.now() - ratedAt.current > DOUBLE_TAP_MS && setRevealed(true)}>
                 Show answer <Kbd>Space</Kbd>
               </Button>
             ) : (
@@ -245,7 +272,7 @@ export function ReviewPage() {
                 ))}
               </div>
             )}
-            <ErrorNote error={rate.error} className="mt-2" />
+            <ErrorNote error={rate.error ?? suspend.error} className="mt-2" />
             {revealed && (
               <button
                 type="button"

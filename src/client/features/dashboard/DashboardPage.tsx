@@ -7,11 +7,12 @@ import { useScreenContext, useUi } from "../../lib/store";
 import { useUnitLookup } from "../../lib/queries";
 import { answerMark, daysUntil, pct, relative } from "../../lib/format";
 import type { Dashboard, DocumentListItem, LearningSession, Recommendation } from "../../lib/types";
-import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
+import { LEARNING_MODE_LABELS, type LearningMode } from "@shared/constants";
 import { MasteryChip, ScorePill, UnitTag } from "../../components/badges";
 import { Button, Card, EmptyState, ErrorNote, LinkButton, Notice, PageLoading, ProgressBar } from "../../components/ui";
 import { PracticeDialog, type PracticePreset } from "../questions/PracticeDialog";
 import { SessionSetup } from "./SessionSetup";
+import { docProgress } from "../papers/YourWork";
 import { LOCAL } from "../../lib/mode";
 import { useLocalState } from "../settings/LocalSections";
 
@@ -45,7 +46,9 @@ export function DashboardPage() {
   const setSessionId = useUi((s) => s.setSessionId);
   const units = useUnitLookup();
   const q = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<Dashboard>("/api/dashboard") });
-  const docs = useQuery({ queryKey: ["documents", "in_progress"], queryFn: () => api.get<DocumentListItem[]>("/api/documents?status=in_progress&limit=5") });
+  const docs = useQuery({ queryKey: ["documents", "in_progress"], queryFn: () => api.get<DocumentListItem[]>("/api/documents?status=in_progress&limit=20") });
+  // A question set with every answer handed in is done with. A paper stays here until it is finished.
+  const openDocs = (docs.data ?? []).filter((d) => d.kind !== "questions" || d.answered < d.questionIds.length).slice(0, 5);
   const [practice, setPractice] = useState<PracticePreset | null>(null);
 
   if (q.isLoading) return <PageLoading />;
@@ -95,7 +98,7 @@ export function DashboardPage() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          {(d.activeSessions.length > 0 || (docs.data?.length ?? 0) > 0) && (
+          {(d.activeSessions.length > 0 || openDocs.length > 0) && (
             <Card title="Continue where you left off">
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {d.activeSessions.map((s) => (
@@ -119,17 +122,17 @@ export function DashboardPage() {
                     </Button>
                   </li>
                 ))}
-                {docs.data?.map((doc) => (
+                {openDocs.map((doc) => (
                   <li key={doc.id} className="flex items-center gap-3 py-2.5">
                     <PenLine className="size-5 shrink-0 text-slate-400" aria-hidden />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{doc.title}</div>
                       <div className="text-xs text-slate-500">
-                        Workspace · {WORKSPACE_MODE_LABELS[doc.mode as WorkspaceMode] ?? doc.mode} · opened {relative(doc.lastOpenedAt)}
+                        {doc.kind === "paper" || doc.kind === "questions" ? `${docProgress(doc)} · ` : ""}opened {relative(doc.lastOpenedAt)}
                       </div>
                     </div>
-                    <LinkButton size="sm" to={`/workspace/${doc.id}`}>
-                      Open
+                    <LinkButton size="sm" variant="primary" to={`/workspace/${doc.id}`}>
+                      Continue
                     </LinkButton>
                   </li>
                 ))}

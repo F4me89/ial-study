@@ -10,7 +10,7 @@ import type { AttemptDetail } from "../../lib/types";
 import { MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type MistakeCategory, type SelfMark, type WorkspaceMode } from "@shared/constants";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
-import { Button, Card, ConfirmButton, ErrorNote, Modal, Notice, PageHeader, PageLoading } from "../../components/ui";
+import { Button, Card, ConfirmButton, ErrorNote, LinkButton, Modal, Notice, PageHeader, PageLoading } from "../../components/ui";
 import { TranscriptionReview } from "./TranscriptionReview";
 import { Feedback } from "./Feedback";
 import { Result, SelfMarkButtons } from "../booklets/MarkPanel";
@@ -70,7 +70,8 @@ export function AttemptPage() {
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data || !a || !question) return <ErrorNote className="m-6" error={q.error} />;
-  const { marking, mistakes, booklet } = q.data;
+  const { marking, mistakes, booklet, document } = q.data;
+  const openPaper = document && document.status === "in_progress" && document.kind !== "booklet" ? document : null;
   /** Where this question is answered again. */
   const answerAgain = booklet ? (a.documentId ? `/workspace/${a.documentId}?q=${question.id}` : `/booklets/${booklet}`) : `/questions/${question.id}`;
   const solutionImages = question.layout?.solutionImages ?? [];
@@ -96,6 +97,11 @@ export function AttemptPage() {
         }
         actions={
           <>
+            {openPaper && (
+              <LinkButton to={`/workspace/${openPaper.id}`} icon={<PenLine className="size-4" />}>
+                Continue {openPaper.kind === "paper" ? "the paper" : "your work"}
+              </LinkButton>
+            )}
             <Button
               icon={<MessageCircleQuestion className="size-4" />}
               onClick={() =>

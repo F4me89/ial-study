@@ -345,6 +345,8 @@ const EVENT_TEXT: Record<string, string> = {
   "paper.uploaded": "Uploaded a paper",
   "paper.indexed": "Indexed a paper",
   "document.opened": "Opened the workspace",
+  "document.finished": "Finished a paper or question set",
+  "document.reopened": "Reopened a paper or question set",
   "note.saved": "Saved a note",
 };
 

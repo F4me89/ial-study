@@ -2,15 +2,16 @@ import { useState } from "react";
 import { openApiFile } from "../../lib/download";
 import { Link, useLocation, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronRight, Download, Loader2, PenLine } from "lucide-react";
+import { CheckCircle2, ChevronRight, Download, Loader2, PenLine, RotateCcw } from "lucide-react";
 import { api, errorMessage, qs } from "../../lib/api";
 import { useAiReady, useRefreshStudyData } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { marks, pct, plural } from "../../lib/format";
 import type { AttemptListItem, DocumentBundle } from "../../lib/types";
 import { WORKSPACE_MODE_LABELS, type WorkspaceMode } from "@shared/constants";
+import { useReopen } from "../papers/YourWork";
 import { ScorePill } from "../../components/badges";
-import { Button, Card, ErrorNote, LinkButton, Notice, PageHeader, PageLoading } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorNote, LinkButton, Notice, PageHeader, PageLoading } from "../../components/ui";
 
 type Step = { id: string; state: "reading" | "marking" | "done" | "check" | "failed"; message?: string };
 
@@ -25,6 +26,7 @@ export function SubmissionPage() {
   const [running, setRunning] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
+  const reopen = useReopen();
   const submitted = location.state as { examConditionsKept?: boolean } | null;
 
   const doc = useQuery({ queryKey: ["document", documentId], queryFn: () => api.get<DocumentBundle>(`/api/documents/${documentId}`) });
@@ -36,8 +38,11 @@ export function SubmissionPage() {
   useScreenContext({ screen: doc.data ? `Submitted work: ${doc.data.document.title}` : "Submitted work", documentId, unitId: doc.data?.document.unitId ?? null });
 
   const order = doc.data?.document.questionIds ?? [];
-  const attempts = [...(list.data ?? [])].sort((a, b) => order.indexOf(a.questionId) - order.indexOf(b.questionId));
-  const marked = attempts.filter((a) => a.status === "marked");
+  // Newest first within a question. The latest answer to a question counts, earlier ones are kept for the record.
+  const attempts = [...(list.data ?? [])].sort((a, b) => order.indexOf(a.questionId) - order.indexOf(b.questionId) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const latest = new Set(attempts.filter((a, i) => attempts.findIndex((x) => x.questionId === a.questionId) === i).map((a) => a.id));
+  const answered = latest.size;
+  const marked = attempts.filter((a) => a.status === "marked" && latest.has(a.id));
   const exportPdf = async () => {
     setExporting(true);
     setExportError(null);
@@ -51,7 +56,7 @@ export function SubmissionPage() {
     setRunning(true);
     const set = (s: Step) => setSteps((prev) => ({ ...prev, [s.id]: s }));
     for (const a of attempts) {
-      if (a.status === "marked") continue;
+      if (a.status === "marked" || !latest.has(a.id)) continue;
       try {
         let status = a.transcriptionStatus;
         // "none" means a typed answer with no handwriting: it goes straight to marking.
@@ -80,19 +85,25 @@ export function SubmissionPage() {
   if (doc.isLoading || list.isLoading) return <PageLoading />;
   if (doc.error || list.error || !doc.data) return <ErrorNote className="m-6" error={doc.error ?? list.error} />;
   const d = doc.data.document;
-  const outstanding = attempts.filter((a) => a.status !== "marked");
+  const outstanding = attempts.filter((a) => a.status !== "marked" && latest.has(a.id));
+  const open = d.status === "in_progress";
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: "/history", label: "Learning history" }}
+        back={d.resourceId ? { to: `/papers/${d.resourceId}`, label: "Paper" } : { to: "/history", label: "Learning history" }}
         title={d.title}
-        subtitle={`${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(attempts.length, "answer")} submitted`}
+        subtitle={`${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${answered} of ${plural(order.length, "question")} submitted`}
         actions={
           <>
-            <LinkButton to={`/workspace/${documentId}`} icon={<PenLine className="size-4" />}>
-              View your pages
+            <LinkButton to={`/workspace/${documentId}`} variant={open ? "primary" : "secondary"} icon={<PenLine className="size-4" />}>
+              {open ? "Continue" : "View your pages"}
             </LinkButton>
+            {!open && (
+              <Button icon={<RotateCcw className="size-4" />} loading={reopen.isPending} onClick={() => reopen.mutate(documentId)}>
+                Reopen
+              </Button>
+            )}
             <Button icon={<Download className="size-4" />} loading={exporting} onClick={() => void exportPdf()}>
               Export as PDF
             </Button>
@@ -100,7 +111,7 @@ export function SubmissionPage() {
         }
       />
 
-      <ErrorNote error={exportError} className="mb-4" />
+      <ErrorNote error={exportError ?? reopen.error} className="mb-4" />
       {submitted?.examConditionsKept && <Notice tone="success" className="mb-4">Submitted under exam conditions, with no help from the tutor.</Notice>}
 
       {marked.length > 0 && (
@@ -113,7 +124,7 @@ export function SubmissionPage() {
           </div>
           {available > 0 && <ScorePill score={total / available} />}
           <span className="text-sm text-slate-500">
-            {plural(marked.length, "answer")} of {attempts.length} marked{available > 0 ? `, ${pct(total / available)}` : ""}. AI-generated marks, not official results.
+            {plural(marked.length, "answer")} of {answered} marked{available > 0 ? `, ${pct(total / available)}` : ""}. AI-generated marks, not official results.
           </span>
         </div>
       )}
@@ -132,7 +143,8 @@ export function SubmissionPage() {
         </Card>
       )}
 
-      <Card padded={false}>
+      {attempts.length === 0 && <EmptyState title="No answers submitted yet">{open ? "Submit a question from your pages and it appears here." : "You finished without submitting an answer. Reopen it to carry on."}</EmptyState>}
+      {attempts.length > 0 && <Card padded={false}>
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {attempts.map((a, i) => {
             const step = steps[a.id];
@@ -141,7 +153,10 @@ export function SubmissionPage() {
                 <Link to={`/attempts/${a.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50">
                   <span className="w-6 text-sm tabular-nums text-slate-400">{i + 1}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{a.title}</span>
+                    <span className="block text-sm font-medium">
+                      {a.title}
+                      {!latest.has(a.id) && <span className="font-normal text-slate-500"> · earlier answer</span>}
+                    </span>
                     <span className="block text-xs text-slate-500">
                       {step?.state === "reading" && "Reading your handwriting…"}
                       {step?.state === "marking" && "Marking…"}
@@ -165,7 +180,7 @@ export function SubmissionPage() {
             );
           })}
         </ul>
-      </Card>
+      </Card>}
     </div>
   );
 }

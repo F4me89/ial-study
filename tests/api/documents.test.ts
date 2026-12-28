@@ -109,8 +109,10 @@ describe("submitting handwriting", () => {
     const none = await t.req<any[]>("GET", `/api/attempts?documentId=${uuid()}`);
     expect(none.body).toEqual([]);
 
-    const bundle = await t.req<any>("GET", `/api/documents/${docId}`);
-    expect(bundle.body.document.status).toBe("submitted");
+    // Handing in an answer leaves the work open. Finishing locks it.
+    expect((await t.req<any>("GET", `/api/documents/${docId}`)).body.document.status).toBe("in_progress");
+    const finished = await t.req<any>("POST", `/api/documents/${docId}/finish`);
+    expect(finished.body.document.status).toBe("submitted");
     const pdf = await t.app.inject({ method: "GET", url: `/api/documents/${docId}/export.pdf`, headers: { cookie: t.cookie } });
     expect(pdf.statusCode).toBe(200);
     expect(pdf.headers["content-type"]).toBe("application/pdf");
@@ -122,6 +124,90 @@ describe("submitting handwriting", () => {
     expect(nb.status).toBe(200);
     const res = await t.req<any>("POST", `/api/documents/${nb.body.document.id}/submit`, { answers: [{ questionId: uuid(), pageIds: [], imageFileIds: [] }] });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("a paper answered one question at a time", () => {
+  const typed = (questionId: string, text: string) => ({ questionId, pageIds: [], imageFileIds: [], typedAnswer: text });
+
+  async function openPaper(unitId = "WST02") {
+    const paper = await uploadPaper(unitId, 4);
+    const add = (n: string, from: number, to: number) => t.req<any>("POST", `/api/resources/${paper.id}/questions`, { questionNumber: n, title: `Part ${n}`, marks: 5, pageStart: from, pageEnd: to });
+    // Page 3 has the end of question 1 and the start of question 2.
+    const [q1, q2, q3] = [await add("1", 2, 3), await add("2", 3, 3), await add("3", 4, 4)].map((r) => r.body);
+    const doc = (await t.req<any>("POST", "/api/documents", { kind: "paper", resourceId: paper.id, mode: "practice" })).body;
+    return { paper, doc, id: doc.document.id as string, q1, q2, q3 };
+  }
+  const reading = (text: string) => ({ lines: [{ part: "", text, confidence: "high", note: "" }], diagrams: [], unclear: [], overallConfidence: "high", blank: false });
+  const marked = (n: number) => ({
+    marksAvailable: 5, marksAwarded: n, resultLabel: "partially_correct", confidence: "high", uncertainty: "", levelAwarded: "", parts: [], whatWasCorrect: [], whatWasIncorrect: [],
+    marksLost: [], criteriaApplied: "", howToImprove: [], modelAnswer: "", examAdvice: [], mistakes: [], flashcards: [],
+  });
+
+  it("stays open after one answer is submitted and marked, and locks only when finished", async () => {
+    const { id, paper, q1, q2, q3 } = await openPaper();
+    const first = await t.req<any>("POST", `/api/documents/${id}/submit`, { answers: [typed(q1.id, "x = 2")] });
+    expect(first.status).toBe(200);
+    expect(first.body.attempts).toHaveLength(1);
+    t.fake.next(marked(3));
+    expect((await t.req("POST", `/api/attempts/${first.body.attemptIds[0]}/mark`)).status).toBe(200);
+    // Every answer so far is marked, but the paper is not finished.
+    expect((await t.req<any>("GET", `/api/documents/${id}`)).body.document.status).toBe("in_progress");
+
+    const second = await t.req<any>("POST", `/api/documents/${id}/submit`, { answers: [typed(q2.id, "mean 4")] });
+    expect(second.status).toBe(200);
+    const listed = (await t.req<any[]>("GET", `/api/documents?resourceId=${paper.id}`)).body;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id, status: "in_progress", answered: 2, marked: 1, marksAwarded: 3, marksAvailable: 5 });
+
+    const finished = await t.req<any>("POST", `/api/documents/${id}/finish`);
+    expect(finished.body.document.status).toBe("submitted");
+    expect(finished.body.document.submittedAt).toBeTruthy();
+    // Marking the last answer of a finished paper completes it.
+    t.fake.next(marked(5));
+    await t.req("POST", `/api/attempts/${second.body.attemptIds[0]}/mark`);
+    expect((await t.req<any>("GET", `/api/documents/${id}`)).body.document.status).toBe("marked");
+
+    // Reopened, it takes more answers and the earlier ones are untouched.
+    expect((await t.req<any>("POST", `/api/documents/${id}/reopen`)).body.document).toMatchObject({ status: "in_progress", submittedAt: null });
+    const again = await t.req<any>("POST", `/api/documents/${id}/submit`, { answers: [typed(q1.id, "x = 3"), typed(q3.id, "yes")] });
+    expect(again.status).toBe(200);
+    const old = (await t.req<any>("GET", `/api/attempts/${first.body.attemptIds[0]}`)).body;
+    expect(old.attempt).toMatchObject({ typedAnswer: "x = 2", status: "marked", marksAwarded: 3 });
+    expect(old.document).toMatchObject({ id, status: "in_progress", kind: "paper" });
+    // The latest answer to a question is the one that counts.
+    expect((await t.req<any[]>("GET", `/api/documents?resourceId=${paper.id}`)).body[0]).toMatchObject({ answered: 3, marked: 1 });
+  });
+
+  it("reopens a paper locked by an earlier version of the app", async () => {
+    const { id, q1 } = await openPaper("WME02");
+    t.db.$client.prepare("update workspace_documents set status = 'submitted', submitted_at = ? where id = ?").run(Date.now(), id);
+    expect((await t.req<any>("POST", `/api/documents/${id}/reopen`)).body.document.status).toBe("in_progress");
+    expect((await t.req<any>("POST", `/api/documents/${id}/submit`, { answers: [typed(q1.id, "2 m/s")] })).status).toBe(200);
+  });
+
+  it("does not finish or reopen notebooks and booklets", async () => {
+    const nb = await t.req<any>("POST", "/api/documents", { kind: "notebook", title: "Rough work", unitId: "WFM01" });
+    expect((await t.req("POST", `/api/documents/${nb.body.document.id}/finish`)).status).toBe(400);
+    expect((await t.req("POST", `/api/documents/${uuid()}/reopen`)).status).toBe(404);
+  });
+
+  it("keeps the picture that was handed in when the student writes more, and tells the AI about shared pages", async () => {
+    const { id, doc, q1 } = await openPaper();
+    const shared = doc.pages.find((p: any) => p.pdfPage === 3);
+    await t.req("POST", "/api/sync", { ops: [strokeOp(id, shared.id)] });
+    const image = await uploadPng();
+    const own = doc.pages.filter((p: any) => p.pdfPage === 2 || p.pdfPage === 3).map((p: any) => p.id);
+    const sub = await t.req<any>("POST", `/api/documents/${id}/submit`, { answers: [{ questionId: q1.id, pageIds: own, imageFileIds: [image] }] });
+    const attemptId = sub.body.attemptIds[0];
+    await t.req("POST", "/api/sync", { ops: [strokeOp(id, shared.id)] });
+    expect((await t.req<any>("GET", `/api/attempts/${attemptId}`)).body.attempt.imageFileIds).toEqual([image]);
+
+    t.fake.next(reading("x = 2"));
+    expect((await t.req("POST", `/api/attempts/${attemptId}/transcribe`)).status).toBe(200);
+    const sent = JSON.stringify(t.fake.calls.at(-1)!.params.messages);
+    expect(sent).toContain("printed page 3 also holds question 2");
+    expect(sent).toContain("Use only the writing that answers question 1");
   });
 });
 

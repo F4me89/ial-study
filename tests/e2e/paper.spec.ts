@@ -53,12 +53,41 @@ test("upload a paper, index it, sit it timed and submit handwritten answers", as
   }
   await expectServerStrokes(page, documentId, 6);
 
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  // One question is handed in and the paper stays open.
+  await scrollToTop(inkSurface(page, "Page 2"));
+  await page.getByRole("button", { name: "Submit question" }).click();
+  const one = page.getByRole("dialog");
+  await expect(one.getByLabel("Question", { exact: true }).locator("option:checked")).toHaveText("Question 1: Turning point");
+  await one.getByRole("button", { name: "Submit question 1" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Question 1 submitted", { timeout: 30_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Keep writing" }).click();
+  await expect(page.locator('section[aria-label="Page 2"]').getByRole("link", { name: "Submitted" })).toBeVisible();
+  const page3 = inkSurface(page, "Page 3");
+  const box3 = await scrollToTop(page3);
+  await pen.stroke(wave(box3.x + 70, box3.y + 400));
+  await expectStrokes(page3, 4);
+  await expectServerStrokes(page, documentId, 7);
+
+  // It is there to carry on with, on the paper's page and the dashboard.
+  await page.goto("/");
+  await page.getByRole("listitem").filter({ hasText: "Sample practice paper" }).getByRole("link", { name: "Continue" }).click();
+  await page.waitForURL(new RegExp(`/workspace/${documentId}$`));
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  await page.goto("/papers");
+  await page.getByRole("link", { name: /Sample practice paper/ }).first().click();
+  await expect(page.getByText("1 of 3 submitted")).toBeVisible();
+  await page.getByRole("link", { name: "Continue" }).click();
+  await expectStrokes(inkSurface(page, "Page 3"), 4);
+
+  // Finishing hands in what is left and locks the paper.
+  await page.getByRole("button", { name: "Finish paper" }).click();
   const submit = page.getByRole("dialog");
   await expect(submit).toContainText("AI-generated feedback, not official examiner marking");
-  await expect(submit.getByRole("checkbox", { name: "Submit Question 1: Turning point" })).toBeChecked();
+  await expect(submit.getByRole("checkbox", { name: "Submit Question 1: Turning point" })).not.toBeChecked();
+  await expect(submit.getByRole("checkbox", { name: "Submit Question 2: Simultaneous equations" })).toBeChecked();
   await expect(submit.getByRole("checkbox", { name: "Submit Question 3: Stationary points" })).toBeDisabled();
-  await submit.getByRole("button", { name: /^Submit 2 answers/ }).click();
+  await submit.getByRole("button", { name: "Submit 1 answer and finish" }).click();
   await page.waitForURL(/\/submitted$/, { timeout: 30_000 });
   await expect(page.getByText("Submitted under exam conditions, with no help from the tutor.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Read and mark all" })).toBeDisabled();
@@ -75,4 +104,16 @@ test("upload a paper, index it, sit it timed and submit handwritten answers", as
   const size = await img.evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }));
   expect(size.w).toBe(1100);
   expect(size.h).toBeGreaterThan(1500);
+
+  // A finished paper is locked, and can be reopened.
+  await page.goto(`/workspace/${documentId}`);
+  await expect(page.getByText(/You finished this/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish paper" })).toHaveCount(0);
+  await page.getByRole("button", { name: "reopen it" }).click();
+  await expect(page.getByRole("button", { name: "Finish paper" })).toBeVisible();
+  const page4 = inkSurface(page, "Page 4");
+  const box4 = await scrollToTop(page4);
+  await pen.stroke(wave(box4.x + 70, box4.y + 200));
+  await expectStrokes(page4, 1);
+  expect(await api(page, "GET", `/api/attempts?documentId=${documentId}`)).toHaveLength(2);
 });

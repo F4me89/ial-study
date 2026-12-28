@@ -13,6 +13,7 @@ import { PdfView } from "../../components/PdfView";
 import { Button, Card, Checkbox, ConfirmButton, ErrorNote, Field, Input, Modal, Notice, PageHeader, PageLoading, Select, Textarea } from "../../components/ui";
 import { TopicSelect } from "../questions/QuestionEditor";
 import { UploadDialog, type UploadPreset } from "./UploadDialog";
+import { usePaperWork, YourWork } from "./YourWork";
 
 export function PaperPage() {
   const { resourceId = "" } = useParams();
@@ -26,6 +27,7 @@ export function PaperPage() {
   const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ["resource", resourceId], queryFn: () => api.get<ResourceDetail>(`/api/resources/${resourceId}`) });
   const r = q.data?.resource;
+  const work = usePaperWork(resourceId);
   useScreenContext({ screen: r ? `Paper: ${r.title}` : "Paper", unitId: r?.unitId ?? null });
 
   const refresh = () => {
@@ -56,6 +58,8 @@ export function PaperPage() {
   const unit = r.unitId ? units.get(r.unitId) : undefined;
   const isPaper = r.kind === "question_paper";
   const duration = unit?.assessment?.durationMinutes ?? 90;
+  const docs = work.data ?? [];
+  const hasOpen = docs.some((d) => d.status === "in_progress");
   const totalMarks = questions.reduce((s, x) => s + x.marks, 0);
   const fromPearson = Boolean(r.catalogueKey);
   // Catalogue papers come indexed. AI indexing is offered only for the few Pearson PDFs without a text layer.
@@ -95,11 +99,12 @@ export function PaperPage() {
         <div className="min-w-0">{file ? <PdfView fileId={file.id} height="80vh" label={file.originalName} /> : <Notice tone="warning">The file for this document is missing.</Notice>}</div>
 
         <div className="space-y-4">
+          {isPaper && <YourWork docs={docs} />}
           {isPaper && (
-            <Card title="Answer this paper">
+            <Card title={docs.length ? "Start a new copy" : "Answer this paper"}>
               {questions.length === 0 && <p className="mb-3 text-sm text-amber-800 dark:text-amber-300">Index the questions first (below). You can write on the paper without them, but answers can only be marked question by question.</p>}
               <div className="grid gap-2">
-                <Button variant="primary" icon={<Timer className="size-4" />} loading={start.isPending && start.variables?.mode === "timed"} onClick={() => start.mutate({ mode: "timed", minutes: duration })}>
+                <Button variant={hasOpen ? "secondary" : "primary"} icon={<Timer className="size-4" />} loading={start.isPending && start.variables?.mode === "timed"} onClick={() => start.mutate({ mode: "timed", minutes: duration })}>
                   Timed, {duration} minutes
                 </Button>
                 {(["practice", "tutor_assisted", "independent"] as WorkspaceMode[]).map((m) => (

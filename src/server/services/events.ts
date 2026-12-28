@@ -19,6 +19,8 @@ export type EventType =
   | "paper.uploaded"
   | "paper.indexed"
   | "document.opened"
+  | "document.finished"
+  | "document.reopened"
   | "note.saved";
 
 export interface EventInput {

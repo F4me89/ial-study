@@ -7,7 +7,7 @@ import { attempts, markings, mistakes, questions, resources, workspaceDocuments 
 import { syncRequest } from "@shared/sync";
 import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
 import { applySyncOps } from "../services/ink";
-import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, submitDocument, touchDocument } from "../services/documents";
+import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, documentAttempts, finishDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, reopenDocument, submitDocument, touchDocument } from "../services/documents";
 import { exportDocumentPdf } from "../services/pdfExport";
 import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/features";
 import { tutorTurnsForDocument } from "../ai/tutor";
@@ -31,7 +31,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
   });
 
   app.get("/api/documents", async (req) => {
-    const q = query(req, z.object({ status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), limit: z.coerce.number().int().optional() }));
+    const q = query(req, z.object({ status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), resourceId: z.string().optional(), limit: z.coerce.number().int().optional() }));
     return listDocuments(db, q);
   });
 
@@ -85,8 +85,12 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const turns = tutorTurnsForDocument(db, id);
     const exam = EXAM_CONDITION_MODES.includes(doc.mode as WorkspaceMode);
     const ids = submitDocument(db, id, { ...input, hintsUsed: exam ? turns : 0, tutorAssisted: turns > 0 || doc.mode === "tutor_assisted" });
-    return { attemptIds: ids, examConditionsKept: exam && turns === 0 };
+    return { attemptIds: ids, attempts: documentAttempts(db, id).filter((a) => ids.includes(a.id)), examConditionsKept: exam && turns === 0 };
   });
+
+  // Finishing locks the paper. Reopening unlocks it, including papers locked by earlier versions of the app.
+  app.post("/api/documents/:id/finish", async (req) => ({ document: finishDocument(db, params(req, idParam).id) }));
+  app.post("/api/documents/:id/reopen", async (req) => ({ document: reopenDocument(db, params(req, idParam).id) }));
 
   app.get("/api/documents/:id/export.pdf", async (req, reply) => {
     const { id } = params(req, idParam);
@@ -121,12 +125,17 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     if (!a) throw notFound("Attempt");
     const q = db.select().from(questions).where(eq(questions.id, a.questionId)).get()!;
     const resource = q.resourceId ? db.select({ key: resources.catalogueKey }).from(resources).where(eq(resources.id, q.resourceId)).get() : null;
+    const document = a.documentId
+      ? (db.select({ id: workspaceDocuments.id, title: workspaceDocuments.title, kind: workspaceDocuments.kind, status: workspaceDocuments.status }).from(workspaceDocuments).where(eq(workspaceDocuments.id, a.documentId)).get() ?? null)
+      : null;
     const marking = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).get() ?? null;
     return {
       attempt: a,
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
       /** Set when the question comes from a MadAsMaths booklet: the name of its page in the app. */
       booklet: bookletNameOf(resource?.key),
+      /** The paper or question set the answer was written in. */
+      document,
       marking,
       mistakes: db.select().from(mistakes).where(eq(mistakes.attemptId, id)).all(),
     };

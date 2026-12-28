@@ -152,9 +152,10 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
   let pending: Promise<void> | null = null;
   const saveNow = async () => {
     if (stopped || sqlite.totalChanges() === savedAt) return;
-    const bytes = exportBytes(sqlite);
-    savedAt = sqlite.totalChanges();
-    await persistence.saveDb(bytes);
+    const changes = sqlite.totalChanges();
+    await persistence.saveDb(exportBytes(sqlite));
+    // Only now: a save that failed (storage full, for example) is tried again.
+    savedAt = changes;
   };
   // Changes made within a short window are saved together.
   const save = () => (pending ??= new Promise<void>((resolve, reject) => setTimeout(() => {

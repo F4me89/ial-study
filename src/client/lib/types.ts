@@ -206,6 +206,8 @@ export interface AttemptDetail {
   question: Question;
   /** For a MadAsMaths question: the name of its booklet's page in the app. */
   booklet: string | null;
+  /** The paper or question set the answer was written in. */
+  document: { id: string; title: string; kind: string; status: string } | null;
   marking: Marking | null;
   mistakes: Mistake[];
 }

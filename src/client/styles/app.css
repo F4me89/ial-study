@@ -38,6 +38,15 @@ body {
   overscroll-behavior: none;
 }
 
+/* Taps on controls act at once and never zoom the page. */
+button,
+a,
+label,
+select,
+summary {
+  touch-action: manipulation;
+}
+
 /* Larger touch targets on touch screens. */
 @media (pointer: coarse) {
   .touch-target {
