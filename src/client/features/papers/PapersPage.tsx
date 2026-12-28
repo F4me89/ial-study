@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudDownload, FileText, Lock, Upload } from "lucide-react";
-import { api, errorMessage, qs } from "../../lib/api";
+import { FileText, Lock, Upload } from "lucide-react";
+import { api, qs } from "../../lib/api";
 import { useCurrentUnit, useSubject, useSubjectId } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { plural } from "../../lib/format";
@@ -11,6 +11,7 @@ import { RESOURCE_KIND_LABELS, type ResourceKind } from "@shared/constants";
 import { Badge, UnitTag } from "../../components/badges";
 import { UnitTabs } from "../../components/pickers";
 import { Button, Card, Disclosure, EmptyState, ErrorNote, PageHeader, PageLoading } from "../../components/ui";
+import { RelayNotice, SaveOffline } from "./offline";
 import { UploadDialog } from "./UploadDialog";
 
 const INDEX_LABELS: Record<string, string> = { none: "Not indexed", pending: "Indexing…", done: "Indexed", failed: "Indexing failed" };
@@ -89,6 +90,8 @@ export function PapersPage() {
               Upload a question paper and its mark scheme, then index the paper so its questions appear under its topics.
             </EmptyState>
           ) : (
+            <>
+            <RelayNotice />
             <UnitPapers
               unit={unit}
               items={items}
@@ -97,6 +100,7 @@ export function PapersPage() {
               onShowAllOptions={() => setParam("options", "all")}
               locked={(catalogue.data?.locked ?? []).filter((l) => l.unit === unitId)}
             />
+            </>
           )}
           {unfiled.length > 0 && <UnitPapers unit={undefined} items={unfiled} kind="all" allOptions onShowAllOptions={() => undefined} locked={[]} />}
           <Disclosure title="Show other documents" hint="Mark schemes, reports, notes">
@@ -130,6 +134,7 @@ function UnitPapers({
   onShowAllOptions: () => void;
   locked: CatalogueInfo["locked"];
 }) {
+  const qc = useQueryClient();
   const option = !allOptions && unit?.selectedOption ? unit.selectedOption : null;
   const inOption = (r: ResourceListItem) => !option || !optionOf(r) || optionOf(r) === option;
   const scoped = items.filter(inOption);
@@ -151,7 +156,7 @@ function UnitPapers({
           "Your documents with no unit"
         )
       }
-      actions={fromPearson.length > 0 ? <SaveOffline items={fromPearson} /> : undefined}
+      actions={fromPearson.length > 0 ? <SaveOffline files={fromPearson.map((r) => ({ id: r.fileId, stored: r.stored }))} label="Save for offline" onDone={() => void qc.invalidateQueries({ queryKey: ["resources"] })} /> : undefined}
       padded={false}
     >
       {option && (
@@ -222,56 +227,5 @@ function UnitPapers({
         </p>
       )}
     </Card>
-  );
-}
-
-/** Downloads every Pearson document of a unit now, so they open without a connection. */
-function SaveOffline({ items }: { items: ResourceListItem[] }) {
-  const qc = useQueryClient();
-  const missing = items.filter((r) => !r.stored);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const cancelled = useRef(false);
-
-  const run = async () => {
-    cancelled.current = false;
-    setError(null);
-    const files = [...new Set(missing.map((r) => r.fileId))];
-    setProgress({ done: 0, total: files.length });
-    try {
-      for (let i = 0; i < files.length; i++) {
-        if (cancelled.current) break;
-        await api.post(`/api/files/${files[i]}/download`);
-        setProgress({ done: i + 1, total: files.length });
-      }
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setProgress(null);
-      void qc.invalidateQueries({ queryKey: ["resources"] });
-    }
-  };
-
-  if (progress)
-    return (
-      <span className="flex items-center gap-2 text-xs text-slate-500">
-        Downloading {progress.done + 1 > progress.total ? progress.total : progress.done + 1} of {progress.total}…
-        <Button size="sm" variant="ghost" onClick={() => (cancelled.current = true)}>
-          Stop
-        </Button>
-      </span>
-    );
-  if (missing.length === 0) return <span className="text-xs text-emerald-700 dark:text-emerald-400">All on this device</span>;
-  return (
-    <span className="flex items-center gap-2">
-      {error && (
-        <span className="max-w-xs text-xs text-rose-700 dark:text-rose-400" role="alert">
-          {error}
-        </span>
-      )}
-      <Button size="sm" icon={<CloudDownload className="size-4" />} onClick={() => void run()}>
-        Save for offline ({missing.length})
-      </Button>
-    </span>
   );
 }

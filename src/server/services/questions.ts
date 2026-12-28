@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, examinerTips, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
+import { attempts, examinerTips, files, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
@@ -28,6 +28,8 @@ export interface QuestionFilter {
   includeArchived?: boolean;
   /** Include History questions from options the student has not chosen. */
   allOptions?: boolean;
+  /** "year": newest first, then fewest marks. "marks": most marks first. Without it: paper by paper. */
+  sort?: "year" | "marks";
   limit?: number;
   offset?: number;
 }
@@ -42,6 +44,16 @@ const attemptCount = sql<number>`(select count(*) from attempts a where a.questi
  */
 const inChosenOption = sql`(${units.selectedOption} is null or ${units.subjectId} <> 'history' or coalesce(${topics.optionCode}, case when ${resources.paperCode} like ${questions.unitId} || '/1%' then substr(${resources.paperCode}, length(${questions.unitId}) + 2) end, ${units.selectedOption}) = ${units.selectedOption})`;
 
+/** Questions filed under any of these topics, as their main topic or as one of the others they cover. */
+const onTopics = (scope: string[]) =>
+  or(
+    inArray(questions.topicId, scope),
+    sql`exists (select 1 from json_each(${questions.extraTopicIds}) j where j.value in (${sql.join(
+      scope.map((s) => sql`${s}`),
+      sql`, `,
+    )}))`,
+  );
+
 /** Newest series first within a year. */
 export const seriesRank = (col: typeof resources.series) =>
   sql`case ${col} when 'January' then 1 when 'May' then 5 when 'June' then 6 when 'October' then 10 when 'November' then 11 else 0 end`;
@@ -52,16 +64,7 @@ export function listQuestions(db: Db, f: QuestionFilter) {
   if (f.unitId) conds.push(eq(questions.unitId, f.unitId));
   if (f.subjectId) conds.push(eq(units.subjectId, f.subjectId));
   if (f.topicId) {
-    const scope = expandTopicIds(db, [f.topicId]);
-    conds.push(
-      or(
-        inArray(questions.topicId, scope),
-        sql`exists (select 1 from json_each(${questions.extraTopicIds}) j where j.value in (${sql.join(
-          scope.map((s) => sql`${s}`),
-          sql`, `,
-        )}))`,
-      ),
-    );
+    conds.push(onTopics(expandTopicIds(db, [f.topicId])));
   }
   // Booklet questions are answered in their booklet, so they are listed only when asked for.
   conds.push(f.source ? eq(questions.source, f.source) : ne(questions.source, "madasmaths"));
@@ -102,8 +105,8 @@ export function listQuestions(db: Db, f: QuestionFilter) {
     .leftJoin(topics, eq(topics.id, questions.topicId))
     .where(where)
     // Within a unit, the student's own and AI-generated questions come first, then papers newest first.
-    .orderBy(asc(units.sortOrder), asc(sql`${questions.resourceId} is not null`), desc(resources.year), desc(seriesRank(resources.series)), asc(resources.paperCode), asc(sql`instr(${resources.title}, '(regional)') > 0`), asc(questions.resourceId), asc(sql`cast(${questions.questionNumber} as integer)`), desc(questions.createdAt))
-    .limit(Math.min(f.limit ?? 50, 200))
+    .orderBy(...(f.sort === "year" ? [desc(resources.year), asc(questions.marks)] : f.sort === "marks" ? [desc(questions.marks), desc(resources.year)] : []), asc(units.sortOrder), asc(sql`${questions.resourceId} is not null`), desc(resources.year), desc(seriesRank(resources.series)), asc(resources.paperCode), asc(sql`instr(${resources.title}, '(regional)') > 0`), asc(questions.resourceId), asc(sql`cast(${questions.questionNumber} as integer)`), desc(questions.createdAt))
+    .limit(Math.min(f.limit ?? 50, 500))
     .offset(f.offset ?? 0)
     .all();
   const total = db
@@ -127,6 +130,15 @@ export function listQuestions(db: Db, f: QuestionFilter) {
       topicTitle: r.topicTitle,
     })),
   };
+}
+
+/** The question papers and mark schemes that a topic's official questions are printed in. */
+export function topicFiles(db: Db, topicId: string) {
+  const { questions: list } = listQuestions(db, { topicId, source: "official", limit: 500 });
+  const ids = [...new Set(list.flatMap((q) => [q.resourceId, q.markSchemeResourceId]).filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return [];
+  const rows = db.select({ id: files.id, size: files.size }).from(resources).innerJoin(files, eq(files.id, resources.fileId)).where(inArray(resources.id, ids)).all();
+  return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
 
 /** The name of the MadAsMaths booklet a stored document is, used in the address of its page. */
@@ -285,7 +297,7 @@ export function pickQuestions(db: Db, opts: { unitIds: string[]; topicIds?: stri
         eq(questions.archived, false),
         inChosenOption,
         inArray(questions.unitId, opts.unitIds),
-        scope ? inArray(questions.topicId, scope) : undefined,
+        scope ? onTopics(scope) : undefined,
         ne(questions.source, "madasmaths"),
         opts.sources?.length ? inArray(questions.source, opts.sources) : undefined,
         opts.onlyIncorrect ? sql`${latestScore} < 0.999` : undefined,

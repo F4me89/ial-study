@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, BookOpenCheck, Eye, EyeOff, Keyboard, MessageCircleQuestion, Pencil, PenLine } from "lucide-react";
 import { api } from "../../lib/api";
@@ -23,7 +23,9 @@ export function QuestionPage() {
   const ai = useAiReady();
   const { sessionId, askTutor } = useUi();
   const q = useQuery({ queryKey: ["question", questionId], queryFn: () => api.get<QuestionDetail>(`/api/questions/${questionId}`) });
-  const [showScheme, setShowScheme] = useState(false);
+  // A topic's list links straight to the mark scheme.
+  const [search] = useSearchParams();
+  const [showScheme, setShowScheme] = useState(search.get("scheme") === "1");
   const [showReport, setShowReport] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -64,7 +66,7 @@ export function QuestionPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: `/questions?unitId=${unit.id}`, label: "Questions" }}
+        back={topic ? { to: `/topics/${encodeURIComponent(topic.id)}?tab=questions`, label: `${topic.code} ${topic.title}` } : { to: `/questions?unitId=${unit.id}`, label: "Questions" }}
         title={question.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">

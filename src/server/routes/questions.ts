@@ -5,7 +5,7 @@ import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
 import { attempts, questions, resources, units } from "../db/schema";
 import { newId } from "../lib/ids";
-import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, updateQuestion } from "../services/questions";
+import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, topicFiles, updateQuestion } from "../services/questions";
 import { catalogueInfo } from "../services/catalogue";
 import { generateQuestions, indexResource, writeExaminerTips } from "../ai/features";
 import { logEvent } from "../services/events";
@@ -46,6 +46,7 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
         status: z.enum(QUESTION_STATUS_FILTERS).optional(),
         includeArchived: boolish.optional(),
         allOptions: boolish.optional(),
+        sort: z.enum(["year", "marks"]).optional(),
         limit: optionalInt,
         offset: optionalInt,
       }),
@@ -54,6 +55,11 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
     if (q.resourceId) scopeSubject(db, q);
     else requireSubject(db, q);
     return listQuestions(db, q);
+  });
+
+  app.get("/api/topics/:id/files", async (req) => {
+    const { id } = params(req, idParam);
+    return { files: await Promise.all(topicFiles(db, id).map(async (f) => ({ ...f, stored: await storage.isStored(f.id) }))) };
   });
 
   app.get("/api/questions/:id", async (req) => getQuestion(db, params(req, idParam).id));

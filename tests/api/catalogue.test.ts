@@ -118,6 +118,31 @@ describe("Pearson catalogue", () => {
     expect(res.body.markingBasis ?? res.body.basis ?? "official").toBe("official");
   });
 
+  it("lists a topic's official questions by year and marks, with the PDFs they need", async () => {
+    // A question that covers two topics is listed under both, and counted in both.
+    const n = maths.questions.find((q) => q.topic && q.extra?.length && q.ms)!;
+    for (const topicId of [n.topic!, n.extra![0]]) {
+      const url = `/api/questions?topicId=${encodeURIComponent(topicId)}&source=official`;
+      const byYear = (await t.req<any>("GET", `${url}&sort=year`)).body;
+      expect(byYear.questions.map((q: any) => q.questionNumber)).toContain(n.n);
+      expect((await t.req<any>("GET", `/api/topics/${encodeURIComponent(topicId)}`)).body.questionCount).toBe(byYear.total);
+      expect((await t.req<any>("GET", "/api/units/WMA11")).body.topics.find((x: any) => x.id === topicId).questionCount).toBe(byYear.total);
+    }
+    const parent = encodeURIComponent(n.topic!.split(".")[0]);
+    const marks = async (sort: string) => (await t.req<any>("GET", `/api/questions?topicId=${parent}&source=official&sort=${sort}`)).body.questions.map((q: any) => q.marks);
+    const up = await marks("year");
+    expect(up.length).toBeGreaterThan(1);
+    expect(up).toEqual([...up].sort((a, b) => a - b));
+    expect(await marks("marks")).toEqual([...up].sort((a, b) => b - a));
+
+    const { files } = (await t.req<any>("GET", `/api/topics/${parent}/files`)).body;
+    // The question paper and the mark scheme. The examiner report is not needed offline.
+    expect(files).toHaveLength(2);
+    expect(files.every((f: any) => f.size > 0)).toBe(true);
+    for (const f of files) await t.req("POST", `/api/files/${f.id}/download`);
+    expect((await t.req<any>("GET", `/api/topics/${parent}/files`)).body.files.every((f: any) => f.stored)).toBe(true);
+  });
+
   it("gives Decision Mathematics questions their answer book pages to write on", async () => {
     const q = d1.questions.find((x) => x.as)!;
     const list = await t.req<any>("GET", "/api/questions?unitId=WDM11&limit=200");

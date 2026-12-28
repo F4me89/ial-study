@@ -110,6 +110,11 @@ export interface LessonRecord {
   createdAt: string;
 }
 
+/** The question papers and mark schemes behind a topic's official questions. */
+export interface TopicFiles {
+  files: { id: string; size: number; stored: boolean }[];
+}
+
 export interface TopicDetail {
   topic: Topic;
   unit: { id: string; shortCode: string; name: string; subjectId: string; selectedOption: string | null };

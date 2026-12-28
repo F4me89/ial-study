@@ -18,6 +18,8 @@ export interface PracticePreset {
   count?: number;
   timeLimitMin?: number;
   title?: string;
+  /** The kinds of question to take. Every kind when left out. */
+  sources?: ("official" | "ai_generated" | "user")[];
 }
 
 const MODE_HELP: Record<WorkspaceMode, string> = {
@@ -54,6 +56,8 @@ export function PracticeDialog({ open, onClose, preset }: { open: boolean; onClo
     setTimeLimit(preset?.timeLimitMin ?? 30);
     setOnlyIncorrect(Boolean(preset?.onlyIncorrect));
     setWeak(Boolean(preset?.weakTopics));
+    const kinds = preset?.sources ?? ["official", "ai_generated", "user"];
+    setSources({ official: kinds.includes("official"), ai_generated: kinds.includes("ai_generated"), user: kinds.includes("user") });
     setError(null);
   }, [open, preset]);
 
@@ -89,6 +93,7 @@ export function PracticeDialog({ open, onClose, preset }: { open: boolean; onClo
     units.filter((u) => unitIds.includes(u.id)).map((u) => u.shortCode).join(", "),
     weak ? "weak topics" : chooseTopics && topicIds.length ? plural(topicIds.length, "topic") : null,
     onlyIncorrect ? "ones I got wrong" : null,
+    sources.official && !sources.ai_generated && !sources.user ? "past paper questions" : null,
   ]
     .filter(Boolean)
     .join(", ");

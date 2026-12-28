@@ -11,11 +11,9 @@ import { MISTAKE_LABELS, type MistakeCategory } from "@shared/constants";
 import { MasteryChip } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
 import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, PageLoading, Spinner, Tabs, Textarea } from "../../components/ui";
-import { PracticeDialog } from "../questions/PracticeDialog";
-import { GenerateDialog } from "../questions/GenerateDialog";
 import { CardEditor } from "../flashcards/CardEditor";
 import { LessonView } from "./LessonView";
-import { MadBooklets } from "./MadAsMaths";
+import { QuestionsTab } from "./TopicQuestions";
 
 type Tab = "sheet" | "questions" | "cards";
 
@@ -303,40 +301,6 @@ function SpecPoints({ d }: { d: TopicDetail }) {
   );
 }
 
-function QuestionsTab({ d }: { d: TopicDetail }) {
-  const [practice, setPractice] = useState(false);
-  const [generate, setGenerate] = useState(false);
-  const { ready } = useAiReady();
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-400">
-          {d.questionCount ? `${plural(d.questionCount, "question")} on this topic${d.children.length ? " and its subtopics" : ""}.` : "No questions on this topic yet."}
-        </p>
-        <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} disabled={!d.questionCount} onClick={() => setPractice(true)}>
-          Practise this topic
-        </Button>
-      </div>
-      <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
-      {d.mistakes.length > 0 && (
-        <Disclosure title="My mistakes on this topic" count={d.mistakes.length}>
-          <MistakesTab d={d} />
-        </Disclosure>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <LinkButton variant="ghost" to={`/questions?unitId=${d.unit.id}&topicId=${encodeURIComponent(d.topic.id)}`}>
-          Search these questions
-        </LinkButton>
-        <Button variant="ghost" icon={<Sparkles className="size-4" />} disabled={!ready} onClick={() => setGenerate(true)}>
-          Make AI questions
-        </Button>
-      </div>
-      <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [d.unit.id], topicIds: [d.topic.id], count: 4 }} />
-      <GenerateDialog open={generate} onClose={() => setGenerate(false)} unitId={d.unit.id} topicIds={[d.topic.id]} />
-    </div>
-  );
-}
-
 function CardsTab({ d }: { d: TopicDetail }) {
   const qc = useQueryClient();
   const [editor, setEditor] = useState(false);
@@ -468,7 +432,7 @@ function NotesTab({ d }: { d: TopicDetail }) {
   );
 }
 
-function MistakesTab({ d }: { d: TopicDetail }) {
+export function MistakesTab({ d }: { d: TopicDetail }) {
   const qc = useQueryClient();
   const toggle = useMutation({
     mutationFn: ({ id, resolved }: { id: string; resolved: boolean }) => api.patch(`/api/mistakes/${id}`, { resolved }),

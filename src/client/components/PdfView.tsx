@@ -296,7 +296,7 @@ function DownloadFallback({ fileId, onStored }: { fileId: string; onStored: () =
           Try again
         </Button>
         {LOCAL && (
-          <LinkButton to="/settings" size="sm">
+          <LinkButton to="/settings#pearson-papers" size="sm">
             Set up paper downloads
           </LinkButton>
         )}

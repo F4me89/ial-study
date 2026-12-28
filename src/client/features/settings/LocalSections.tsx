@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CloudDownload, KeyRound, Share, Upload } from "lucide-react";
 import { api } from "../../lib/api";
@@ -192,9 +193,16 @@ export function LocalPearsonSection() {
     },
   });
   const relay = state.data?.pearsonRelay ?? null;
+  // Links from other pages end in #pearson-papers. The page has to be drawn before it can scroll here.
+  const { hash } = useLocation();
+  const section = useRef<HTMLDivElement>(null);
+  const loaded = Boolean(state.data);
+  useEffect(() => {
+    if (hash === "#pearson-papers" && loaded) section.current?.scrollIntoView({ block: "start" });
+  }, [hash, loaded]);
   return (
     <Card title="Pearson papers">
-      <div className="space-y-3 text-sm" id="pearson-papers">
+      <div className="scroll-mt-20 space-y-3 text-sm" id="pearson-papers" ref={section}>
         <div className="flex items-start gap-3">
           <CloudDownload className="mt-0.5 size-5 shrink-0 text-slate-400" aria-hidden />
           <div className="min-w-0 flex-1">
