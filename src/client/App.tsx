@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, type ComponentType } from "react";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, onUnauthorized } from "./lib/api";
@@ -22,9 +22,8 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
   };
 }
 
-const Dashboard = page(() => import("./features/dashboard/DashboardPage"), "DashboardPage");
-const Subjects = page(() => import("./features/subjects/SubjectsPage"), "SubjectsPage");
-const Unit = page(() => import("./features/subjects/UnitPage"), "UnitPage");
+const Home = page(() => import("./features/dashboard/HomePage"), "HomePage");
+const Topics = page(() => import("./features/subjects/TopicsPage"), "TopicsPage");
 const TopicP = page(() => import("./features/subjects/TopicPage"), "TopicPage");
 const Session = page(() => import("./features/sessions/SessionPage"), "SessionPage");
 const QuestionBank = page(() => import("./features/questions/QuestionBankPage"), "QuestionBankPage");
@@ -48,7 +47,7 @@ function NotFound() {
       <p className="mt-2 text-sm text-slate-600">
         This address does not match a page.{" "}
         <a className="text-indigo-700 underline" href={import.meta.env.BASE_URL}>
-          Go to the dashboard
+          Go to Home
         </a>
         .
       </p>
@@ -159,9 +158,12 @@ export const router = createBrowserRouter([
     element: <Root />,
     errorElement: <RouteError />,
     children: [
-      { index: true, element: <Dashboard /> },
-      { path: "subjects", element: <Subjects /> },
-      { path: "units/:unitId", element: <Unit /> },
+      { index: true, element: <Home /> },
+      { path: "topics", element: <Topics /> },
+      { path: "units/:unitId", element: <Topics /> },
+      // Addresses from before the menu was shortened.
+      { path: "subjects", element: <Navigate to="/topics" replace /> },
+      { path: "history", element: <Navigate to="/progress/history" replace /> },
       { path: "topics/:topicId", element: <TopicP /> },
       { path: "sessions/:sessionId", element: <Session /> },
       { path: "questions", element: <QuestionBank /> },
@@ -172,7 +174,7 @@ export const router = createBrowserRouter([
       { path: "flashcards", element: <Flashcards /> },
       { path: "flashcards/review", element: <Review /> },
       { path: "progress", element: <Progress /> },
-      { path: "history", element: <HistoryP /> },
+      { path: "progress/history", element: <HistoryP /> },
       { path: "attempts/:attemptId", element: <AttemptP /> },
       { path: "workspace/:documentId", element: <Workspace /> },
       { path: "workspace/:documentId/submitted", element: <Submission /> },

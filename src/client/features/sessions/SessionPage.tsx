@@ -62,7 +62,7 @@ export function SessionPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: "/", label: "Dashboard" }}
+        back={{ to: "/", label: "Home" }}
         title={s.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -77,7 +77,7 @@ export function SessionPage() {
         actions={
           s.status === "active" ? (
             <>
-              <Button variant="primary" icon={<Square className="size-4" />} loading={end.isPending} onClick={() => end.mutate()}>
+              <Button icon={<Square className="size-4" />} loading={end.isPending} onClick={() => end.mutate()}>
                 End session
               </Button>
               <ConfirmButton size="md" onConfirm={() => del.mutate()} confirmLabel="Delete session">
@@ -110,7 +110,7 @@ export function SessionPage() {
           <div className="space-y-4">
             {a.documents.length > 0 && (
               <div>
-                <h3 className="mb-1 text-sm font-semibold">Workspaces</h3>
+                <h3 className="mb-1 text-sm font-semibold">Written work</h3>
                 <ul className="space-y-1">
                   {a.documents.map((doc) => (
                     <li key={doc.id} className="flex items-center gap-2 text-sm">
@@ -318,12 +318,12 @@ function PaperList({ session, timed }: { session: LearningSession; timed: boolea
                 </div>
               </div>
               {timed ? (
-                <Button size="sm" variant="primary" icon={<Timer className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "timed", minutes: duration })}>
+                <Button size="sm" icon={<Timer className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "timed", minutes: duration })}>
                   Start, {duration} min
                 </Button>
               ) : (
                 <>
-                  <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "practice" })}>
+                  <Button size="sm" icon={<Play className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "practice" })}>
                     Untimed
                   </Button>
                   <Button size="sm" icon={<Sparkles className="size-4" />} onClick={() => start.mutate({ resourceId: p.id, mode: "tutor_assisted" })}>

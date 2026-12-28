@@ -167,6 +167,7 @@ export interface Dashboard {
   weakTopics: WeakTopic[];
   flashcards: FlashcardStats;
   recommendations: Recommendation[];
+  suggestedTopic: { unitId: string; topicId: string; unitShortCode: string; code: string; title: string; reason: string } | null;
   upcomingExams: { unitId: string; shortCode: string; name: string; examDate: string }[];
   units: DashboardUnit[];
   ai: AiStatus;

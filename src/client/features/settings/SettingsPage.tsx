@@ -38,12 +38,12 @@ export function SettingsPage() {
         <AiSection />
         {LOCAL && <LocalPearsonSection />}
         <Preferences settings={settings.data ?? {}} />
-        <Card title="Subjects and units">
+        <Card title="Units, options and exam dates">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Choose which units you take, your History options and exam dates on the Subjects page. Further Pure units and History options marked as unconfirmed should be checked against the specification.
+            Choose which units you take, your History options and exam dates under Topics, with the "Units and exam dates" button. Further Pure units and History options marked as unconfirmed should be checked against the specification.
           </p>
-          <Link to="/subjects" className="mt-2 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-            Open Subjects
+          <Link to="/topics" className="mt-2 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
+            Open Topics
           </Link>
         </Card>
         {LOCAL ? <LocalBackupSection /> : <BackupSection />}

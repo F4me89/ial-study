@@ -63,7 +63,7 @@ export function QuestionPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: `/questions?unitId=${unit.id}`, label: "Question bank" }}
+        back={{ to: `/questions?unitId=${unit.id}`, label: "Questions" }}
         title={question.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -88,16 +88,11 @@ export function QuestionPage() {
               Type an answer
             </Button>
             <Button
+              variant="ghost"
               icon={<MessageCircleQuestion className="size-4" />}
               onClick={() => askTutor({ questionId, unitId: unit.id, topicId: topic?.id ?? null }, { title: `Help with: ${question.title}`, prompt: "I am working on this question. Help me get started without giving me the answer." })}
             >
               Ask the tutor
-            </Button>
-            <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            <Button variant="ghost" icon={question.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} loading={archive.isPending} onClick={() => archive.mutate(!question.archived)}>
-              {question.archived ? "Restore" : "Archive"}
             </Button>
           </>
         }
@@ -127,7 +122,7 @@ export function QuestionPage() {
           <p className="mb-2 text-sm text-slate-600 dark:text-slate-400">Typing suits essays and short written answers. For working with diagrams or maths, answer by hand in the workspace.</p>
           <Textarea rows={10} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Write your answer. LaTeX maths such as $x^2$ is fine." />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" disabled={!answer.trim()} loading={submitTyped.isPending} onClick={() => submitTyped.mutate()}>
+            <Button disabled={!answer.trim()} loading={submitTyped.isPending} onClick={() => submitTyped.mutate()}>
               {ai.ready ? "Submit for marking" : "Save answer"}
             </Button>
             {!ai.ready && <span className="text-xs text-slate-500">AI is not configured, so the answer is saved for marking later.</span>}
@@ -208,6 +203,15 @@ export function QuestionPage() {
       </Card>
 
       <Attempts list={attempts} />
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+        <Button variant="ghost" icon={question.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} loading={archive.isPending} onClick={() => archive.mutate(!question.archived)}>
+          {question.archived ? "Restore" : "Archive"}
+        </Button>
+      </div>
 
       <StartDialog open={startOpen} onClose={() => setStartOpen(false)} questionId={questionId} marks={question.marks} sessionId={sessionId} />
       <QuestionEditor open={editing} onClose={() => setEditing(false)} question={question} />

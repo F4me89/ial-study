@@ -8,8 +8,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 |---|---|
 | 1. Bugs | done |
 | 2. Separate subjects | done |
-| 3. Simpler design | in progress |
-| 4. Cheaper AI | not started |
+| 3. Simpler design | done |
+| 4. Cheaper AI | in progress |
 | 5. Topical questions | not started |
 | 6. Cheat sheets | not started |
 
@@ -33,6 +33,14 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - The server refuses a list with no subject, and refuses anything that covers two subjects.
 - The tutor only gets the learning profile and pages of the subject the chat is about.
 
+### Phase 3: simpler design
+- The menu has five items: Home, Topics, Papers, Flashcards, Progress. Settings is the gear at the top. History is a tab inside Progress.
+- Home shows what to continue, how many cards are due and one suggested topic. The suggestion is your weakest topic, or the next one you have not started.
+- A topic page has three tabs: Cheat sheet, Questions, Flashcards.
+- Topics and Papers show one unit at a time, with buttons to change unit. The app remembers the last one.
+- Each screen has one main button. Filters, planners and rare tools are folded away under a line you can tap.
+- Checked with screenshots in iPad portrait and landscape.
+
 ### Extra fixes
 - The save indicator now says "Saving" from the moment the pen lifts. Before, it could show "Saved" for a moment while the stroke was still being stored.
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
@@ -47,6 +55,12 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Old activity lines with no unit, subject or document no longer show in the history. They are still in the database.
 - Uploads and new notebooks need a unit now, so they always belong to a subject.
 - Changing subject puts away the open tutor chat and study session. Both can be opened again.
+- The question bank is reached from Topics, not from the menu.
+- The study session planner is folded away on Home, under "Plan a study session".
+- The full lesson, notes, tutor chats and past mistakes moved into the three topic tabs.
+- Which units you take, History options and exam dates are now in a window under Topics.
+- Home never guesses a History option. It suggests a History topic only after you choose your options.
+- Old addresses (`/subjects`, `/history`) still work.
 
 ## Problems
 - `~/.claude/usage.json` does not exist, so usage can't be checked before each phase.

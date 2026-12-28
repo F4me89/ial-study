@@ -80,7 +80,7 @@ export function WorkspacePage() {
       <div className="p-6">
         <ErrorNote error={doc.error} retry={() => location.reload()} />
         <Link to="/" className="mt-4 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-          Back to the dashboard
+          Back to Home
         </Link>
       </div>
     );

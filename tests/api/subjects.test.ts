@@ -66,6 +66,29 @@ describe("asking for a list", () => {
   });
 });
 
+describe("the one suggested topic on Home", () => {
+  const suggested = async (subject: string) => (await get(`/api/dashboard?subjectId=${subject}`)).body.suggestedTopic;
+
+  it("is the first topic, then the next one not started, in the unit with the nearest exam", async () => {
+    expect(await suggested("business")).toMatchObject({ unitId: "WBS11", topicId: "WBS11:1.1.1", reason: "The first topic in Unit 1." });
+    await t.req("POST", `/api/topics/${encodeURIComponent("WBS11:1.1.1")}/lesson-events`, { type: "completed" });
+    const next = await suggested("business");
+    expect(next.unitId).toBe("WBS11");
+    expect(next.topicId).not.toBe("WBS11:1.1.1");
+    expect(next.reason).toBe("The next topic in Unit 1 you have not started.");
+    await t.req("PATCH", "/api/units/WBS13", { examDate: new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10) });
+    expect((await suggested("business")).unitId).toBe("WBS13");
+    await t.req("PATCH", "/api/units/WBS13", { examDate: null });
+  });
+
+  it("never guesses a History option", async () => {
+    expect(await suggested("history")).toBeNull();
+    await t.req("PATCH", "/api/units/WHI01", { selectedOption: "1B" });
+    expect((await suggested("history")).unitId).toBe("WHI01");
+    await t.req("PATCH", "/api/units/WHI01", { selectedOption: null });
+  });
+});
+
 describe("making something", () => {
   it("refuses sets, sessions and practice across two subjects, and allows two units of one", async () => {
     const mixedSet = await t.req<any>("POST", "/api/documents", { kind: "questions", questionIds: [made.WMA11.question, made.WBI11.question], mode: "practice" });

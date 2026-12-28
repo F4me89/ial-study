@@ -4,6 +4,7 @@ test("answer your own question by hand, export it and submit it", async ({ page 
   // The same test runs in landscape and portrait, so each run uses its own question.
   const title = `Quadratic inequality (${testInfo.project.name})`;
   await page.goto("/questions");
+  await page.getByRole("button", { name: /^Other practice sets and tools/ }).click();
   await page.getByRole("button", { name: "Add a question" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Unit").selectOption("WMA11");

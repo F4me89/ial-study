@@ -197,6 +197,60 @@ export function recommendations(db: Db, subjectId: string, now = new Date()): Re
   return recs.sort((a, b) => b.priority - a.priority);
 }
 
+export interface SuggestedTopic {
+  unitId: string;
+  topicId: string;
+  unitShortCode: string;
+  code: string;
+  title: string;
+  reason: string;
+}
+
+/**
+ * The one topic to study next: the weakest topic if marked work shows one, otherwise the next topic
+ * not started yet. Units with an exam coming come first, then the unit studied last.
+ */
+export function suggestedTopic(db: Db, subjectId: string, now = new Date()): SuggestedTopic | null {
+  const rows = db.select().from(units).where(and(eq(units.subjectId, subjectId), ne(units.status, "excluded"))).orderBy(units.sortOrder).all();
+  const byId = new Map(rows.map((u) => [u.id, u]));
+  const weak = weakTopics(db, { subjectId, limit: 1 })[0];
+  if (weak) return { unitId: weak.unitId, topicId: weak.topicId, unitShortCode: byId.get(weak.unitId)?.shortCode ?? weak.unitId, code: weak.code, title: weak.title, reason: weak.reasons.join(" ") };
+
+  const today = now.toISOString().slice(0, 10);
+  const exam = (u: (typeof rows)[number]) => (u.examDate && u.examDate >= today ? u.examDate : "9999");
+  const lastStudied = new Map<string, number>();
+  for (const p of db.select().from(topicProgress).where(ne(topicProgress.state, "not_started")).all()) {
+    lastStudied.set(p.unitId, Math.max(lastStudied.get(p.unitId) ?? 0, p.lastActivityAt?.getTime() ?? 0));
+  }
+  const taken = rows.filter((u) => u.status === "included");
+  const ordered = [...(taken.length ? taken : rows)].sort(
+    (a, b) => exam(a).localeCompare(exam(b)) || (lastStudied.get(b.id) ?? 0) - (lastStudied.get(a.id) ?? 0) || a.sortOrder - b.sortOrder,
+  );
+  for (const u of ordered) {
+    // Until a History option is chosen there is no telling which topics are the student's.
+    if (unitSummary(db, u.id).optionNotSelected) continue;
+    const done = new Set(
+      db
+        .select({ topicId: topicProgress.topicId })
+        .from(topicProgress)
+        .where(and(eq(topicProgress.unitId, u.id), ne(topicProgress.state, "not_started")))
+        .all()
+        .map((p) => p.topicId),
+    );
+    const next = TopicTree.load(db, u.id).leaves().find((l) => !done.has(l.id));
+    if (!next) continue;
+    return {
+      unitId: u.id,
+      topicId: next.id,
+      unitShortCode: u.shortCode,
+      code: next.code,
+      title: next.title,
+      reason: done.size ? `The next topic in ${u.shortCode} you have not started.` : `The first topic in ${u.shortCode}.`,
+    };
+  }
+  return null;
+}
+
 export interface LearningProfile {
   generatedAt: string;
   units: (UnitProgressSummary & { shortCode: string; name: string; subjectId: string; status: string; examDate: string | null; trend: UnitTrend })[];

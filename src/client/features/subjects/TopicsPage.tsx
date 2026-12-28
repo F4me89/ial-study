@@ -1,166 +1,175 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { BookOpen, ChevronDown, ChevronRight, ClipboardList, FileText, Layers, Library, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, ClipboardList, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useScreenContext, useUi } from "../../lib/store";
-import { pct } from "../../lib/format";
+import { plural } from "../../lib/format";
+import { useCurrentUnit, useSubject } from "../../lib/queries";
 import type { UnitDetail, UnitTopic } from "../../lib/types";
-import { LevelBadge, MasteryChip, VerificationBadge } from "../../components/badges";
-import { MasteryBar } from "../../components/MasteryBar";
-import { Button, Card, ConfirmButton, ErrorNote, Field, IconButton, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Select, Stat, Textarea } from "../../components/ui";
+import { MasteryChip, VerificationBadge } from "../../components/badges";
+import { UnitTabs } from "../../components/pickers";
+import { Button, Card, ConfirmButton, Disclosure, ErrorNote, Field, IconButton, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, ProgressBar, Select, Textarea } from "../../components/ui";
 import { MadPapers } from "./MadAsMaths";
+import { UnitSettings } from "./UnitSettings";
 import { PracticeDialog } from "../questions/PracticeDialog";
 
-export function UnitPage() {
-  const { unitId = "" } = useParams();
-  const q = useQuery({ queryKey: ["unit", unitId], queryFn: () => api.get<UnitDetail>(`/api/units/${unitId}`) });
-  const askTutor = useUi((s) => s.askTutor);
-  const [practice, setPractice] = useState(false);
-  const [addTopic, setAddTopic] = useState(false);
-  const [showNotes, setShowNotes] = useState(false);
-  useScreenContext({ screen: q.data ? `Unit page: ${q.data.unit.shortCode} ${q.data.unit.name}` : "Unit page", unitId });
+/** The topics of one unit, with a row of units on top. /topics opens the unit last looked at. */
+export function TopicsPage() {
+  const { unitId: asked } = useParams();
+  const { units, unit: current, isLoading, error, refetch } = useCurrentUnit(asked);
+  const { subject } = useSubject();
+  const navigate = useNavigate();
+  const setLastUnit = useUi((s) => s.setLastUnit);
+  const [settings, setSettings] = useState(false);
+  // A unit the student does not take can still be opened from a link.
+  const unitId = asked ?? current?.id ?? null;
+  useScreenContext({ screen: "Topics", unitId });
 
-  if (q.isLoading) return <PageLoading />;
-  if (q.error || !q.data) return <ErrorNote className="m-6" error={q.error} />;
-  const { unit, summary, topics } = q.data;
-  const a = unit.assessment;
-
+  if (isLoading) return <PageLoading />;
+  if (error) return <ErrorNote className="m-6" error={error} retry={() => void refetch()} />;
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: "/subjects", label: "Subjects" }}
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            {unit.shortCode} · {unit.name} <LevelBadge level={unit.level} />
-          </span>
-        }
-        subtitle={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{unit.id}</span>
-            <VerificationBadge verification={unit.verification} />
-            {unit.status === "excluded" && <span className="text-amber-700">You marked this unit as not taken.</span>}
-          </span>
-        }
+        title="Topics"
+        subtitle={subject?.name}
         actions={
-          <>
-            <Button variant="primary" icon={<ClipboardList className="size-4" />} onClick={() => setPractice(true)}>
-              Practise
-            </Button>
-            <LinkButton to={`/flashcards/review?kind=unit&unitIds=${unit.id}`} icon={<Layers className="size-4" />}>
-              Flashcards
-            </LinkButton>
-            <LinkButton to={`/papers?unit=${unit.id}`} icon={<FileText className="size-4" />}>
-              Papers
-            </LinkButton>
-            <LinkButton to={`/questions?unitId=${unit.id}`} icon={<Library className="size-4" />}>
-              Questions
-            </LinkButton>
-            <Button icon={<Sparkles className="size-4" />} onClick={() => askTutor({ unitId: unit.id }, { title: `${unit.shortCode} questions` })}>
-              Ask tutor
-            </Button>
-          </>
+          <Button icon={<CalendarClock className="size-4" />} onClick={() => setSettings(true)}>
+            Units and exam dates
+          </Button>
         }
       />
+      <UnitTabs
+        units={units}
+        value={unitId}
+        onChange={(id) => {
+          if (subject) setLastUnit(subject.id, id);
+          navigate(`/units/${id}`, { replace: true });
+        }}
+      />
+      {unitId ? <UnitTopics key={unitId} unitId={unitId} onSettings={() => setSettings(true)} /> : <p className="mt-5 text-sm text-slate-500">You take no units of this subject. Turn one on under "Units and exam dates".</p>}
+      <UnitSettings open={settings} onClose={() => setSettings(false)} />
+    </div>
+  );
+}
 
-      {unit.verificationNote && (
-        <Notice tone="info" className="mb-4">
-          {unit.verificationNote}
-        </Notice>
-      )}
+function UnitTopics({ unitId, onSettings }: { unitId: string; onSettings: () => void }) {
+  const q = useQuery({ queryKey: ["unit", unitId], queryFn: () => api.get<UnitDetail>(`/api/units/${unitId}`) });
+  const setLastUnit = useUi((s) => s.setLastUnit);
+  const [practice, setPractice] = useState(false);
+  const [addTopic, setAddTopic] = useState(false);
+  const subjectId = q.data?.unit.subjectId;
+  useEffect(() => {
+    if (subjectId) setLastUnit(subjectId, unitId);
+  }, [subjectId, unitId, setLastUnit]);
 
-      <div className="mb-5 grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Card title="Progress">
-          <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Stat label="Understood or better" value={pct(summary.coverage)} hint={`${summary.counts.understood + summary.counts.applied + summary.counts.mastered} of ${summary.total} topics`} />
-            <Stat label="Mastered" value={pct(summary.mastery)} />
-            <Stat label="Accuracy" value={pct(summary.recentAccuracy)} hint="recent marked work" />
-            <Stat label="Attempts" value={summary.attempts} />
-          </div>
-          <MasteryBar counts={summary.counts} total={summary.total} />
-          <p className="mt-3 text-xs text-slate-500">States come only from evidence: lessons completed, marked answers (with accuracy over time and under exam conditions), and flashcard recall.</p>
-        </Card>
-        <Card title="Examination">
-          {a ? (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <dt className="text-slate-500">Paper</dt>
-              <dd className="font-mono">{a.paperCode}</dd>
-              <dt className="text-slate-500">Time</dt>
-              <dd>{a.durationMinutes} minutes</dd>
-              <dt className="text-slate-500">Marks</dt>
-              <dd>{a.marks}</dd>
-              {a.calculator && (
-                <>
-                  <dt className="text-slate-500">Calculator</dt>
-                  <dd>{a.calculator === "allowed" ? "Allowed" : "Not allowed"}</dd>
-                </>
-              )}
-              <dt className="text-slate-500">Sat in</dt>
-              <dd>{a.series.join(", ")}</dd>
-              {a.weighting && (
-                <>
-                  <dt className="text-slate-500">Weighting</dt>
-                  <dd>{a.weighting}</dd>
-                </>
-              )}
-              <dt className="col-span-2 mt-1 text-slate-500">Format</dt>
-              <dd className="col-span-2">{a.format}</dd>
-              {a.assessmentObjectives && a.assessmentObjectives.length > 0 && (
-                <>
-                  <dt className="col-span-2 mt-1 text-slate-500">Assessment objectives</dt>
-                  <dd className="col-span-2">
-                    <ul className="list-disc pl-5">
-                      {a.assessmentObjectives.map((o) => (
-                        <li key={o}>{o}</li>
-                      ))}
-                    </ul>
-                  </dd>
-                </>
-              )}
-            </dl>
+  if (q.isLoading) return <PageLoading />;
+  if (q.error || !q.data) return <ErrorNote className="mt-5" error={q.error} />;
+  const { unit, summary, topics } = q.data;
+
+  return (
+    <div className="mt-5 space-y-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="text-lg font-semibold">
+            {unit.shortCode} {unit.name}
+          </h2>
+          {unit.status === "excluded" ? (
+            <p className="text-sm text-amber-700 dark:text-amber-400">You marked this unit as not taken.</p>
           ) : (
-            <p className="text-sm text-slate-500">No assessment details recorded.</p>
-          )}
-          {unit.assumes.length > 0 && <p className="mt-3 text-xs text-slate-500">Assumes knowledge of: {unit.assumes.join(", ")}.</p>}
-          {unit.teachingNotes.length > 0 && (
-            <div className="mt-3">
-              <button type="button" className="text-sm font-medium text-indigo-700 dark:text-indigo-300" onClick={() => setShowNotes((s) => !s)}>
-                {showNotes ? "Hide" : "Show"} how this unit is taught and marked
-              </button>
-              {showNotes && (
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
-                  {unit.teachingNotes.map((n) => (
-                    <li key={n}>{n}</li>
-                  ))}
-                </ul>
-              )}
+            <div className="mt-1.5 flex items-center gap-3">
+              <ProgressBar value={summary.coverage} label={`${unit.shortCode} topics understood`} className="max-w-60" />
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {summary.counts.understood + summary.counts.applied + summary.counts.mastered} of {summary.total} topics understood
+              </span>
             </div>
           )}
-        </Card>
+        </div>
+        <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} onClick={() => setPractice(true)}>
+          Practise {unit.shortCode}
+        </Button>
       </div>
 
       {summary.optionNotSelected && (
-        <Notice tone="warning" className="mb-4">
-          Choose the option you study on the <Link to="/subjects" className="underline">Subjects</Link> page. Until then, every option is listed.
+        <Notice tone="warning">
+          <button type="button" className="font-medium underline" onClick={onSettings}>
+            Choose the option you study
+          </button>
+          . Until then, every option is listed.
         </Notice>
       )}
 
-      <Card
-        title="Topics"
-        padded={false}
-        actions={
-          <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setAddTopic(true)}>
-            Add topic
-          </Button>
-        }
-      >
+      <Card padded={false}>
         <TopicTree topics={topics} unitId={unit.id} />
       </Card>
+
+      <Disclosure title={`About the ${unit.shortCode} exam`} hint={unit.assessment ? `${unit.assessment.durationMinutes} minutes, ${unit.assessment.marks} marks` : undefined}>
+        <ExamDetails unit={unit} />
+      </Disclosure>
       <MadPapers unitId={unit.id} />
+      <div className="flex flex-wrap gap-2">
+        <LinkButton variant="ghost" to={`/questions?unitId=${unit.id}`} icon={<Search className="size-4" />}>
+          Search all {unit.shortCode} questions
+        </LinkButton>
+        <Button variant="ghost" icon={<Plus className="size-4" />} onClick={() => setAddTopic(true)}>
+          Add a topic
+        </Button>
+      </div>
 
       <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [unit.id] }} />
       <AddTopicDialog open={addTopic} onClose={() => setAddTopic(false)} unitId={unit.id} topics={topics} />
+    </div>
+  );
+}
+
+function ExamDetails({ unit }: { unit: UnitDetail["unit"] }) {
+  const a = unit.assessment;
+  const row = (label: string, value: React.ReactNode) =>
+    value ? (
+      <div className="flex gap-3">
+        <dt className="w-28 shrink-0 text-slate-500 dark:text-slate-400">{label}</dt>
+        <dd className="min-w-0 flex-1">{value}</dd>
+      </div>
+    ) : null;
+  return (
+    <div className="space-y-3 text-sm">
+      <dl className="space-y-2">
+        {row("Unit code", unit.id)}
+        {a && (
+          <>
+            {row("Paper", a.paperCode)}
+            {row("Format", a.format)}
+            {row("Calculator", a.calculator && (a.calculator === "allowed" ? "Allowed" : "Not allowed"))}
+            {row("Sat in", a.series.join(", "))}
+            {row("Weighting", a.weighting)}
+            {row(
+              "Objectives",
+              a.assessmentObjectives?.length ? (
+                <ul className="list-disc pl-5">
+                  {a.assessmentObjectives.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
+              ) : null,
+            )}
+          </>
+        )}
+        {row("Assumes", unit.assumes.join(", "))}
+      </dl>
+      {unit.teachingNotes.length > 0 && (
+        <div>
+          <h3 className="mb-1 font-semibold">How answers are marked</h3>
+          <ul className="list-disc space-y-1 pl-5 text-slate-700 dark:text-slate-300">
+            {unit.teachingNotes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <VerificationBadge verification={unit.verification} /> {unit.verificationNote}
+      </p>
     </div>
   );
 }
@@ -206,11 +215,11 @@ function TopicTree({ topics, unitId }: { topics: UnitTopic[]; unitId: string }) 
               </span>
             </Link>
             <span className="hidden items-center gap-3 text-xs text-slate-500 sm:flex">
-              {t.hasLesson && <BookOpen className="size-3.5" aria-label="Lesson available" />}
-              {t.questionCount > 0 && <span title="Questions">{t.questionCount} Q</span>}
-              {t.flashcardCount > 0 && <span title="Flashcards">{t.flashcardCount} cards</span>}
+              {t.questionCount > 0 && <span>{plural(t.questionCount, "question")}</span>}
+              {t.flashcardCount > 0 && <span>{plural(t.flashcardCount, "card")}</span>}
             </span>
-            {t.inScope && t.kind !== "option" && <MasteryChip state={t.progress?.state} />}
+            {/* A topic with no label has not been started. */}
+            {t.inScope && t.kind !== "option" && t.progress && t.progress.state !== "not_started" && <MasteryChip state={t.progress.state} />}
             {t.source === "user" && (
               <span className="flex items-center gap-1">
                 <IconButton label="Edit topic" className="size-8" onClick={() => setEditing(t)}>

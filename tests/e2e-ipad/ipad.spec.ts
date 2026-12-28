@@ -5,7 +5,7 @@ test.skip(process.env.IAL_TARGET !== "local", "Only for the iPad-only build.");
 
 test("work is kept in the browser across reloads", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
   // There is no sign-in in this build.
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   await api(page, "PATCH", "/api/units/WFM03", { status: "excluded" });

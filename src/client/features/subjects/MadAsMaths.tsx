@@ -61,11 +61,11 @@ export function MadPapers({ unitId }: { unitId: string }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Each set has 26 papers, A to Z, with full solutions. Booklets for single topics are on each topic's Practice tab, and open in the app.</p>
+      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Each set has 26 papers, A to Z, with full solutions. Booklets for single topics are on each topic's Questions tab, and open in the app.</p>
       <p className="mt-3 text-xs text-slate-500">
         <Source /> The papers open on madasmaths.com and need internet. To write on one here, save it to Files, then upload it under{" "}
         <Link to="/papers" className="underline">
-          Past papers
+          Papers
         </Link>
         .
       </p>

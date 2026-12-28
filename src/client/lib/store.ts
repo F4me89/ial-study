@@ -21,6 +21,9 @@ interface UiState {
   subjectId: string | null;
   /** Changes the subject. The tutor chat and study session of the old subject are put away. */
   setSubject: (id: string, opts?: { keepScreen?: boolean }) => void;
+  /** The unit last looked at in each subject, so Topics and Papers open where the student left off. */
+  lastUnit: Record<string, string>;
+  setLastUnit: (subjectId: string, unitId: string) => void;
   tutorOpen: boolean;
   setTutorOpen: (open: boolean) => void;
   toggleTutor: () => void;
@@ -63,6 +66,15 @@ const store = (key: string, value: string | null) => {
   }
 };
 
+function storedUnits(): Record<string, string> {
+  try {
+    const v = JSON.parse(stored("ui.lastUnit") ?? "{}") as unknown;
+    return v && typeof v === "object" ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export const useUi = create<UiState>((set) => ({
   subjectId: stored("ui.subjectId"),
   setSubject: (id, opts) => {
@@ -71,6 +83,14 @@ export const useUi = create<UiState>((set) => ({
     store("ui.sessionId", null);
     set({ subjectId: id, conversationId: null, sessionId: null, tutorRequest: null, ...(opts?.keepScreen ? {} : { screen: { screen: "Home" } }) });
   },
+  lastUnit: storedUnits(),
+  setLastUnit: (subjectId, unitId) =>
+    set((s) => {
+      if (s.lastUnit[subjectId] === unitId) return s;
+      const lastUnit = { ...s.lastUnit, [subjectId]: unitId };
+      store("ui.lastUnit", JSON.stringify(lastUnit));
+      return { lastUnit };
+    }),
   tutorOpen: stored("ui.tutorOpen") === "1",
   setTutorOpen: (open) => {
     store("ui.tutorOpen", open ? "1" : "0");
@@ -86,7 +106,7 @@ export const useUi = create<UiState>((set) => ({
     store("ui.conversationId", id);
     set({ conversationId: id });
   },
-  screen: { screen: "Dashboard" },
+  screen: { screen: "Home" },
   setScreen: (ctx) => set({ screen: ctx }),
   sessionId: stored("ui.sessionId"),
   setSessionId: (id) => {

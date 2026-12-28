@@ -55,7 +55,7 @@ export function AttemptPage() {
     mutationFn: () => api.del(`/api/attempts/${attemptId}`),
     onSuccess: () => {
       refresh();
-      navigate(question ? `/questions/${question.id}` : "/history");
+      navigate(question ? `/questions/${question.id}` : "/progress/history");
     },
   });
 

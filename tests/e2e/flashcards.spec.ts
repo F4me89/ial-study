@@ -51,7 +51,7 @@ test("a review opened again shows the cards as they are now, not as they were", 
   await page.goto("/flashcards");
   // Reviews are opened by tapping, so the page is never reloaded and its cache stays.
   const openReview = async () => {
-    await page.getByRole("button", { name: /^Daily review/ }).tap();
+    await page.getByRole("button", { name: "Start review" }).tap();
     await page.waitForURL(/\/flashcards\/review/);
   };
   const leave = () => page.getByRole("link", { name: "Flashcards", exact: true }).first().click();
@@ -112,7 +112,7 @@ test("the whole flashcard flow by touch: create, edit, rate, requeue, suspend, r
   await create("What is the conjugate of 2 - i?", "2 + i");
   await expect(page.getByText("What is the conjugate of 2 - i?")).toBeVisible();
 
-  await page.getByRole("button", { name: /^Daily review/ }).tap();
+  await page.getByRole("button", { name: "Start review" }).tap();
   await page.waitForURL(/\/flashcards\/review/);
   await expect(card.getByText("What is the modulus of 3 + 4i?")).toBeVisible();
 
@@ -148,7 +148,7 @@ test("the whole flashcard flow by touch: create, edit, rate, requeue, suspend, r
   await expect(row.getByText("suspended")).toBeVisible();
   await row.getByRole("button", { name: "Resume" }).tap();
   await expect(row.getByText("suspended")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Daily review/ }).tap();
+  await page.getByRole("button", { name: "Start review" }).tap();
   await page.waitForURL(/\/flashcards\/review/);
   await expect(card.getByText("What is the conjugate of 2 - i?")).toBeVisible();
 

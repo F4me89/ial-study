@@ -18,15 +18,14 @@ test.describe("a device with no subject yet", () => {
     if (LOCAL_TARGET) await expect.poll(async () => (await api(page, "GET", "/api/settings"))["study.subject"]).toBe("biology");
 
     await page.goto("/papers");
-    const units = page.getByRole("combobox", { name: "Unit" }).locator("option");
-    await expect(units).toHaveText([/All/, /^Unit 1 /, /^Unit 2 /, /^Unit 3 /, /^Unit 4 /, /^Unit 5 /, /^Unit 6 /]);
+    await expect(page.getByRole("radio")).toHaveText(["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"]);
     await expect(page.getByText("Pure Mathematics")).toHaveCount(0);
   });
 });
 
 test("changing the subject changes every page, and a link to another subject switches to it", async ({ page }) => {
   await page.goto("/papers");
-  await expect(page.getByRole("combobox", { name: "Unit" }).locator("option").nth(1)).toHaveText(/^P1 /);
+  await expect(page.getByRole("radio").first()).toHaveText("P1");
   await switcher(page).click();
   await page.getByRole("menuitemradio", { name: "History" }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -8,8 +8,9 @@ import { useScreenContext } from "../../lib/store";
 import { answerMark, fmtDate, fmtDateTime, fmtTime, plural } from "../../lib/format";
 import type { ActivityEvent, AttemptListItem, DocumentBundle, DocumentListItem, LearningSession } from "../../lib/types";
 import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
+import { ProgressTabs } from "../progress/ProgressTabs";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
-import { Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, PageLoading, Select, Tabs } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
 
 type Tab = "timeline" | "sessions" | "answers" | "workspaces";
 
@@ -17,11 +18,11 @@ export function HistoryPage() {
   const [tab, setTab] = useState<Tab>("timeline");
   const [unitId, setUnitId] = useState("");
   const { units } = useStudyUnits();
-  useScreenContext({ screen: "Learning history", unitId: unitId || null });
+  useScreenContext({ screen: "History", unitId: unitId || null });
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        title="Learning history"
+        title="Progress"
         subtitle="Everything you have done, newest first."
         actions={
           tab === "timeline" || tab === "answers" ? (
@@ -36,14 +37,16 @@ export function HistoryPage() {
           ) : undefined
         }
       />
-      <Tabs
+      <ProgressTabs value="history" />
+      <Segmented
+        className="mb-4"
         value={tab}
         onChange={setTab}
-        tabs={[
-          { value: "timeline", label: "Timeline" },
-          { value: "sessions", label: "Sessions" },
+        options={[
+          { value: "timeline", label: "Everything" },
           { value: "answers", label: "Answers" },
-          { value: "workspaces", label: "Workspaces" },
+          { value: "workspaces", label: "Written work" },
+          { value: "sessions", label: "Sessions" },
         ]}
       />
       {tab === "timeline" && <Timeline unitId={unitId} />}
@@ -152,7 +155,7 @@ function Sessions() {
       </div>
       {q.isLoading && <PageLoading />}
       <ErrorNote error={q.error} />
-      {q.data?.length === 0 && <EmptyState title="No sessions yet">Start a session from the dashboard.</EmptyState>}
+      {q.data?.length === 0 && <EmptyState title="No sessions yet">Plan one on Home.</EmptyState>}
       {q.data && q.data.length > 0 && (
         <Card padded={false}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -249,7 +252,7 @@ function Workspaces() {
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
-          <option value="">All workspaces</option>
+          <option value="">All written work</option>
           <option value="in_progress">In progress</option>
           <option value="submitted">Finished</option>
           <option value="marked">Marked</option>
@@ -262,7 +265,7 @@ function Workspaces() {
       <NewNotebookDialog open={creating} onClose={() => setCreating(false)} />
       {q.isLoading && <PageLoading />}
       <ErrorNote error={q.error} />
-      {q.data?.length === 0 && <EmptyState title="No workspaces">Answer a paper or a set of questions by hand to create one.</EmptyState>}
+      {q.data?.length === 0 && <EmptyState title="No written work yet">Answer a paper or a set of questions by hand to create one.</EmptyState>}
       {q.data && q.data.length > 0 && (
         <Card padded={false}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -91,7 +91,7 @@ export function SubmissionPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={d.resourceId ? { to: `/papers/${d.resourceId}`, label: "Paper" } : { to: "/history", label: "Learning history" }}
+        back={d.resourceId ? { to: `/papers/${d.resourceId}`, label: "Paper" } : { to: "/progress/history", label: "History" }}
         title={d.title}
         subtitle={`${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${answered} of ${plural(order.length, "question")} submitted`}
         actions={

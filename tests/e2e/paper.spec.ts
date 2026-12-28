@@ -7,7 +7,7 @@ test("upload a paper, index it, sit it timed and submit handwritten answers", as
   writeFileSync(file, await makeSamplePaper());
 
   await page.goto("/papers");
-  await page.getByRole("button", { name: "Upload a document" }).first().click();
+  await page.getByRole("button", { name: "Upload", exact: true }).click();
   const upload = page.getByRole("dialog");
   await upload.getByLabel("File").setInputFiles(file);
   await upload.getByLabel("Unit").selectOption("WMA11");
@@ -68,9 +68,11 @@ test("upload a paper, index it, sit it timed and submit handwritten answers", as
   await expectStrokes(page3, 4);
   await expectServerStrokes(page, documentId, 7);
 
-  // It is there to carry on with, on the paper's page and the dashboard.
+  // It is there to carry on with, on the paper's page and on Home.
   await page.goto("/");
-  await page.getByRole("listitem").filter({ hasText: "Sample practice paper" }).getByRole("link", { name: "Continue" }).click();
+  const home = page.locator("section").filter({ hasText: "Continue where you left off" });
+  await expect(home).toContainText("Sample practice paper");
+  await home.getByRole("button", { name: "Continue", exact: true }).first().click();
   await page.waitForURL(new RegExp(`/workspace/${documentId}$`));
   await page.getByRole("button", { name: "Back", exact: true }).click();
 

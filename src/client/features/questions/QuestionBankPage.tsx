@@ -9,7 +9,7 @@ import { plural } from "../../lib/format";
 import type { DocumentBundle, QuestionList } from "../../lib/types";
 import { SERIES, WORKSPACE_MODE_LABELS, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
-import { Button, Card, Checkbox, EmptyState, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
+import { Button, Card, Checkbox, Disclosure, EmptyState, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
 import { PracticeDialog, type PracticePreset } from "./PracticeDialog";
 import { GenerateDialog } from "./GenerateDialog";
 import { QuestionEditor, TopicSelect } from "./QuestionEditor";
@@ -75,7 +75,7 @@ export function QuestionBankPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchText]);
 
-  useScreenContext({ screen: "Question bank", unitId: filters.unitId ?? null, topicId: filters.topicId ?? null });
+  useScreenContext({ screen: "Questions", unitId: filters.unitId ?? null, topicId: filters.topicId ?? null });
 
   const list = useQuery({
     queryKey: ["questions", subjectId, filters, offset],
@@ -91,26 +91,15 @@ export function QuestionBankPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <PageHeader
-        title="Question bank"
-        subtitle="Official questions from Pearson's past papers, filed by specification topic, plus AI practice questions (labelled) and your own."
+        back={{ to: filters.unitId ? `/units/${filters.unitId}` : "/topics", label: "Topics" }}
+        title="Questions"
+        subtitle="Pearson's past paper questions filed by topic, plus AI questions (labelled) and your own."
         actions={
-          <>
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreate(true)}>
-              Add a question
-            </Button>
-            <Button icon={<Sparkles className="size-4" />} onClick={() => setGenerate(true)} disabled={!ai.ready} title={ai.ready ? undefined : "AI is not configured"}>
-              Generate practice questions
-            </Button>
-          </>
+          <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} onClick={() => setPractice({ unitIds: unitIdsForPractice, topicIds: filters.topicId ? [filters.topicId] : undefined })}>
+            Practise
+          </Button>
         }
       />
-
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <QuickMode icon={<ClipboardList className="size-5" />} title="Practice set" text="Questions from the filters below." onClick={() => setPractice({ unitIds: unitIdsForPractice, topicIds: filters.topicId ? [filters.topicId] : undefined, count: 5 })} />
-        <QuickMode icon={<Target className="size-5" />} title="Weak topics" text="Questions on the topics your results show are weakest." onClick={() => setPractice({ unitIds: unitIdsForPractice, weakTopics: true, count: 5 })} />
-        <QuickMode icon={<RotateCcw className="size-5" />} title="Retry incorrect" text="Questions where you lost marks last time." onClick={() => setPractice({ unitIds: unitIdsForPractice, onlyIncorrect: true, count: 5 })} />
-        <QuickMode icon={<Timer className="size-5" />} title="Timed set" text="Questions from the units you choose, under exam conditions." onClick={() => setPractice({ unitIds: unitIdsForPractice, mode: "timed", count: 8, timeLimitMin: 60 })} />
-      </div>
 
       <Card padded={false} className="mb-4">
         <div className="flex flex-wrap items-center gap-2 p-3">
@@ -232,6 +221,22 @@ export function QuestionBankPage() {
         )}
       </Card>
 
+      <Disclosure title="Other practice sets and tools" hint="Weak topics, retry, timed, add questions" className="mb-4">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <QuickMode icon={<Target className="size-5" />} title="Weak topics" text="Questions on the topics your results show are weakest." onClick={() => setPractice({ unitIds: unitIdsForPractice, weakTopics: true, count: 5 })} />
+          <QuickMode icon={<RotateCcw className="size-5" />} title="Retry incorrect" text="Questions where you lost marks last time." onClick={() => setPractice({ unitIds: unitIdsForPractice, onlyIncorrect: true, count: 5 })} />
+          <QuickMode icon={<Timer className="size-5" />} title="Timed set" text="Questions from the units you choose, under exam conditions." onClick={() => setPractice({ unitIds: unitIdsForPractice, mode: "timed", count: 8, timeLimitMin: 60 })} />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button icon={<Plus className="size-4" />} onClick={() => setCreate(true)}>
+            Add a question
+          </Button>
+          <Button icon={<Sparkles className="size-4" />} onClick={() => setGenerate(true)} disabled={!ai.ready} title={ai.ready ? undefined : "AI is not configured"}>
+            Make AI questions
+          </Button>
+        </div>
+      </Disclosure>
+
       {selected.length > 0 && (
         <div className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-indigo-600 p-2 pl-4 text-white shadow-lg">
           <span className="text-sm font-medium">{plural(selected.length, "question")} selected</span>
@@ -254,11 +259,9 @@ export function QuestionBankPage() {
           icon={<FileText className="size-8" />}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <LinkButton to="/papers" variant="primary">
-                Upload a past paper
-              </LinkButton>
+              <LinkButton to="/papers">Upload a past paper</LinkButton>
               <Button onClick={() => setGenerate(true)} disabled={!ai.ready}>
-                Generate practice questions
+                Make AI questions
               </Button>
             </div>
           }

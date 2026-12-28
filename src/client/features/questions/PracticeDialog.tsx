@@ -3,10 +3,11 @@ import { useNavigate } from "react-router";
 import { api } from "../../lib/api";
 import { useStudyUnits } from "../../lib/queries";
 import { useUi } from "../../lib/store";
+import { plural } from "../../lib/format";
 import type { DocumentBundle } from "../../lib/types";
 import { WORKSPACE_MODE_LABELS, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { TopicPicker, UnitChips } from "../../components/pickers";
-import { Button, Checkbox, ErrorNote, Field, Input, Modal, Segmented } from "../../components/ui";
+import { Button, Checkbox, Disclosure, ErrorNote, Field, Input, Modal, Segmented } from "../../components/ui";
 
 export interface PracticePreset {
   unitIds?: string[];
@@ -83,6 +84,14 @@ export function PracticeDialog({ open, onClose, preset }: { open: boolean; onClo
   }
 
   const noSource = !Object.values(sources).some(Boolean);
+  // What the folded options are set to, so nothing is chosen out of sight.
+  const chosen = [
+    units.filter((u) => unitIds.includes(u.id)).map((u) => u.shortCode).join(", "),
+    weak ? "weak topics" : chooseTopics && topicIds.length ? plural(topicIds.length, "topic") : null,
+    onlyIncorrect ? "ones I got wrong" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <Modal
@@ -102,27 +111,10 @@ export function PracticeDialog({ open, onClose, preset }: { open: boolean; onClo
       }
     >
       <div className="space-y-4">
-        <Field label="Units">{() => <UnitChips units={units} selected={unitIds} onChange={setUnitIds} />}</Field>
-        <div className="flex flex-wrap gap-4">
-          <Checkbox checked={weak} onChange={(v) => setWeak(v)} label="Only my weak topics" />
-          <Checkbox checked={onlyIncorrect} onChange={setOnlyIncorrect} label="Only questions I got wrong" />
-          {!weak && <Checkbox checked={chooseTopics} onChange={setChooseTopics} label="Choose topics" />}
-        </div>
-        {chooseTopics && !weak && <TopicPicker unitIds={unitIds} selected={topicIds} onChange={setTopicIds} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Number of questions" hint="Unanswered questions come first, then ones you got wrong.">
-            {(id) => <Input id={id} type="number" min={1} max={40} value={count} onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />}
-          </Field>
-          <Field label="Question sources">
-            {() => (
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Checkbox checked={sources.official} onChange={(v) => setSources((s) => ({ ...s, official: v }))} label="Official" />
-                <Checkbox checked={sources.ai_generated} onChange={(v) => setSources((s) => ({ ...s, ai_generated: v }))} label="AI-generated" />
-                <Checkbox checked={sources.user} onChange={(v) => setSources((s) => ({ ...s, user: v }))} label="Your own" />
-              </div>
-            )}
-          </Field>
-        </div>
+        {!preset?.unitIds?.length && <Field label="Units">{() => <UnitChips units={units} selected={unitIds} onChange={setUnitIds} />}</Field>}
+        <Field label="Number of questions" hint="Unanswered questions come first, then ones you got wrong.">
+          {(id) => <Input id={id} type="number" min={1} max={40} value={count} onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} className="max-w-32" />}
+        </Field>
         <Field label="Conditions" hint={MODE_HELP[mode]}>
           {() => <Segmented value={mode} onChange={setMode} options={WORKSPACE_MODES.map((m) => ({ value: m, label: WORKSPACE_MODE_LABELS[m] }))} />}
         </Field>
@@ -131,6 +123,26 @@ export function PracticeDialog({ open, onClose, preset }: { open: boolean; onClo
             {(id) => <Input id={id} type="number" min={1} max={240} value={timeLimit} onChange={(e) => setTimeLimit(Math.max(1, Math.min(240, Number(e.target.value) || 1)))} className="max-w-32" />}
           </Field>
         )}
+        <Disclosure title="More options" hint={chosen}>
+          <div className="space-y-4">
+            {Boolean(preset?.unitIds?.length) && <Field label="Units">{() => <UnitChips units={units} selected={unitIds} onChange={setUnitIds} />}</Field>}
+            <div className="flex flex-wrap gap-4">
+              <Checkbox checked={weak} onChange={(v) => setWeak(v)} label="Only my weak topics" />
+              <Checkbox checked={onlyIncorrect} onChange={setOnlyIncorrect} label="Only questions I got wrong" />
+              {!weak && <Checkbox checked={chooseTopics} onChange={setChooseTopics} label="Choose topics" />}
+            </div>
+            {chooseTopics && !weak && <TopicPicker unitIds={unitIds} selected={topicIds} onChange={setTopicIds} />}
+            <Field label="Question sources">
+              {() => (
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <Checkbox checked={sources.official} onChange={(v) => setSources((s) => ({ ...s, official: v }))} label="Official" />
+                  <Checkbox checked={sources.ai_generated} onChange={(v) => setSources((s) => ({ ...s, ai_generated: v }))} label="AI-generated" />
+                  <Checkbox checked={sources.user} onChange={(v) => setSources((s) => ({ ...s, user: v }))} label="Your own" />
+                </div>
+              )}
+            </Field>
+          </div>
+        </Disclosure>
         <ErrorNote error={error} />
       </div>
     </Modal>

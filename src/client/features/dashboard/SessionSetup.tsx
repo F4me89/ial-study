@@ -69,7 +69,7 @@ export function SessionSetup() {
               }}
             />
           ) : (
-            <p className="text-sm text-slate-500">No units of this subject are included. Change this under Subjects.</p>
+            <p className="text-sm text-slate-500">You take no units of this subject. Turn one on under Topics.</p>
           )
         }
       </Field>
@@ -109,7 +109,7 @@ export function SessionSetup() {
         )}
       </Field>
       <ErrorNote error={error} />
-      <Button variant="primary" size="lg" onClick={() => void start()} loading={busy} disabled={!unitIds.length || (chooseTopics && !topicIds.length)}>
+      <Button size="lg" onClick={() => void start()} loading={busy} disabled={!unitIds.length || (chooseTopics && !topicIds.length)}>
         Start session
       </Button>
     </div>

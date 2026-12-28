@@ -7,7 +7,7 @@ import { attempts, learningEvents, learningSessions, mistakes, questions, topics
 import { createSession, deleteSession, listSessions, sessionActivity, updateSessionState } from "../services/sessions";
 import { endSessionWithSummary, flashcardsFromText } from "../ai/features";
 import { createConversation, deleteConversation, getConversation, listConversations, sendTutorMessage, conversationTranscript } from "../ai/tutor";
-import { learningProfile, recommendations } from "../services/profile";
+import { learningProfile, recommendations, suggestedTopic } from "../services/profile";
 import { refreshIfStale, unitSummary, weakTopics } from "../services/progress";
 import { flashcardStats } from "../services/flashcards";
 import { pickQuestions } from "../services/questions";
@@ -237,6 +237,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
       weakTopics: weakTopics(db, { subjectId, limit: 6 }),
       flashcards: flashcardStats(db, subjectId),
       recommendations: recommendations(db, subjectId).slice(0, 6),
+      suggestedTopic: suggestedTopic(db, subjectId),
       upcomingExams: unitRows
         .filter((u) => u.examDate && u.examDate >= today)
         .sort((a, b) => a.examDate!.localeCompare(b.examDate!))
