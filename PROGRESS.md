@@ -10,8 +10,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | 2. Separate subjects | done |
 | 3. Simpler design | done |
 | 4. Cheaper AI | done |
-| 5. Topical questions | in progress |
-| 6. Cheat sheets | not started |
+| 5. Topical questions | done |
+| 6. Cheat sheets | in progress (see the list below) |
 
 ## Done
 
@@ -53,7 +53,29 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Prices are from Anthropic's pricing page, read on 28 December 2026.
 - None of this was tried with the real AI, because I may not use your key. It was tested with a stand-in.
 
+### Phase 5: topical questions
+- The Questions tab of a topic starts with the official Pearson questions on it, with the mark scheme for each. They sort by newest year, or by most marks.
+- AI questions sit below, in their own section, labelled as AI.
+- "Save topic for offline" keeps the question papers and mark schemes of that topic on the device. Examiner reports are not saved.
+- When PDFs can't load because no relay is set up, the screen says so and links to the setup steps.
+- Each topic links to free topical questions on other sites. Nothing was copied from them.
+- Topic tags were checked and improved. See "Topic tags" under Decisions.
+
+### Phase 6: cheat sheets
+- One Markdown file for each unit in `src/shared/sheets/`. They are part of the app, so opening one costs nothing and works offline.
+- A sheet covers one topic, or a few small specification points that belong together. Every specification point of a finished unit is on exactly one sheet. A test checks this.
+- Each sheet ends with its sources: the specification points, and the mark schemes and examiner reports used. A test checks that every paper and question named there exists.
+- Every calculation was worked again by computer.
+- Each sheet was opened at iPad portrait size to check that no formula or table is cut off.
+
+| Unit | State |
+|---|---|
+| Biology 1 (WBI11) | done, 21 sheets |
+| P1 (WMA11) | done, 11 sheets |
+| P2 (WMA12) | done, 11 sheets |
+
 ### Extra fixes
+- Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
 - The save indicator now says "Saving" from the moment the pen lifts. Before, it could show "Saved" for a moment while the stroke was still being stored.
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
 
@@ -78,6 +100,12 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - "Mark again" is now "Re-mark". There is no button to repeat the marking with the same model.
 - Costs are worked out by the app and leave out tax. Requests from before this change are included at today's prices.
 - On the iPad, "Model for Re-mark" in Settings changes the stronger model.
+
+- Topic questions: newest year first, and inside one year the shortest question first.
+- Practice on a topic uses past paper questions only, unless you tick the others.
+- A question that tests two topics counts in both.
+- Topic tags: 10 questions per unit were checked by reading them. Many tags were wrong, so all 3,788 were worked out again from the text of the papers and mark schemes, and 1,910 changed. In the maths sample the main topic is now right for 106 of 116 questions, up from 84. History is right for about 8 of 10.
+- Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
 ## Problems
 - `~/.claude/usage.json` does not exist, so usage can't be checked before each phase.
