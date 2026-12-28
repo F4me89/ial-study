@@ -12,6 +12,7 @@ import { MasteryChip } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
 import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, PageLoading, Spinner, Tabs, Textarea } from "../../components/ui";
 import { CardEditor } from "../flashcards/CardEditor";
+import { CheatSheets, useSheets } from "./CheatSheet";
 import { LessonView } from "./LessonView";
 import { QuestionsTab } from "./TopicQuestions";
 
@@ -102,14 +103,21 @@ export function TopicPage() {
 
 /** What to know, with the lesson, notes and old chats folded away underneath. */
 function SheetTab({ d, onPractise }: { d: TopicDetail; onPractise: () => void }) {
+  const sheets = useSheets(d.unit.id, d.topic.code);
+  if (!sheets) return <PageLoading />;
   return (
     <div className="space-y-4">
-      <SpecPoints d={d} />
+      {sheets.length > 0 ? <CheatSheets sheets={sheets} /> : <SpecPoints d={d} />}
       <div className="flex justify-end">
         <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} onClick={onPractise}>
           Practise questions
         </Button>
       </div>
+      {sheets.length > 0 && (
+        <Disclosure title={d.children.length ? "Subtopics" : "Specification points"} count={d.children.length || d.topic.points.length}>
+          <SpecPoints d={d} />
+        </Disclosure>
+      )}
       {d.topic.kind !== "option" && (
         <Disclosure title="Full lesson" hint={d.lesson ? "Written by Claude" : "Claude can write one"}>
           <Lesson d={d} />

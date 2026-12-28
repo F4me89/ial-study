@@ -6,11 +6,13 @@ import rehypeKatex from "rehype-katex";
 import { clsx } from "clsx";
 
 // Markdown with LaTeX. Accepts $...$, $$...$$, \( \) and \[ \] (the model sometimes uses the
-// bracket forms), converting the bracket forms to dollar forms first.
+// bracket forms), converting the bracket forms to dollar forms first. A line that is only $$...$$
+// is a display formula, which the parser recognises when the dollars are on their own lines.
 function normaliseMath(src: string): string {
   return src
     .replace(/\\\[([\s\S]+?)\\\]/g, (_m, inner: string) => `\n$$${inner}$$\n`)
-    .replace(/\\\(([\s\S]+?)\\\)/g, (_m, inner: string) => `$${inner}$`);
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_m, inner: string) => `$${inner}$`)
+    .replace(/^([ \t]*)\$\$([^$\n]+)\$\$[ \t]*$/gm, (_m, pad: string, inner: string) => `${pad}$$\n${pad}${inner}\n${pad}$$`);
 }
 
 // react-markdown uses any key present in `components`, even one set to undefined, so the inline
