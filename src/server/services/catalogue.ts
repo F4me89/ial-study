@@ -37,16 +37,18 @@ export interface SeedResult {
   documents: number;
   questions: number;
   linked: number;
+  /** Questions moved to corrected topics. */
+  retagged: number;
 }
 
 /**
  * Adds the catalogue's documents and questions to the database, or brings them up to date.
- * Questions are only added to papers that have none, so topics the student changed, and papers
- * the student indexed themselves, are left alone. A PDF the student already uploaded is the same
+ * Questions are only added to papers that have none, so papers the student indexed themselves are
+ * left alone. Topics are corrected only where they are still the ones an earlier catalogue gave. A PDF the student already uploaded is the same
  * file (same SHA-256), so its resource is adopted rather than duplicated.
  */
 export function seedPearsonCatalogue(db: Db, cat: Catalogue): SeedResult {
-  const result: SeedResult = { papers: 0, documents: 0, questions: 0, linked: 0 };
+  const result: SeedResult = { papers: 0, documents: 0, questions: 0, linked: 0, retagged: 0 };
   const unitIds = new Set(db.select({ id: units.id }).from(units).all().map((u) => u.id));
   const topicIds = new Set(db.select({ id: topics.id }).from(topics).all().map((t) => t.id));
 
@@ -135,7 +137,8 @@ export function seedPearsonCatalogue(db: Db, cat: Catalogue): SeedResult {
         }
       } else {
         // The paper's questions exist already (an earlier catalogue, or the student's own index).
-        // Only fill in page links that are still missing; topics and anything edited stay as they are.
+        // Fill in page links that are still missing, and correct topics that are still the ones an
+        // earlier catalogue gave. Topics the student changed stay as they are.
         for (const q of s.questions) {
           const row = db
             .select()
@@ -147,10 +150,13 @@ export function seedPearsonCatalogue(db: Db, cat: Catalogue): SeedResult {
           if (row.markSchemeResourceId == null && msId && q.ms) Object.assign(patch, { markSchemeResourceId: msId, msPageStart: q.ms[0], msPageEnd: q.ms[1] });
           if (row.erPageStart == null && erId && q.er) Object.assign(patch, { erPageStart: q.er[0], erPageEnd: q.er[1] });
           if (row.answerPageStart == null && q.as) Object.assign(patch, { answerPageStart: q.as, answerPageEnd: q.ae ?? q.as });
-          if (Object.keys(patch).length) {
-            db.update(questions).set(patch).where(eq(questions.id, row.id)).run();
-            result.linked++;
+          if (Object.keys(patch).length) result.linked++;
+          const filed = [row.topicId, ...row.extraTopicIds].filter(Boolean).join(" ");
+          if (q.was && q.topic && topicIds.has(q.topic) && filed === q.was.map((c) => `${s.unit}:${c}`).join(" ")) {
+            Object.assign(patch, { topicId: q.topic, extraTopicIds: (q.extra ?? []).filter((t) => topicIds.has(t)) });
+            result.retagged++;
           }
+          if (Object.keys(patch).length) db.update(questions).set(patch).where(eq(questions.id, row.id)).run();
         }
       }
     }

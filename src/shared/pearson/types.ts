@@ -30,6 +30,8 @@ export interface CatalogueQuestion {
   /** Specification topics, matched automatically. */
   topic?: string;
   extra?: string[];
+  /** Topic codes in the first catalogue, main topic first, when they were corrected since. */
+  was?: string[];
   /** [label, marks] for each part, when the right-margin marks were read. */
   parts?: [string, number][];
 }
