@@ -13,6 +13,7 @@ import { GenerateDialog } from "../questions/GenerateDialog";
 import { RelayNotice, SaveOffline } from "../papers/offline";
 import { MadBooklets } from "./MadAsMaths";
 import { MistakesTab } from "./TopicPage";
+import { topicalLinks } from "@shared/topicalLinks";
 
 type Sort = "year" | "marks";
 const FIRST = 20;
@@ -44,7 +45,7 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
             <div className="flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-400">
                 {plural(n, "official Pearson question")}
-                {d.children.length ? " on this topic and its subtopics" : ""}, each with its mark scheme.
+                {d.children.length ? " on this topic and its subtopics" : ""}, with mark schemes.
               </p>
               <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} onClick={() => setPractice(true)}>
                 Practise this topic
@@ -58,6 +59,7 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
       </Card>
 
       <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
+      <OtherSites unitId={d.unit.id} code={d.topic.code} />
 
       {Boolean(own.data?.total) && (
         <Card title="Your own questions">
@@ -177,5 +179,24 @@ function Offline({ topicId }: { topicId: string }) {
         {missing.length ? `The question papers and mark schemes behind these questions: ${plural(missing.length, "PDF")}, about ${bytes(missing.reduce((s, f) => s + f.size, 0))}.` : "The papers and mark schemes of this topic open without a connection."}
       </span>
     </div>
+  );
+}
+
+/** Topical questions on other free sites. The app links to them and copies nothing. */
+function OtherSites({ unitId, code }: { unitId: string; code: string }) {
+  const links = topicalLinks(unitId, code);
+  if (!links.length) return null;
+  return (
+    <p className="text-sm text-slate-500">
+      On other sites:{" "}
+      {links.map((l, i) => (
+        <span key={l.url}>
+          {i > 0 && ", "}
+          <a href={l.url} target="_blank" rel="noreferrer" className="text-indigo-600 underline-offset-2 hover:underline dark:text-indigo-300">
+            {l.label} ({l.site})
+          </a>
+        </span>
+      ))}
+    </p>
   );
 }
