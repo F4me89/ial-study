@@ -74,6 +74,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | P1 (WMA11) | done, 11 sheets |
 | P2 (WMA12) | done, 11 sheets |
 | Biology 2 (WBI12) | done, 23 sheets |
+| Biology 3 (WBI13) | done, 12 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
