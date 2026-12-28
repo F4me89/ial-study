@@ -77,6 +77,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Biology 3 (WBI13) | done, 12 sheets |
 | Biology 4 (WBI14) | done, 28 sheets |
 | Biology 5 (WBI15) | done, 28 sheets |
+| Biology 6 (WBI16) | done, 15 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
@@ -109,6 +110,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Practice on a topic uses past paper questions only, unless you tick the others.
 - A question that tests two topics counts in both.
 - Topic tags: 10 questions per unit were checked by reading them. Many tags were wrong, so all 3,788 were worked out again from the text of the papers and mark schemes, and 1,910 changed. In the maths sample the main topic is now right for 106 of 116 questions, up from 84. History is right for about 8 of 10.
+- While writing the Biology Unit 6 sheets, all 62 of its questions were read again and 33 tags were fixed. Statistics questions now sit under "Analysis". Animal behaviour questions no longer sit under "Observing animal cells".
 - Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
 ## Problems
