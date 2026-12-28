@@ -287,6 +287,17 @@ export const syncOps = sqliteTable("sync_ops", {
   appliedAt: ts("applied_at").notNull().default(now),
 });
 
+export interface ExaminerTips {
+  /** False when the pages say nothing about this question. */
+  found: boolean;
+  /** What good answers did. */
+  didWell: string[];
+  /** Where candidates lost marks. */
+  lostMarks: string[];
+  /** What to do in the exam, taken from the two lists above. */
+  advice: string[];
+}
+
 export interface TranscriptionLine {
   part: string;
   text: string;
@@ -558,9 +569,26 @@ export const aiUsage = sqliteTable(
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    /** All tokens written to the cache, including those in the one-hour cache, which costs more. */
     cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    cacheWrite1hTokens: integer("cache_write_1h_tokens").notNull().default(0),
+    /** Dollars, at the price on the day. null: from before costs were kept, or the price is not known. */
+    costUsd: real("cost_usd"),
+    /** What the request was about. Plain IDs, so the cost stays when an answer is deleted. */
+    questionId: text("question_id"),
+    attemptId: text("attempt_id"),
     stopReason: text("stop_reason"),
     createdAt: ts("created_at").notNull().default(now),
   },
   (t) => [index("ai_usage_time").on(t.createdAt)],
 );
+
+/** What Pearson's examiners wrote about a question, in short. Written once by the AI when asked for, then kept. */
+export const examinerTips = sqliteTable("examiner_tips", {
+  questionId: text("question_id")
+    .primaryKey()
+    .references(() => questions.id, { onDelete: "cascade" }),
+  tips: text("tips", { mode: "json" }).$type<ExaminerTips>().notNull(),
+  model: text("model").notNull(),
+  createdAt: ts("created_at").notNull().default(now),
+});

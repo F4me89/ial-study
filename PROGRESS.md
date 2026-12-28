@@ -9,8 +9,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | 1. Bugs | done |
 | 2. Separate subjects | done |
 | 3. Simpler design | done |
-| 4. Cheaper AI | in progress |
-| 5. Topical questions | not started |
+| 4. Cheaper AI | done |
+| 5. Topical questions | in progress |
 | 6. Cheat sheets | not started |
 
 ## Done
@@ -41,6 +41,18 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Each screen has one main button. Filters, planners and rare tools are folded away under a line you can tap.
 - Checked with screenshots in iPad portrait and landscape.
 
+### Phase 4: cheaper AI
+- Marking uses medium effort in both versions.
+- The tutor's whole chat is cached for an hour, not only its instructions. A cached part costs a twentieth of the normal price.
+- The tutor gets only your newest picture of working and the pages of the question on screen. Older pictures become one line of text. When you send a picture, the tutor starts by writing down what it read, so the chat can go on without it.
+- The question, your answer and the marking go to the tutor once, and again only when they change.
+- The examiner report no longer goes along with marking. "Examiner tips" is a button on the question and on a marked answer. The AI reads the report once per question and the app keeps the result.
+- You always check what the AI read before it marks. For a whole paper, "Read my answers" reads everything, then you check one answer after another while the ones you confirmed are being marked.
+- "Re-mark" marks an answer again with Claude Opus 5.6. The first marking is kept and shown under the new one.
+- Settings has "What the AI costs": this month's total in dollars, the average cost per marked question, the questions that cost most, and a table by feature. A marked answer also shows its own cost.
+- Prices are from Anthropic's pricing page, read on 28 December 2026.
+- None of this was tried with the real AI, because I may not use your key. It was tested with a stand-in.
+
 ### Extra fixes
 - The save indicator now says "Saving" from the moment the pen lifts. Before, it could show "Saved" for a moment while the stroke was still being stored.
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
@@ -61,6 +73,11 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Which units you take, History options and exam dates are now in a window under Topics.
 - Home never guesses a History option. It suggests a History topic only after you choose your options.
 - Old addresses (`/subjects`, `/history`) still work.
+- Chat cache: one hour, not five minutes. Writing to it costs more, but you often work for longer than five minutes between messages.
+- Your handwriting goes to the marker as the text you confirmed. The pictures go too only when there is a drawing or graph, and always for "Re-mark".
+- "Mark again" is now "Re-mark". There is no button to repeat the marking with the same model.
+- Costs are worked out by the app and leave out tax. Requests from before this change are included at today's prices.
+- On the iPad, "Model for Re-mark" in Settings changes the stronger model.
 
 ## Problems
 - `~/.claude/usage.json` does not exist, so usage can't be checked before each phase.

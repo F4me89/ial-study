@@ -138,5 +138,8 @@ export const MISTAKE_LABELS: Record<MistakeCategory, string> = {
   other: "Other",
 };
 
+/** The model "Re-mark" uses unless another is chosen. */
+export const DEFAULT_STRONG_MODEL = "claude-opus-5-6";
+
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];

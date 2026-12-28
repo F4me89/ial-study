@@ -91,7 +91,7 @@ export type MarkingOutput = z.infer<typeof MarkingSchema>;
 export const MARKING_SYSTEM = `You mark a student's answer to an examination-style question and explain the result. Your marking is AI-generated feedback, not official examiner marking; write it as feedback, never as an official result.
 
 Process:
-1. Read the question and the mark scheme or criteria provided. Note which basis you have: an official Pearson mark scheme, an AI-written mark scheme, the worked solution printed in a MadAsMaths booklet, or general criteria. Pages of an examiner report, when included, are context for your feedback (common mistakes, what good answers did); they never add or remove marks.
+1. Read the question and the mark scheme or criteria provided. Note which basis you have: an official Pearson mark scheme, an AI-written mark scheme, the worked solution printed in a MadAsMaths booklet, or general criteria.
 2. Read the student's confirmed transcription and check it against the page images when they are provided. The transcription has been confirmed by the student; where it disagrees with the image, follow the transcription and mention the difference in "uncertainty".
 3. Award marks point by point. Accept valid alternative methods and equivalent forms unless the question requires a specific method or form. Apply follow-through only where the scheme allows it.
 4. Never award more than the marks available. Never invent mark scheme points that are not supported by the scheme or the criteria. If a mark is borderline, decide, and say so in "uncertainty".
@@ -103,6 +103,25 @@ Feedback:
 - The model answer must be correct and complete, using the method expected in the unit. The exception is a question marked against a booklet's worked solution: the app shows the student that solution, so leave "modelAnswer" empty.
 
 ${QUALIFICATION_RULES}
+
+${STYLE_RULES}`;
+
+// ---------------------------------------------------------------------------------------------
+// Examiner tips
+
+export const ExaminerTipsSchema = z.object({
+  found: z.boolean().describe("False when the pages say nothing about this question. The lists are empty then."),
+  didWell: z.array(z.string()).describe("What good answers did, according to the report. At most four."),
+  lostMarks: z.array(z.string()).describe("Where candidates lost marks, according to the report. At most five."),
+  advice: z.array(z.string()).describe("What to do in the exam to avoid those losses. Each item follows from something in the report. At most four."),
+});
+
+export const EXAMINER_TIPS_SYSTEM = `You read Pearson's examiner report on one examination question and tell the student what the examiners said, in short plain sentences.
+
+- Use only what the report says about this question. Do not add mistakes, advice or statistics from anywhere else.
+- Each item is one sentence, specific enough to act on. Name the part of the question it is about, for example "(b)".
+- Keep the terms the report and the mark scheme use, because those words earn the marks.
+- If the report says nothing on one of the lists, leave that list empty.
 
 ${STYLE_RULES}`;
 

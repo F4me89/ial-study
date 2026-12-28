@@ -9,13 +9,14 @@ import { useScreenContext } from "../../lib/store";
 import { marks, pct, plural } from "../../lib/format";
 import type { AttemptListItem, DocumentBundle } from "../../lib/types";
 import { WORKSPACE_MODE_LABELS, type WorkspaceMode } from "@shared/constants";
+import { ReviewQueue } from "./ReviewQueue";
 import { useReopen } from "../papers/YourWork";
 import { ScorePill } from "../../components/badges";
 import { Button, Card, EmptyState, ErrorNote, LinkButton, Notice, PageHeader, PageLoading } from "../../components/ui";
 
-type Step = { id: string; state: "reading" | "marking" | "done" | "check" | "failed"; message?: string };
+type Step = { id: string; state: "reading" | "check" | "marking" | "done" | "failed"; message?: string };
 
-/** After submitting a workspace: read the handwriting and mark every answer, one by one. */
+/** After submitting a workspace: the AI reads the handwriting, the student checks each reading, and what is confirmed is marked. */
 export function SubmissionPage() {
   const { documentId = "" } = useParams();
   const location = useLocation();
@@ -42,6 +43,10 @@ export function SubmissionPage() {
   const attempts = [...(list.data ?? [])].sort((a, b) => order.indexOf(a.questionId) - order.indexOf(b.questionId) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const latest = new Set(attempts.filter((a, i) => attempts.findIndex((x) => x.questionId === a.questionId) === i).map((a) => a.id));
   const answered = latest.size;
+  const outstanding = attempts.filter((a) => a.status !== "marked" && latest.has(a.id));
+  const toCheck = outstanding.filter((a) => a.transcriptionStatus === "needs_review" && steps[a.id]?.state !== "marking");
+  /** Not read yet, or typed or confirmed but not marked. */
+  const toRead = outstanding.filter((a) => a.transcriptionStatus !== "needs_review" && steps[a.id]?.state !== "marking");
   const marked = attempts.filter((a) => a.status === "marked" && latest.has(a.id));
   const exportPdf = async () => {
     setExporting(true);
@@ -52,40 +57,46 @@ export function SubmissionPage() {
   const total = marked.reduce((s, a) => s + (a.marksAwarded ?? 0), 0);
   const available = marked.reduce((s, a) => s + (a.marksAvailable ?? 0), 0);
 
-  async function processAll() {
+  const set = (step: Step) => setSteps((prev) => ({ ...prev, [step.id]: step }));
+  const reload = () => qc.invalidateQueries({ queryKey: ["attempts", "document", documentId] });
+
+  async function mark(id: string) {
+    set({ id, state: "marking" });
+    try {
+      await api.post(`/api/attempts/${id}/mark`);
+      set({ id, state: "done" });
+    } catch (err) {
+      set({ id, state: "failed", message: errorMessage(err) });
+    }
+    void qc.invalidateQueries({ queryKey: ["attempt", id] });
+    await reload();
+    refresh();
+  }
+
+  /** Reads all the handwriting. Each answer then waits for the student to check it. Typed answers are marked at once. */
+  async function readAll() {
     setRunning(true);
-    const set = (s: Step) => setSteps((prev) => ({ ...prev, [s.id]: s }));
-    for (const a of attempts) {
-      if (a.status === "marked" || !latest.has(a.id)) continue;
+    for (const a of outstanding) {
+      if (a.transcriptionStatus === "needs_review") continue;
+      if (a.transcriptionStatus !== "pending") {
+        await mark(a.id);
+        continue;
+      }
+      set({ id: a.id, state: "reading" });
       try {
-        let status = a.transcriptionStatus;
-        // "none" means a typed answer with no handwriting: it goes straight to marking.
-        if (status === "pending") {
-          set({ id: a.id, state: "reading" });
-          const r = await api.post<{ needsReview: boolean }>(`/api/attempts/${a.id}/transcribe`);
-          status = r.needsReview ? "needs_review" : "confirmed";
-        }
-        if (status === "needs_review") {
-          set({ id: a.id, state: "check", message: "Check what the AI read before marking." });
-          continue;
-        }
-        set({ id: a.id, state: "marking" });
-        await api.post(`/api/attempts/${a.id}/mark`);
-        set({ id: a.id, state: "done" });
+        await api.post(`/api/attempts/${a.id}/transcribe`);
+        set({ id: a.id, state: "check" });
       } catch (err) {
         set({ id: a.id, state: "failed", message: errorMessage(err) });
       }
-      void qc.invalidateQueries({ queryKey: ["attempts", "document", documentId] });
+      await reload();
     }
     setRunning(false);
-    refresh();
-    void qc.invalidateQueries({ queryKey: ["attempts", "document", documentId] });
   }
 
   if (doc.isLoading || list.isLoading) return <PageLoading />;
   if (doc.error || list.error || !doc.data) return <ErrorNote className="m-6" error={doc.error ?? list.error} />;
   const d = doc.data.document;
-  const outstanding = attempts.filter((a) => a.status !== "marked" && latest.has(a.id));
   const open = d.status === "in_progress";
 
   return (
@@ -129,19 +140,21 @@ export function SubmissionPage() {
         </div>
       )}
 
-      {outstanding.length > 0 && (
+      {(toRead.length > 0 || running) && (
         <Card className="mb-5">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            {plural(outstanding.length, "answer")} still to mark. The AI reads each page of handwriting, asks you to check anything it is unsure of, then marks against the mark scheme.
+            {plural(outstanding.length, "answer")} still to mark. The AI reads your handwriting first. You check what it read, one answer at a time, and each one is marked when you confirm it.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" loading={running} disabled={!ai.ready} onClick={() => void processAll()}>
-              Read and mark all
+            <Button variant={toCheck.length ? "secondary" : "primary"} loading={running} disabled={!ai.ready} onClick={() => void readAll()}>
+              Read my answers
             </Button>
             {!ai.ready && <span className="text-xs text-slate-500">AI is not configured: your answers are saved and can be marked once an API key is set.</span>}
           </div>
         </Card>
       )}
+
+      {ai.ready && <ReviewQueue items={toCheck} onConfirmed={(id) => void mark(id)} />}
 
       {attempts.length === 0 && <EmptyState title="No answers submitted yet">{open ? "Submit a question from your pages and it appears here." : "You finished without submitting an answer. Reopen it to carry on."}</EmptyState>}
       {attempts.length > 0 && <Card padded={false}>
@@ -160,9 +173,8 @@ export function SubmissionPage() {
                     <span className="block text-xs text-slate-500">
                       {step?.state === "reading" && "Reading your handwriting…"}
                       {step?.state === "marking" && "Marking…"}
-                      {step?.state === "check" && <span className="text-amber-700 dark:text-amber-400">{step.message}</span>}
                       {step?.state === "failed" && <span className="text-rose-700 dark:text-rose-300">Failed: {step.message}</span>}
-                      {!step && a.status !== "marked" && (a.transcriptionStatus === "needs_review" ? <span className="text-amber-700 dark:text-amber-400">Check what the AI read</span> : a.error ? `Last step failed: ${a.error}` : "Not marked yet")}
+                      {(!step || step.state === "check") && a.status !== "marked" && (a.transcriptionStatus === "needs_review" ? <span className="text-amber-700 dark:text-amber-400">Check what the AI read</span> : a.error ? `Last step failed: ${a.error}` : "Not marked yet")}
                       {a.status === "marked" && step?.state !== "marking" && "AI-marked"}
                     </span>
                   </span>

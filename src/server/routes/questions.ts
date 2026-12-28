@@ -7,7 +7,7 @@ import { attempts, questions, resources, units } from "../db/schema";
 import { newId } from "../lib/ids";
 import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, updateQuestion } from "../services/questions";
 import { catalogueInfo } from "../services/catalogue";
-import { generateQuestions, indexResource } from "../ai/features";
+import { generateQuestions, indexResource, writeExaminerTips } from "../ai/features";
 import { logEvent } from "../services/events";
 import { requireSubject, scopeSubject } from "../services/subjectScope";
 import { QUESTION_SOURCES, RESOURCE_KINDS, SERIES } from "@shared/constants";
@@ -57,6 +57,11 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
   });
 
   app.get("/api/questions/:id", async (req) => getQuestion(db, params(req, idParam).id));
+
+  app.post("/api/questions/:id/examiner-tips", async (req) => {
+    const row = await writeExaminerTips(db, ai, storage, params(req, idParam).id);
+    return { ...row.tips, model: row.model };
+  });
 
   app.post("/api/questions", async (req) => {
     const input = body(

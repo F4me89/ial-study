@@ -68,7 +68,7 @@ The app works offline once it has been opened once with a connection. AI feature
 4. In the app, open **Settings**. Under **AI**, paste the key and tap **Save key**.
 5. Tap **Check the model now**. It should say the model is available.
 
-The app starts with `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. **Main model** sets the model for the tutor, reading handwriting, lessons and questions. **Marking model** sets the one that marks your answers, so you can mark with Opus and use Sonnet for the rest. Choose **Another model ID** to type one that is not listed. The app uses exactly what you choose. It never switches models without telling you.
+The app starts with `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. **Main model** sets the model for the tutor, reading handwriting, lessons and questions. **Marking model** sets the one that marks your answers, so you can mark with Opus and use Sonnet for the rest. **Model for Re-mark** sets the stronger one behind the "Re-mark" button. Choose **Another model ID** to type one that is not listed. The app uses exactly what you choose. It never switches models without telling you.
 
 How the key is kept:
 
@@ -128,7 +128,7 @@ Pearson's past papers, mark schemes and examiner reports for every unit are buil
 - **Question bank** has every question on its own, filed under a specification topic. Choose a unit and a topic to practise that topic.
 - On a question, **Answer by hand** opens the printed question pages with a lined page to write on. **Type an answer** lets you type instead. In the workspace, **Submit** lets you add a typed answer next to your writing.
 - **View the official mark scheme** shows Pearson's mark scheme pages for that question. **View the examiner report** shows what examiners wrote about it.
-- AI marking needs your API key. It marks against the official mark scheme pages for the question and reads the examiner report's comments on it. It is AI feedback, not Pearson's marking.
+- AI marking needs your API key. It marks against the official mark scheme pages for the question. **Examiner tips** sums up what the examiner report says about the question. That costs one request per question, the first time. It is AI feedback, not Pearson's marking.
 - The topics were matched by a script. If one looks wrong, tap **Edit** on the question and change it.
 - Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Past papers page.
 

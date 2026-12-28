@@ -52,7 +52,8 @@ test("official papers are built in: read a question and its mark scheme, then an
   await expect(page.locator(`canvas[aria-label="Page ${markScheme.pageStart}"]`).first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "View the examiner report" }).click();
   await expect(page.getByText("Examiner report", { exact: true })).toBeVisible();
-  await expect(page.getByText("AI marking reads these pages too.")).toBeVisible();
+  // The tips need the AI, which is off here.
+  await expect(page.getByRole("button", { name: "Examiner tips" })).toBeDisabled();
 
   // Answer in the workspace: the printed question pages, then a lined page to write on.
   await page.getByRole("button", { name: "Answer by hand" }).first().click();

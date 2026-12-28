@@ -85,7 +85,7 @@ describe("Pearson catalogue", () => {
     expect(detail.body.examinerReport).toMatchObject({ pageStart: n.er![0], pageEnd: n.er![1] });
   });
 
-  it("marks a typed answer against the paper, the mark scheme and the examiner report", async () => {
+  it("marks a typed answer against the paper and the mark scheme", async () => {
     const list = await t.req<any>("GET", "/api/questions?unitId=WMA11&source=official&limit=200");
     const n = maths.questions.find((q) => q.er && q.ms)!;
     const row = list.body.questions.find((q: any) => q.questionNumber === n.n);
@@ -111,10 +111,10 @@ describe("Pearson catalogue", () => {
     const before = t.fake.calls.length;
     const res = await t.req<any>("POST", `/api/attempts/${typed.body.id}/mark`);
     expect(res.status).toBe(200);
-    const call = t.fake.calls.slice(before).find((c) => JSON.stringify(c.params).includes("Examiner report on question"));
+    const call = t.fake.calls.slice(before).find((c) => JSON.stringify(c.params).includes("Mark scheme pages"));
     expect(call).toBeDefined();
     const titles = ((call!.params.messages as any[])[0].content as any[]).filter((b) => b.type === "document").map((b) => b.title);
-    expect(titles).toEqual([expect.stringMatching(/^Question /), expect.stringMatching(/^Mark scheme pages/), expect.stringMatching(/^Examiner report on question/)]);
+    expect(titles).toEqual([expect.stringMatching(/^Question /), expect.stringMatching(/^Mark scheme pages/)]);
     expect(res.body.markingBasis ?? res.body.basis ?? "official").toBe("official");
   });
 

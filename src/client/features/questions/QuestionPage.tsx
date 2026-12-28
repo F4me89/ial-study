@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown";
 import { PdfView } from "../../components/PdfView";
 import { StoredImage } from "../../components/StoredImage";
 import { Button, Card, ErrorNote, Field, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
+import { ExaminerTips } from "./ExaminerTips";
 import { QuestionEditor } from "./QuestionEditor";
 
 export function QuestionPage() {
@@ -150,12 +151,17 @@ export function QuestionPage() {
                     {examinerReport.pageStart
                       ? ` (page${examinerReport.pageEnd && examinerReport.pageEnd !== examinerReport.pageStart ? `s ${examinerReport.pageStart}–${examinerReport.pageEnd}` : ` ${examinerReport.pageStart}`} cover this question)`
                       : ""}
-                    .{examinerReport.pageStart ? " AI marking reads these pages too." : ""}
+                    .
                   </p>
                   <Button icon={showReport ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowReport((v) => !v)}>
                     {showReport ? "Hide the examiner report" : "View the examiner report"}
                   </Button>
                   {showReport && <PdfView className="mt-3" fileId={examinerReport.fileId} pageStart={examinerReport.pageStart} pageEnd={examinerReport.pageEnd} height="65vh" label="Examiner report" />}
+                  {q.data.canWriteTips && (
+                    <div className="mt-3">
+                      <ExaminerTips questionId={question.id} tips={q.data.examinerTips} />
+                    </div>
+                  )}
                 </div>
               )}
             </>

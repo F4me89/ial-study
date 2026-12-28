@@ -92,7 +92,7 @@ test("upload a paper, index it, sit it timed and submit handwritten answers", as
   await submit.getByRole("button", { name: "Submit 1 answer and finish" }).click();
   await page.waitForURL(/\/submitted$/, { timeout: 30_000 });
   await expect(page.getByText("Submitted under exam conditions, with no help from the tutor.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Read and mark all" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Read my answers" })).toBeDisabled();
   await expect(page.getByText("AI is not configured: your answers are saved")).toBeVisible();
 
   const attempts = await api(page, "GET", `/api/attempts?documentId=${documentId}`);

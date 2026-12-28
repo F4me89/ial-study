@@ -113,7 +113,7 @@ describe("submit, transcribe, confirm, mark", () => {
     });
     const tr = await t.req<any>("POST", `/api/attempts/${attemptId}/transcribe`);
     expect(tr.status).toBe(200);
-    expect(tr.body.needsReview).toBe(true);
+    expect((await t.req<any>("GET", `/api/attempts/${attemptId}`)).body.attempt.transcriptionStatus).toBe("needs_review");
     const sent = t.fake.calls.at(-1)!.params as any;
     expect(sent.model).toBe("claude-sonnet-5-5");
     expect(sent.thinking).toEqual({ type: "adaptive" });

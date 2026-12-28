@@ -159,16 +159,17 @@ describe("MadAsMaths booklets", () => {
     expect(made.body).toMatchObject({ status: "submitted", marksAvailable: null, imageFileIds: [crop] });
     const id = made.body.id;
     t.fake.next(reading);
-    expect((await t.req<any>("POST", `/api/attempts/${id}/transcribe`)).body.needsReview).toBe(false);
+    expect((await t.req<any>("POST", `/api/attempts/${id}/transcribe`)).status).toBe(200);
     expect(lastPrompt()).not.toContain("(0 marks)");
+    expect((await t.req("POST", `/api/attempts/${id}/transcription`, { lines: [{ part: "", text: "gradient is 3" }] })).status).toBe(200);
     t.fake.next(marking(3, 4));
     const marked = await t.req<any>("POST", `/api/attempts/${id}/mark`);
     expect(marked.status, marked.raw).toBe(200);
     expect(marked.body).toMatchObject({ markSchemeBasis: "worked_solution", marksAwarded: 3, marksAvailable: 4 });
     expect(lastPrompt()).toContain("author's handwritten worked solution");
     expect(lastPrompt()).toContain("The booklet prints no marks. Decide how many marks");
-    // Question, solution and the student's working: three pictures.
-    expect(lastPrompt().match(/"type":"image"/g)).toHaveLength(3);
+    // The question and the solution. The student confirmed the reading, so their working goes as text.
+    expect(lastPrompt().match(/"type":"image"/g)).toHaveLength(2);
     const after = (await t.req<any>("GET", `/api/attempts/${id}`)).body;
     expect(after.attempt).toMatchObject({ status: "marked", markedBy: "ai", score: 0.75 });
     expect(after.question).toMatchObject({ marks: 4, layout: { marksEstimated: true, questionImages: [printed], solutionImages: [solved] } });

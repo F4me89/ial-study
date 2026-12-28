@@ -12,6 +12,7 @@ import { Button, Card, ErrorNote, Field, Input, Modal, Notice, Select } from "..
 export interface LocalState {
   model: string;
   markingModel: string | null;
+  strongModel: string;
   refusalFallback: "off" | "default";
   keySaved: boolean;
   keyEnding: string | null;
@@ -95,7 +96,7 @@ export function LocalAiKey() {
   const state = useLocalState();
   const [key, setKey] = useState("");
   const update = useMutation({
-    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
+    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; strongModel?: string; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
     onSuccess: (s) => {
       qc.setQueryData(["ai-status"], s);
       void qc.invalidateQueries({ queryKey: ["local-state"] });
@@ -151,6 +152,13 @@ export function LocalAiKey() {
           allowSame
           busy={update.isPending}
           onChoose={(m) => update.mutate({ markingModel: m })}
+        />
+        <ModelPicker
+          label="Model for Re-mark"
+          hint="The stronger model behind the Re-mark button. It costs more."
+          value={st.strongModel}
+          busy={update.isPending}
+          onChoose={(m) => m && update.mutate({ strongModel: m })}
         />
       </div>
       <div className="rounded-xl bg-slate-50 p-3 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">

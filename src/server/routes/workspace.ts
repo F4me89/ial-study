@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
-import { attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
+import { aiUsage, attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
 import { syncRequest } from "@shared/sync";
 import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
 import { applySyncOps } from "../services/ink";
@@ -14,7 +14,8 @@ import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
 import { requireSubject, scopeSubject } from "../services/subjectScope";
-import { bookletNameOf } from "../services/questions";
+import { bookletNameOf, tipsFor } from "../services/questions";
+import { attemptCost } from "../services/aiCosts";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
   app.post("/api/documents", async (req) => {
@@ -130,7 +131,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const document = a.documentId
       ? (db.select({ id: workspaceDocuments.id, title: workspaceDocuments.title, kind: workspaceDocuments.kind, status: workspaceDocuments.status }).from(workspaceDocuments).where(eq(workspaceDocuments.id, a.documentId)).get() ?? null)
       : null;
-    const marking = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).get() ?? null;
+    // Newest first. Marking again keeps what was there before.
+    const all = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).all();
+    const marking = all[0] ?? null;
+    const costs = db.select().from(aiUsage).where(eq(aiUsage.attemptId, id)).all();
     return {
       attempt: a,
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
@@ -139,6 +143,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
       /** The paper or question set the answer was written in. */
       document,
       marking,
+      earlierMarkings: all.slice(1).map((m) => ({ id: m.id, model: m.model, marksAwarded: m.marksAwarded, marksAvailable: m.marksAvailable, createdAt: m.createdAt })),
+      /** Dollars the AI has cost for this answer. */
+      costUsd: attemptCost(costs),
+      ...tipsFor(db, q),
       mistakes: db.select().from(mistakes).where(eq(mistakes.attemptId, id)).all(),
     };
   });
@@ -160,8 +168,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
 
   app.post("/api/attempts/:id/mark", async (req) => {
     const { id } = params(req, idParam);
+    const { stronger } = body(req, z.object({ stronger: z.boolean().optional() }));
     try {
-      return await markAttempt(db, ai, storage, id);
+      return await markAttempt(db, ai, storage, id, { stronger });
     } catch (err) {
       if (err instanceof HttpError) throw err;
       throw new HttpError(502, `Marking failed: ${err instanceof Error ? err.message : String(err)}. Your answer is saved; try again.`, "marking_failed");

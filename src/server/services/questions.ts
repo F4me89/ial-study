@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
+import { attempts, examinerTips, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
@@ -135,6 +135,13 @@ export function bookletNameOf(catalogueKey: string | null | undefined): string |
   return b ? madBookletName(b) : null;
 }
 
+/** The examiner tips already written for a question, and whether its report has pages to write them from. */
+export function tipsFor(db: Db, q: typeof questions.$inferSelect) {
+  const row = db.select().from(examinerTips).where(eq(examinerTips.questionId, q.id)).get();
+  const report = q.erPageStart != null && q.resourceId ? db.select({ id: resources.examinerReportId }).from(resources).where(eq(resources.id, q.resourceId)).get()?.id : null;
+  return { examinerTips: row ? { ...row.tips, model: row.model } : null, canWriteTips: Boolean(report) };
+}
+
 export function getQuestion(db: Db, id: string) {
   const q = db.select().from(questions).where(eq(questions.id, id)).get();
   if (!q) throw notFound("Question");
@@ -162,6 +169,7 @@ export function getQuestion(db: Db, id: string) {
     markScheme: ms ? { id: ms.id, title: ms.title, fileId: ms.fileId, pageStart: q.msPageStart, pageEnd: q.msPageEnd } : null,
     /** Pearson's examiner report for the paper, with the pages on this question when they are known. */
     examinerReport: er ? { id: er.id, title: er.title, fileId: er.fileId, pageStart: q.erPageStart, pageEnd: q.erPageEnd } : null,
+    ...tipsFor(db, q),
     attempts: history,
   };
 }
