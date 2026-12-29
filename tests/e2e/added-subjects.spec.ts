@@ -26,6 +26,7 @@ const ADDED: Added[] = [
     unit: "WET04",
     topic: "WET04:RO.6",
     point: "Ode to a Nightingale",
+    sheet: "John Keats",
     minutes: 120,
     options: [
       ["Unit 1 prose text", "Purple Hibiscus"],

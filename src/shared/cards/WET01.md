@@ -35,7 +35,7 @@
 = That childhood and place are written into a person. She can hide them or shed them on the surface, yet they still shape her. The long, rhythmic stanzas full of place names feel like a tour of the town.
 ## A.8
 ? The Lammas Hireling (Ian Duhig): what story does the speaker tell?
-= A farmer hires a young man at a fair. His cattle thrive. After a dream of his dead wife he finds the hireling in the form of a hare, shoots him, and throws the body from a bridge. He now confesses it again and again.
+= A farmer hires a young man at a fair. His cattle thrive. After a dream of his dead wife he finds the hireling naked, takes him for a warlock, and shoots him. He says the body grew fur like a hare. He throws it from a bridge and now confesses again and again.
 ? The Lammas Hireling: how does it create mystery?
 = It is a dramatic monologue spoken to a priest, with dialect words and folklore about witches that turn into hares. The speaker is unreliable, and his guilt may hide desire or murder.
 ## A.9
