@@ -39,7 +39,7 @@ const ADDED: Added[] = [
     ],
   },
   { name: "German", units: ["Unit 2", "Unit 4"], unit: "WGN04", topic: "WGN04:BA.1", point: "how they change and how they treat each other", sheet: "Barbara: characters and themes", minutes: 105, options: [["Unit 4 topic, text or film", "Barbara"]] },
-  { name: "French", units: ["Unit 2", "Unit 4"], unit: "WFR04", topic: "WFR04:ML.2", point: "The main themes and what the director says about them.", minutes: 105, options: [["Unit 4 topic, text or film", "Monsieur Lazhar"]] },
+  { name: "French", units: ["Unit 2", "Unit 4"], unit: "WFR04", topic: "WFR04:ML.2", point: "The main themes and what the director says about them.", sheet: "Monsieur Lazhar: characters and themes", minutes: 105, options: [["Unit 4 topic, text or film", "Monsieur Lazhar"]] },
   {
     name: "Geography",
     units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4"],
