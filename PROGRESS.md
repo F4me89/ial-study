@@ -1,6 +1,53 @@
 # Progress: overnight improvements
 
-Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is on the iPad yet.
+All six phases are done. The work is on the branch `overnight-improvements`. Nothing is on `main`, so your iPad still has the old version.
+
+## Read this first
+
+### What changed
+- **Papers stay open.** You can hand in one question and carry on. Only "Finish paper" locks a paper. "Reopen" unlocks any paper, also the ones the old bug locked.
+- **Flashcards are fresh.** Opening a review again always loads the right cards.
+- **One subject at a time.** You pick a subject and the whole app shows only that one.
+- **Simpler screens.** Five menu items. Home shows what to continue, cards due and one topic to study.
+- **Cheaper AI.** Marking uses less effort, chats are cached and old pictures are not sent again. You check what the AI read before it marks. Settings shows the cost in dollars.
+- **Real exam questions first.** Each topic starts with the official Pearson questions and their mark schemes. AI questions are in a separate part.
+- **Cheat sheets.** 412 sheets cover every specification point of all 26 units. They cost nothing to open and work offline.
+
+### What is not done, and what I could not test
+- **The real AI was never used**, because I may not use your key. Marking, the tutor and "Re-mark" were tested with a stand-in. The real cost is not known yet.
+- **No real iPad or Apple Pencil.** I tested in a desktop browser at iPad size, with a simulated pen. I did not test in Safari.
+- **Real downloads from Pearson through your relay** were not tested. The tests used stand-in PDFs.
+- **History options.** I could not see which ones you take, so all four are written.
+- **Topic tags are not perfect.** They are right for about 9 of 10 maths questions and 8 of 10 History questions in the samples I read. If one looks wrong, tap "Edit" on the question.
+- **Eight core practicals have no question** on their own topic page. I found none in those units' papers.
+- **The cheat sheets were not checked by a teacher.** I wrote them from the specification, mark schemes and examiner reports. If a sheet and your teacher disagree, ask, and tell me.
+- **Other websites** are linked, not copied. Business Units 2 to 4 and History have no links.
+
+### What to test first
+Do these on the iPad after the merge. They take about ten minutes.
+1. Open the app and pick a subject. Check that your old papers, notes and cards are there.
+2. Open a paper that was locked, tap "Reopen" and write something.
+3. Submit one question. Check that you can still write on the next one.
+4. Let the AI mark that one answer. Check what it read, confirm it, then look at the cost in Settings.
+5. Review a few flashcards, leave, and open the review again.
+6. Open a cheat sheet in a topic you know well.
+7. Tap "Save topic for offline" on one topic. If it says that no relay is set up, follow the link.
+
+### How to merge
+1. **Make a backup first.** In the app on your iPad: Settings, Backups, "Make a backup file", "Save to Files".
+2. On github.com, open the repository `ial-study`. Tap "Compare & pull request" next to `overnight-improvements`. If you don't see it: "Pull requests", "New pull request", base `main`, compare `overnight-improvements`.
+3. Tap "Create pull request", then "Merge pull request", then "Confirm merge".
+4. Open the "Actions" tab and wait for the green tick on "Publish the iPad version". It takes a few minutes.
+5. Open the app on the iPad with internet. Close it and open it once more. It then asks which subject you are studying.
+
+**To undo it:** open the merged pull request on GitHub, tap "Revert" and merge the new pull request.
+
+I tried both directions in a test browser. I made a notebook, answers and cards in the version now on `main`, then swapped in the new version, then went back. Nothing was lost. A backup file from the old version also opened in the new one.
+
+### Tests at the end
+- Typecheck passed. 247 tests passed for the server version and 243 for the iPad version (4 only apply to the server).
+- 60 browser tests passed across both versions. The 4 skipped ones only apply to the other version or to one screen direction.
+- The iPad build works, also under the address path your site uses.
 
 ## Status
 
@@ -51,7 +98,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - "Re-mark" marks an answer again with Claude Opus 5.6. The first marking is kept and shown under the new one.
 - Settings has "What the AI costs": this month's total in dollars, the average cost per marked question, the questions that cost most, and a table by feature. A marked answer also shows its own cost.
 - Prices are from Anthropic's pricing page, read on 28 December 2026.
-- None of this was tried with the real AI, because I may not use your key. It was tested with a stand-in.
+- None of this was tried with the real AI. It was tested with a stand-in.
 
 ### Phase 5: topical questions
 - The Questions tab of a topic starts with the official Pearson questions on it, with the mark scheme for each. They sort by newest year, or by most marks.
@@ -145,4 +192,4 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
 ## Problems
-- `~/.claude/usage.json` does not exist, so usage can't be checked before each phase.
+- `~/.claude/usage.json` does not exist, so usage could not be checked before each phase.

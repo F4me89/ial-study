@@ -277,7 +277,7 @@ Open new branches, launch new products, enter new markets, sell online, franchis
 |---|---|
 | paying too much | higher revenue and market share |
 | more debt, so higher gearing and interest | lower unit costs |
-| redundancy and rebranding costs | valuable brands and patents |
+| redundancy and rebranding costs | strong brands and patents |
 | the gains may not happen | higher returns for shareholders |
 
 ### How to answer
