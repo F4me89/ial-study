@@ -10,12 +10,12 @@ import type { Flashcard, FlashcardReview, FlashcardStats } from "../../lib/types
 import { FLASHCARD_SOURCES } from "@shared/constants";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
-import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, IconButton, Input, Modal, PageHeader, PageLoading, Select, Stat, Textarea } from "../../components/ui";
+import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, IconButton, Input, Modal, Notice, PageHeader, PageLoading, Select, Stat, Textarea } from "../../components/ui";
 import { CardEditor } from "./CardEditor";
 import { TopicSelect } from "../questions/QuestionEditor";
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"];
-const SOURCE_LABELS: Record<string, string> = { manual: "Written by you", ai_generated: "AI-generated", mistake: "From a mistake", formula: "Formula", tutor: "From a tutor chat" };
+const SOURCE_LABELS: Record<string, string> = { built_in: "Built in", manual: "Written by you", ai_generated: "AI-generated", mistake: "From a mistake", formula: "Formula", tutor: "From a tutor chat" };
 
 export function FlashcardsPage() {
   const navigate = useNavigate();
@@ -32,6 +32,8 @@ export function FlashcardsPage() {
 
   const stats = useQuery({ queryKey: ["flashcard-stats", subjectId], queryFn: () => api.get<FlashcardStats>(`/api/flashcards/stats${qs({ subjectId })}`) });
   const s = stats.data;
+  // History has cards for every option, and shows the chosen one's.
+  const noOption = units.filter((u) => u.options.length > 0 && !u.selectedOption);
   // Only the Mathematics units list formulas.
   const mathsUnits = subjectId === "mathematics" || subjectId === "further-mathematics";
 
@@ -54,10 +56,11 @@ export function FlashcardsPage() {
         <div className="flex flex-wrap items-center gap-4">
           <Layers className="size-8 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden />
           <div className="min-w-0 flex-1 basis-56">
-            <div className="text-lg font-semibold">{s ? (s.dueNow ? `${plural(s.dueNow, "card")} due` : "No cards due") : "Loading"}</div>
+            <div className="text-lg font-semibold">{s ? (s.dueNow ? `${plural(s.dueNow, "card")} due` : s.newToday ? `${plural(s.newToday, "new card")} to learn today` : "No cards due") : "Loading"}</div>
             {s && (
               <div className="text-sm text-slate-500 dark:text-slate-400">
-                {s.new ? `${plural(s.new, "new card")}, brought in a few each day. ` : ""}
+                {s.dueNow && s.newToday ? `${plural(s.newToday, "new card")} to learn today. ` : ""}
+                {s.new ? `${plural(s.new, "card")} not started yet. ` : ""}
                 {s.reviewedToday ? `${s.reviewedToday} reviewed today.` : "None reviewed today."}
               </div>
             )}
@@ -67,6 +70,16 @@ export function FlashcardsPage() {
           </Button>
         </div>
       </Card>
+
+      {noOption.length > 0 && (
+        <Notice tone="warning" className="mb-4">
+          Built-in cards for {noOption.map((u) => u.shortCode).join(", ")} appear once you{" "}
+          <Link to="/topics" className="font-medium underline">
+            choose the option you study
+          </Link>
+          .
+        </Notice>
+      )}
 
       <div className="mb-4 space-y-3">
         <Disclosure title="Other ways to review" hint="By unit, by topic, hard ones">
@@ -291,7 +304,7 @@ function Browser({ onEdit }: { onEdit: (card: Flashcard) => void }) {
         <PageLoading />
       ) : !list.data?.cards.length ? (
         <div className="p-4">
-          <EmptyState title="No cards here">Cards are made from lessons you complete, mistakes in marked answers, tutor chats, formulas in the specification, and cards you write.</EmptyState>
+          <EmptyState title="No cards here">No card matches. Try another unit, source or search word.</EmptyState>
         </div>
       ) : (
         <>

@@ -94,7 +94,7 @@ export const EXAM_CONDITION_MODES: WorkspaceMode[] = ["timed", "independent"];
 
 export const SERIES = ["January", "June", "October", "November", "Specimen"] as const;
 
-export const FLASHCARD_SOURCES = ["manual", "ai_generated", "mistake", "formula", "tutor"] as const;
+export const FLASHCARD_SOURCES = ["built_in", "manual", "ai_generated", "mistake", "formula", "tutor"] as const;
 export type FlashcardSource = (typeof FLASHCARD_SOURCES)[number];
 
 export const MISTAKE_CATEGORIES = [

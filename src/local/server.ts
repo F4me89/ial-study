@@ -8,6 +8,8 @@ import { setPdfFontLoader } from "../server/services/pdfExport";
 import { recomputeAll } from "../server/services/progress";
 import { pruneSyncOps } from "../server/services/ink";
 import { catalogueNeedsSeeding, seedPearsonCatalogue } from "../server/services/catalogue";
+import { cardsNeedSeeding, seedBuiltInCards } from "../server/services/builtInCards";
+import type { BuiltInCards } from "@shared/cards/parse";
 import { DEFAULT_STRONG_MODEL } from "@shared/constants";
 import type { Catalogue } from "@shared/pearson/types";
 import { attempts, workspaceDocuments, files as filesTable } from "../server/db/schema";
@@ -100,7 +102,7 @@ export interface StartOptions {
   autosaveMs?: number;
   /** Tests pass a fake Claude client. */
   aiClient?: ClaudeClient | null;
-  /** The Pearson catalogue to seed. Loaded on demand when left out; false skips it (tests). */
+  /** The Pearson catalogue to seed. Loaded on demand when left out; false skips it and the built-in flashcards (tests). */
   catalogue?: Catalogue | false;
   /** Told what a slow first start is doing, so the page can say so. */
   onStatus?: (message: string) => void;
@@ -116,6 +118,12 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     // Seeding blocks the page, so let it show the message first.
     if (opts.onStatus) await new Promise((r) => setTimeout(r, 50));
     seedPearsonCatalogue(db, cat);
+  }
+  if (opts.catalogue !== false && cardsNeedSeeding(db)) {
+    opts.onStatus?.("Adding the flashcards. This happens once and takes a few seconds.");
+    const cards = (await import("@shared/cards/cards.json")).default as unknown as BuiltInCards;
+    if (opts.onStatus) await new Promise((r) => setTimeout(r, 50));
+    seedBuiltInCards(db, cards);
   }
   const prefs = readPrefs(kv);
   const config: AppConfig = {
