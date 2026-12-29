@@ -111,8 +111,17 @@ describe("submit, transcribe, confirm, mark", () => {
       overallConfidence: "medium",
       blank: false,
     });
-    const tr = await t.req<any>("POST", `/api/attempts/${attemptId}/transcribe`);
+    // Handed in, but nobody is reading it yet.
+    const waiting = (await t.req<any>("GET", `/api/attempts/${attemptId}`)).body;
+    expect(waiting.attempt.transcriptionStatus).toBe("pending");
+    expect(waiting.reading).toBe(false);
+    expect((await t.req<any>("GET", `/api/attempts?documentId=${docId}`)).body[0].handwritten).toBe(true);
+    // Asked for twice at once, the handwriting is read once.
+    const calls = t.fake.calls.length;
+    const [tr, again] = await Promise.all([t.req<any>("POST", `/api/attempts/${attemptId}/transcribe`), t.req<any>("POST", `/api/attempts/${attemptId}/transcribe`)]);
     expect(tr.status).toBe(200);
+    expect(again.body).toEqual(tr.body);
+    expect(t.fake.calls.length).toBe(calls + 1);
     expect((await t.req<any>("GET", `/api/attempts/${attemptId}`)).body.attempt.transcriptionStatus).toBe("needs_review");
     const sent = t.fake.calls.at(-1)!.params as any;
     expect(sent.model).toBe("claude-sonnet-5-5");

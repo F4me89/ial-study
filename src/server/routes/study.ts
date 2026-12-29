@@ -269,6 +269,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
         unitId: questions.unitId,
         status: attempts.status,
         transcriptionStatus: attempts.transcriptionStatus,
+        handwritten: sql<boolean>`json_array_length(${attempts.imageFileIds}) > 0`.mapWith(Boolean),
         marksAwarded: attempts.marksAwarded,
         marksAvailable: attempts.marksAvailable,
         selfMark: attempts.selfMark,

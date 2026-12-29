@@ -9,7 +9,7 @@ import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shar
 import { applySyncOps } from "../services/ink";
 import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, documentAttempts, finishDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, reopenDocument, submitDocument, touchDocument } from "../services/documents";
 import { exportDocumentPdf } from "../services/pdfExport";
-import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/features";
+import { confirmTranscription, isBeingRead, markAttempt, transcribeAttempt } from "../ai/features";
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
@@ -137,6 +137,8 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const costs = db.select().from(aiUsage).where(eq(aiUsage.attemptId, id)).all();
     return {
       attempt: a,
+      /** The AI is reading the handwriting at this moment. */
+      reading: isBeingRead(id),
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
       /** Set when the question comes from a MadAsMaths booklet: the name of its page in the app. */
       booklet: bookletNameOf(resource?.key),

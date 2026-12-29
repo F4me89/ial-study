@@ -179,7 +179,7 @@ export function SubmitQuestionDialog(props: Common & { onPage: DocQuestion[] }) 
         footer={
           <>
             <Button onClick={onClose}>Keep writing</Button>
-            <LinkButton variant="primary" icon={<ClipboardCheck className="size-4" />} to={`/attempts/${done.attempt.id}`}>
+            <LinkButton variant="primary" icon={<ClipboardCheck className="size-4" />} to={`/attempts/${done.attempt.id}?mark=1`}>
               Check and mark it
             </LinkButton>
           </>

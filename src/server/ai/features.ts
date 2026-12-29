@@ -130,7 +130,23 @@ function sharedPageNote(db: Db, a: typeof attempts.$inferSelect, q: typeof quest
 
 // ---------------------------------------------------------------------------------------------
 
-export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string) {
+type Reading = { transcription: Transcription; blank: boolean };
+
+/** Readings running now. A stored "pending" only says that the handwriting has not been read yet. */
+const readings = new Map<string, Promise<Reading>>();
+
+export const isBeingRead = (attemptId: string) => readings.has(attemptId);
+
+/** Reads the handwriting of an answer. Asking again while it is being read waits for the same reading. */
+export function transcribeAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string): Promise<Reading> {
+  const running = readings.get(attemptId);
+  if (running) return running;
+  const reading = readHandwriting(db, ai, storage, attemptId).finally(() => readings.delete(attemptId));
+  readings.set(attemptId, reading);
+  return reading;
+}
+
+async function readHandwriting(db: Db, ai: AiService, storage: FileStorage, attemptId: string): Promise<Reading> {
   const a = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
   if (!a) throw notFound("Attempt");
   if (!a.imageFileIds.length) throw badRequest("This attempt has no page images to read. Submit it again from the workspace.");

@@ -199,6 +199,7 @@ export interface AttemptListItem {
   unitId: string;
   status: string;
   transcriptionStatus: string;
+  handwritten: boolean;
   marksAwarded: number | null;
   marksAvailable: number | null;
   selfMark: SelfMark | null;
@@ -214,6 +215,8 @@ export interface AttemptListItem {
 
 export interface AttemptDetail {
   attempt: Attempt;
+  /** The AI is reading the handwriting at this moment. */
+  reading: boolean;
   question: Question;
   /** For a MadAsMaths question: the name of its booklet's page in the app. */
   booklet: string | null;
