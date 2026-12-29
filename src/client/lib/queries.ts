@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { useUi } from "./store";
 import type { AiStatus, Curriculum, CurriculumUnit, Settings } from "./types";
 
 // Shared queries. Pages use useQuery directly for their own data.
@@ -8,11 +10,31 @@ export function useCurriculum() {
   return useQuery({ queryKey: ["curriculum"], queryFn: () => api.get<Curriculum>("/api/curriculum"), staleTime: 60_000 });
 }
 
-/** Units the student takes (included or optional), in curriculum order. */
-export function useStudyUnits() {
+/** The subject the app is showing. Empty until one is chosen, when only the chooser is on screen. */
+export function useSubjectId(): string {
+  return useUi((s) => s.subjectId) ?? "";
+}
+
+export function useSubject() {
+  const id = useSubjectId();
   const q = useCurriculum();
-  const units: CurriculumUnit[] = q.data ? q.data.subjects.flatMap((s) => s.units.filter((u) => u.status !== "excluded")) : [];
+  return { ...q, subject: q.data?.subjects.find((s) => s.id === id) ?? null };
+}
+
+/** Units of the chosen subject that the student takes (included or optional), in curriculum order. */
+export function useStudyUnits() {
+  const { subject, ...q } = useSubject();
+  const units = useMemo<CurriculumUnit[]>(() => subject?.units.filter((u) => u.status !== "excluded") ?? [], [subject]);
   return { ...q, units };
+}
+
+/** The unit to show when a page covers one unit at a time: the one asked for, the one last seen, or the first. */
+export function useCurrentUnit(asked?: string | null) {
+  const { units, ...q } = useStudyUnits();
+  const subjectId = useSubjectId();
+  const last = useUi((s) => s.lastUnit)[subjectId];
+  const unit = units.find((u) => u.id === asked) ?? units.find((u) => u.id === last) ?? units.find((u) => u.status === "included") ?? units[0] ?? null;
+  return { ...q, units, unit };
 }
 
 export function useUnitLookup() {

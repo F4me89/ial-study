@@ -8,6 +8,7 @@ import { setPdfFontLoader } from "../server/services/pdfExport";
 import { recomputeAll } from "../server/services/progress";
 import { pruneSyncOps } from "../server/services/ink";
 import { catalogueNeedsSeeding, seedPearsonCatalogue } from "../server/services/catalogue";
+import { DEFAULT_STRONG_MODEL } from "@shared/constants";
 import type { Catalogue } from "@shared/pearson/types";
 import { attempts, workspaceDocuments, files as filesTable } from "../server/db/schema";
 import { badRequest, body } from "../server/lib/http";
@@ -49,15 +50,16 @@ interface AiPrefs {
   apiKey: string | null;
   model: string;
   markingModel: string | null;
+  strongModel: string;
   refusalFallback: "off" | "default";
 }
 
 function readPrefs(kv: KeyValue): AiPrefs {
   try {
     const v = JSON.parse(kv.getItem(AI_KEY) ?? "{}") as Partial<AiPrefs>;
-    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, markingModel: v.markingModel || null, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
+    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, markingModel: v.markingModel || null, strongModel: v.strongModel || DEFAULT_STRONG_MODEL, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
   } catch {
-    return { apiKey: null, model: DEFAULT_MODEL, markingModel: null, refusalFallback: "off" };
+    return { apiKey: null, model: DEFAULT_MODEL, markingModel: null, strongModel: DEFAULT_STRONG_MODEL, refusalFallback: "off" };
   }
 }
 
@@ -130,8 +132,9 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     anthropicApiKey: prefs.apiKey,
     model: prefs.model,
     markingModel: prefs.markingModel,
+    strongModel: prefs.strongModel,
     refusalFallback: prefs.refusalFallback,
-    efforts: { tutor: "medium", marking: "high", transcription: "medium", generation: "high", light: "low" },
+    efforts: { tutor: "medium", marking: "medium", remark: "high", transcription: "medium", generation: "high", light: "low" },
     backupIntervalHours: 0,
     backupKeep: 0,
     apiKeyHelp: "Add your Anthropic API key in Settings, under AI.",
@@ -152,9 +155,10 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
   let pending: Promise<void> | null = null;
   const saveNow = async () => {
     if (stopped || sqlite.totalChanges() === savedAt) return;
-    const bytes = exportBytes(sqlite);
-    savedAt = sqlite.totalChanges();
-    await persistence.saveDb(bytes);
+    const changes = sqlite.totalChanges();
+    await persistence.saveDb(exportBytes(sqlite));
+    // Only now: a save that failed (storage full, for example) is tried again.
+    savedAt = changes;
   };
   // Changes made within a short window are saved together.
   const save = () => (pending ??= new Promise<void>((resolve, reject) => setTimeout(() => {
@@ -185,6 +189,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     return {
       model: config.model,
       markingModel: config.markingModel,
+      strongModel: config.strongModel,
       refusalFallback: config.refusalFallback,
       keySaved: Boolean(p.apiKey),
       keyEnding: p.apiKey ? p.apiKey.slice(-4) : null,
@@ -202,6 +207,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
         apiKey: z.string().trim().max(400).nullable().optional(),
         model: modelId.optional(),
         markingModel: modelId.nullable().optional(),
+        strongModel: modelId.optional(),
         refusalFallback: z.enum(["off", "default"]).optional(),
       }),
     );
@@ -214,6 +220,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     }
     if (input.model) p.model = config.model = input.model;
     if (input.markingModel !== undefined) p.markingModel = config.markingModel = input.markingModel;
+    if (input.strongModel) p.strongModel = config.strongModel = input.strongModel;
     if (input.refusalFallback) p.refusalFallback = config.refusalFallback = input.refusalFallback;
     kv.setItem(AI_KEY, JSON.stringify(p));
     return ai.status();

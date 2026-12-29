@@ -19,6 +19,7 @@ npx tsx --tsconfig path/to/ial-learning-platform/tsconfig.json $S/dump-topics.ts
 python3 $S/tag.py parsed.json topics.json text tagged.json
 python3 $S/er.py tagged.json text final.json
 python3 $S/build_catalogue.py final.json sittings.json text path/to/ial-learning-platform/src/shared/pearson/catalogue.json
+python3 $S/retag.py path/to/ial-learning-platform/src/shared/pearson/catalogue.json topics.json text $S/fixes.json
 ```
 
 `fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
@@ -34,4 +35,10 @@ What each step does:
   app says so and lets the student change them.
 - `er.py` finds the examiner report pages that discuss each question. Reports that say Pearson
   published no report (too few candidates) are left out.
+- `retag.py` is a second tagging pass over the finished catalogue. It reads the question, its mark
+  scheme and what the examiner report says about it, with the cues in `cues.py`. On 116 maths questions
+  labelled by hand the main topic was right for 106, against 84 after `tag.py`. Units 3 and 6 of Biology
+  and all of History keep their first tags, which checked out as well or better. `fixes.json` holds tags
+  corrected by hand. A changed question keeps its old tags as `was`, so the app can correct them on a
+  device without touching topics the student changed.
 - Papers that Pearson has not released publicly (the newest series) are listed as locked.

@@ -143,7 +143,7 @@ describe("flashcards", () => {
     const reviewed = await t.req<any>("POST", `/api/flashcards/${card.body.card.id}/review`, { rating: 3 });
     expect(reviewed.body.card.reps).toBe(1);
     expect(reviewed.body.card.state).not.toBe(0);
-    const stats = await t.req<any>("GET", "/api/flashcards/stats");
+    const stats = await t.req<any>("GET", "/api/flashcards/stats?subjectId=mathematics");
     expect(stats.body.reviewedToday).toBe(1);
   });
 

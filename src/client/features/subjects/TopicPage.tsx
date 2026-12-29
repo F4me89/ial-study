@@ -5,30 +5,35 @@ import { CheckCircle2, ClipboardList, Layers, MessageSquare, Plus, RefreshCw, Sp
 import { api } from "../../lib/api";
 import { useAiReady, useRefreshStudyData } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { fmtDate, pct, relative } from "../../lib/format";
+import { fmtDate, pct, plural, relative } from "../../lib/format";
 import type { LessonRecord, Note, TopicDetail } from "../../lib/types";
 import { MISTAKE_LABELS, type MistakeCategory } from "@shared/constants";
 import { MasteryChip } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
-import { Button, Card, ConfirmButton, EmptyState, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, PageLoading, Spinner, Tabs, Textarea } from "../../components/ui";
-import { PracticeDialog } from "../questions/PracticeDialog";
-import { GenerateDialog } from "../questions/GenerateDialog";
+import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, PageLoading, Spinner, Tabs, Textarea } from "../../components/ui";
 import { CardEditor } from "../flashcards/CardEditor";
+import { CheatSheets, useSheets } from "./CheatSheet";
 import { LessonView } from "./LessonView";
-import { MadBooklets } from "./MadAsMaths";
+import { QuestionsTab } from "./TopicQuestions";
 
-type Tab = "lesson" | "spec" | "practice" | "cards" | "notes" | "mistakes";
+type Tab = "sheet" | "questions" | "cards";
+
+/** The tab named in the address. Older links used other names. */
+function tabFrom(value: string | null): Tab {
+  return value === "questions" || value === "practice" ? "questions" : value === "cards" ? "cards" : "sheet";
+}
 
 export function TopicPage() {
   const { topicId = "" } = useParams();
   const enc = encodeURIComponent(topicId);
   const q = useQuery({ queryKey: ["topic", topicId], queryFn: () => api.get<TopicDetail>(`/api/topics/${enc}`) });
-  const [search] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(search.get("tab") === "practice" ? "practice" : "lesson");
+  const [search, setSearch] = useSearchParams();
+  const tab = tabFrom(search.get("tab"));
+  const setTab = (t: Tab) => setSearch(t === "sheet" ? {} : { tab: t }, { replace: true });
   const askTutor = useUi((s) => s.askTutor);
-  const { setConversationId, setTutorOpen } = useUi();
+  const [why, setWhy] = useState(false);
   useScreenContext({
-    screen: q.data ? `Topic page: ${q.data.unit.shortCode} ${q.data.topic.code} ${q.data.topic.title} (${tab} tab)` : "Topic page",
+    screen: q.data ? `Topic page: ${q.data.unit.shortCode} ${q.data.topic.code} ${q.data.topic.title}` : "Topic page",
     unitId: q.data?.unit.id,
     topicId,
   });
@@ -37,11 +42,12 @@ export function TopicPage() {
   if (q.error || !q.data) return <ErrorNote className="m-6" error={q.error} />;
   const d = q.data;
   const t = d.topic;
+  const reasons = d.progress && d.progress.state !== "not_started" ? d.progress.reasons : [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: `/units/${d.unit.id}`, label: `${d.unit.shortCode} ${d.unit.name}` }}
+        back={{ to: `/units/${d.unit.id}`, label: `${d.unit.shortCode} topics` }}
         title={
           <span>
             <span className="mr-2 font-mono text-lg text-slate-500">{t.code}</span>
@@ -51,25 +57,29 @@ export function TopicPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <MasteryChip state={d.progress?.state} />
-            {d.parent && (
-              <span>
-                in {d.parent.code} {d.parent.title}
-              </span>
+            {d.progress?.recentAccuracy != null && <span>{pct(d.progress.recentAccuracy)} recent accuracy</span>}
+            {reasons.length > 0 && (
+              <button type="button" aria-expanded={why} className="touch-target text-indigo-700 underline dark:text-indigo-300" onClick={() => setWhy((v) => !v)}>
+                Why?
+              </button>
             )}
-            {d.progress?.recentAccuracy != null && <span>· {pct(d.progress.recentAccuracy)} recent accuracy</span>}
+            {d.parent && (
+              <Link to={`/topics/${encodeURIComponent(d.parent.id)}`} className="hover:underline">
+                Part of {d.parent.code} {d.parent.title}
+              </Link>
+            )}
           </span>
         }
         actions={
-          <Button icon={<Sparkles className="size-4" />} onClick={() => askTutor({ unitId: d.unit.id, topicId: t.id }, { title: `${d.unit.shortCode} ${t.code} ${t.title}` })}>
-            Ask tutor about this topic
+          <Button variant="ghost" icon={<Sparkles className="size-4" />} onClick={() => askTutor({ unitId: d.unit.id, topicId: t.id }, { title: `${d.unit.shortCode} ${t.code} ${t.title}` })}>
+            Ask the tutor
           </Button>
         }
       />
 
-      {d.progress && d.progress.reasons.length > 0 && (
+      {why && reasons.length > 0 && (
         <Notice tone="info" className="mb-4">
-          <span className="font-semibold">Why this state: </span>
-          {d.progress.reasons.join(" ")}
+          {reasons.join(" ")}
         </Notice>
       )}
       {t.toConfirm && <Notice tone="warning" className="mb-4">This topic has not yet been confirmed against the official specification. Check it in your copy before relying on it.</Notice>}
@@ -78,49 +88,78 @@ export function TopicPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { value: "lesson", label: "Lesson" },
-          { value: "spec", label: "Specification" },
-          { value: "practice", label: "Practice", count: d.questionCount },
+          { value: "sheet", label: "Cheat sheet" },
+          { value: "questions", label: "Questions", count: d.questionCount },
           { value: "cards", label: "Flashcards", count: d.flashcardCount },
-          { value: "notes", label: "Notes", count: d.notes.length },
-          { value: "mistakes", label: "Mistakes", count: d.mistakes.length },
         ]}
       />
 
-      {tab === "lesson" && <LessonTab d={d} />}
-      {tab === "spec" && <SpecTab d={d} />}
-      {tab === "practice" && <PracticeTab d={d} />}
+      {tab === "sheet" && <SheetTab d={d} onPractise={() => setTab("questions")} />}
+      {tab === "questions" && <QuestionsTab d={d} />}
       {tab === "cards" && <CardsTab d={d} />}
-      {tab === "notes" && <NotesTab d={d} />}
-      {tab === "mistakes" && <MistakesTab d={d} />}
+    </div>
+  );
+}
 
+/** What to know, with the lesson, notes and old chats folded away underneath. */
+function SheetTab({ d, onPractise }: { d: TopicDetail; onPractise: () => void }) {
+  const sheets = useSheets(d.unit.id, d.topic.code);
+  if (!sheets) return <PageLoading />;
+  return (
+    <div className="space-y-4">
+      {sheets.length > 0 ? <CheatSheets sheets={sheets} /> : <SpecPoints d={d} />}
+      <div className="flex justify-end">
+        <Button size="lg" variant="primary" icon={<ClipboardList className="size-4" />} onClick={onPractise}>
+          Practise questions
+        </Button>
+      </div>
+      {sheets.length > 0 && (
+        <Disclosure title={d.children.length ? "Subtopics" : "Specification points"} count={d.children.length || d.topic.points.length}>
+          <SpecPoints d={d} />
+        </Disclosure>
+      )}
+      {d.topic.kind !== "option" && (
+        <Disclosure title="Full lesson" hint={d.lesson ? "Written by Claude" : "Claude can write one"}>
+          <Lesson d={d} />
+        </Disclosure>
+      )}
+      <Disclosure title="My notes" count={d.notes.length}>
+        <NotesTab d={d} />
+      </Disclosure>
       {d.conversations.length > 0 && (
-        <Card title="Tutor conversations about this topic" className="mt-6">
-          <ul className="space-y-1">
-            {d.conversations.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                  onClick={() => {
-                    setConversationId(c.id);
-                    setTutorOpen(true);
-                  }}
-                >
-                  <MessageSquare className="size-4 text-slate-400" aria-hidden />
-                  <span className="flex-1 truncate">{c.title}</span>
-                  <span className="text-xs text-slate-500">{relative(c.updatedAt)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <Disclosure title="Tutor chats about this topic" count={d.conversations.length}>
+          <Conversations d={d} />
+        </Disclosure>
       )}
     </div>
   );
 }
 
-function LessonTab({ d }: { d: TopicDetail }) {
+function Conversations({ d }: { d: TopicDetail }) {
+  const { setConversationId, setTutorOpen } = useUi();
+  return (
+    <ul className="space-y-1">
+      {d.conversations.map((c) => (
+        <li key={c.id}>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+            onClick={() => {
+              setConversationId(c.id);
+              setTutorOpen(true);
+            }}
+          >
+            <MessageSquare className="size-4 text-slate-400" aria-hidden />
+            <span className="flex-1 truncate">{c.title}</span>
+            <span className="text-xs text-slate-500">{relative(c.updatedAt)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Lesson({ d }: { d: TopicDetail }) {
   const qc = useQueryClient();
   const refresh = useRefreshStudyData();
   const { ready, status } = useAiReady();
@@ -164,7 +203,7 @@ function LessonTab({ d }: { d: TopicDetail }) {
         title="No lesson for this topic yet"
         action={
           <div className="flex flex-col items-center gap-2">
-            <Button variant="primary" icon={<Sparkles className="size-4" />} disabled={!ready} loading={generate.isPending} onClick={() => generate.mutate(false)}>
+            <Button icon={<Sparkles className="size-4" />} disabled={!ready} loading={generate.isPending} onClick={() => generate.mutate(false)}>
               Write a lesson with Claude
             </Button>
             {generate.isPending && <span className="text-xs text-slate-500">This takes up to a minute.</span>}
@@ -182,7 +221,7 @@ function LessonTab({ d }: { d: TopicDetail }) {
     <div className="space-y-5">
       <LessonView lesson={d.lesson} />
       <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-        <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={complete.isPending} onClick={() => complete.mutate()}>
+        <Button icon={<CheckCircle2 className="size-4" />} loading={complete.isPending} onClick={() => complete.mutate()}>
           I have worked through this lesson
         </Button>
         <Button icon={<RefreshCw className="size-4" />} onClick={() => setShowRegen((s) => !s)} disabled={!ready}>
@@ -201,7 +240,7 @@ function LessonTab({ d }: { d: TopicDetail }) {
             {(id) => <Textarea id={id} rows={2} value={request} onChange={(e) => setRequest(e.target.value)} />}
           </Field>
           <div className="mt-3 flex gap-2">
-            <Button variant="primary" loading={generate.isPending} onClick={() => generate.mutate(true)}>
+            <Button loading={generate.isPending} onClick={() => generate.mutate(true)}>
               Rewrite
             </Button>
             <Button variant="ghost" onClick={() => setShowRegen(false)}>
@@ -215,10 +254,10 @@ function LessonTab({ d }: { d: TopicDetail }) {
   );
 }
 
-function SpecTab({ d }: { d: TopicDetail }) {
+function SpecPoints({ d }: { d: TopicDetail }) {
   const t = d.topic;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {t.summary && <p className="text-slate-700 dark:text-slate-300">{t.summary}</p>}
       {t.points.length > 0 && (
         <Card title="What you need to know">
@@ -270,36 +309,6 @@ function SpecTab({ d }: { d: TopicDetail }) {
   );
 }
 
-function PracticeTab({ d }: { d: TopicDetail }) {
-  const [practice, setPractice] = useState(false);
-  const [generate, setGenerate] = useState(false);
-  const { ready } = useAiReady();
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-600 dark:text-slate-400">
-        {d.questionCount} question{d.questionCount === 1 ? "" : "s"} in the bank for this topic{d.children.length ? " and its subtopics" : ""}.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" icon={<ClipboardList className="size-4" />} disabled={!d.questionCount} onClick={() => setPractice(true)}>
-          Practise this topic
-        </Button>
-        <Button icon={<Sparkles className="size-4" />} disabled={!ready} onClick={() => setGenerate(true)}>
-          Generate questions
-        </Button>
-        <LinkButton to={`/questions?unitId=${d.unit.id}&topicId=${encodeURIComponent(d.topic.id)}`}>See them in the question bank</LinkButton>
-      </div>
-      {!d.questionCount && (
-        <Notice tone="info">
-          No questions yet. Upload a past paper under <Link to="/papers" className="underline">Past papers</Link> and index it, or generate practice questions with Claude.
-        </Notice>
-      )}
-      <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
-      <PracticeDialog open={practice} onClose={() => setPractice(false)} preset={{ unitIds: [d.unit.id], topicIds: [d.topic.id], count: 4 }} />
-      <GenerateDialog open={generate} onClose={() => setGenerate(false)} unitId={d.unit.id} topicIds={[d.topic.id]} />
-    </div>
-  );
-}
-
 function CardsTab({ d }: { d: TopicDetail }) {
   const qc = useQueryClient();
   const [editor, setEditor] = useState(false);
@@ -310,22 +319,31 @@ function CardsTab({ d }: { d: TopicDetail }) {
   const hasFormulas = d.topic.formulas.length > 0 || d.children.some((c) => c.formulas.length > 0);
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600 dark:text-slate-400">
-        {d.flashcardCount} card{d.flashcardCount === 1 ? "" : "s"} for this topic. Cards are also added when you complete a lesson and when marking finds missing knowledge.
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-400">
+          {plural(d.flashcardCount, "card")} on this topic. More are added when you finish a lesson and when marking finds a gap.
+        </p>
+        {d.flashcardCount > 0 ? (
+          <LinkButton size="lg" variant="primary" to={`/flashcards/review?kind=topic&topicIds=${encodeURIComponent(d.topic.id)}`} icon={<Layers className="size-4" />}>
+            Review this topic
+          </LinkButton>
+        ) : (
+          <Button size="lg" variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditor(true)}>
+            New card
+          </Button>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <LinkButton variant="primary" to={`/flashcards/review?kind=topic&topicIds=${encodeURIComponent(d.topic.id)}`} icon={<Layers className="size-4" />}>
-          Review this topic
-        </LinkButton>
-        <Button icon={<Plus className="size-4" />} onClick={() => setEditor(true)}>
-          New card
-        </Button>
+        {d.flashcardCount > 0 && (
+          <Button icon={<Plus className="size-4" />} onClick={() => setEditor(true)}>
+            New card
+          </Button>
+        )}
         {hasFormulas && (
           <Button loading={formula.isPending} onClick={() => formula.mutate()}>
             Add formula cards
           </Button>
         )}
-        <LinkButton to={`/flashcards?unitId=${d.unit.id}&topicId=${encodeURIComponent(d.topic.id)}`}>Browse cards</LinkButton>
       </div>
       {formula.data && (
         <Notice tone="success">
@@ -381,7 +399,7 @@ function NotesTab({ d }: { d: TopicDetail }) {
           </div>
           {preview ? <Markdown className="min-h-40 rounded-xl border border-slate-200 p-3 dark:border-slate-700">{body || "_Empty_"}</Markdown> : <Textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Note" placeholder="Markdown, with $...$ for maths" />}
           <div className="flex gap-2">
-            <Button variant="primary" loading={save.isPending} disabled={!title.trim()} onClick={() => save.mutate()}>
+            <Button loading={save.isPending} disabled={!title.trim()} onClick={() => save.mutate()}>
               Save note
             </Button>
             <Button variant="ghost" onClick={() => setEditing(null)}>
@@ -422,7 +440,7 @@ function NotesTab({ d }: { d: TopicDetail }) {
   );
 }
 
-function MistakesTab({ d }: { d: TopicDetail }) {
+export function MistakesTab({ d }: { d: TopicDetail }) {
   const qc = useQueryClient();
   const toggle = useMutation({
     mutationFn: ({ id, resolved }: { id: string; resolved: boolean }) => api.patch(`/api/mistakes/${id}`, { resolved }),

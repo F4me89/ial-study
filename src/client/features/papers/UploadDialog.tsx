@@ -11,7 +11,6 @@ import { Button, Checkbox, ErrorNote, Field, Input, Modal, Select, Textarea } fr
 import { LOCAL } from "../../lib/mode";
 
 const MAX_BYTES = 80 * 1024 * 1024;
-const UNIT_REQUIRED: ResourceKind[] = ["question_paper", "mark_scheme", "examiner_report"];
 
 export interface UploadPreset {
   kind?: ResourceKind;
@@ -106,7 +105,7 @@ export function UploadDialog({ open, onClose, preset, onUploaded }: { open: bool
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" icon={<Upload className="size-4" />} disabled={!file || (UNIT_REQUIRED.includes(kind) && !unitId)} loading={upload.isPending} onClick={() => upload.mutate()}>
+          <Button variant="primary" icon={<Upload className="size-4" />} disabled={!file || !unitId} loading={upload.isPending} onClick={() => upload.mutate()}>
             Upload
           </Button>
         </>
@@ -129,7 +128,7 @@ export function UploadDialog({ open, onClose, preset, onUploaded }: { open: bool
               </Select>
             )}
           </Field>
-          <Field label="Unit" hint={kind === "question_paper" || kind === "mark_scheme" ? "Needed to index the questions." : undefined}>
+          <Field label="Unit" hint="The document is filed under this unit.">
             {(id) => (
               <Select id={id} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">Choose a unit</option>

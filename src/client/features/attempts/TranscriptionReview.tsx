@@ -20,7 +20,19 @@ interface Line {
  * unsure of are marked, and its questions must be answered. Nothing is guessed: what is confirmed
  * here is exactly what gets marked. The handwriting itself is never changed.
  */
-export function TranscriptionReview({ attemptId, transcription, confirmed, onConfirmed }: { attemptId: string; transcription: Transcription; confirmed: boolean; onConfirmed: () => void }) {
+export function TranscriptionReview({
+  attemptId,
+  transcription,
+  confirmed,
+  confirmLabel = "This is what I wrote",
+  onConfirmed,
+}: {
+  attemptId: string;
+  transcription: Transcription;
+  confirmed: boolean;
+  confirmLabel?: string;
+  onConfirmed: () => void;
+}) {
   const [editing, setEditing] = useState(!confirmed);
   const [lines, setLines] = useState<Line[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -140,7 +152,7 @@ export function TranscriptionReview({ attemptId, transcription, confirmed, onCon
           </Button>
         )}
         <Button variant="primary" loading={save.isPending} disabled={!lines.some((l) => l.text.trim())} onClick={() => save.mutate()}>
-          This is what I wrote
+          {confirmLabel}
         </Button>
       </div>
       <ErrorNote error={save.error} className="mt-2" />

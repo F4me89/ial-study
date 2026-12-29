@@ -110,7 +110,7 @@ export function GenerateDialog({ open, onClose, unitId: initialUnit, topicIds: i
             <Field label="Difficulty">
               {(id) => (
                 <Select id={id} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                  <option value="">Mixed</option>
+                  <option value="">A range</option>
                   <option value="1">1 · routine</option>
                   <option value="2">2</option>
                   <option value="3">3 · typical exam question</option>

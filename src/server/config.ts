@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { EFFORT_LEVELS, type EffortLevel } from "@shared/constants";
+import { DEFAULT_STRONG_MODEL, EFFORT_LEVELS, type EffortLevel } from "@shared/constants";
 
 // Loads .env (if present) and exposes typed configuration. The API key is read here and only
 // ever used server-side.
@@ -29,9 +29,11 @@ export interface AppConfig {
   model: string;
   /** The model that marks answers. null: the same model as everything else. */
   markingModel: string | null;
+  /** The stronger model behind the "Re-mark" button. */
+  strongModel: string;
   /** "off": a declined request stays declined. "default": opt in to Anthropic's server-side fallback. */
   refusalFallback: "off" | "default";
-  efforts: { tutor: EffortLevel; marking: EffortLevel; transcription: EffortLevel; generation: EffortLevel; light: EffortLevel };
+  efforts: { tutor: EffortLevel; marking: EffortLevel; remark: EffortLevel; transcription: EffortLevel; generation: EffortLevel; light: EffortLevel };
   backupIntervalHours: number;
   backupKeep: number;
   /** Where the student adds the API key, for messages when it is missing. */
@@ -57,10 +59,12 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
     model: process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
     markingModel: process.env.CLAUDE_MARKING_MODEL?.trim() || null,
+    strongModel: process.env.CLAUDE_STRONG_MODEL?.trim() || DEFAULT_STRONG_MODEL,
     refusalFallback: process.env.AI_REFUSAL_FALLBACK === "default" ? "default" : "off",
     efforts: {
       tutor: effort("AI_EFFORT_TUTOR", "medium"),
-      marking: effort("AI_EFFORT_MARKING", "high"),
+      marking: effort("AI_EFFORT_MARKING", "medium"),
+      remark: effort("AI_EFFORT_REMARK", "high"),
       transcription: effort("AI_EFFORT_TRANSCRIPTION", "medium"),
       generation: effort("AI_EFFORT_GENERATION", "high"),
       light: effort("AI_EFFORT_LIGHT", "low"),

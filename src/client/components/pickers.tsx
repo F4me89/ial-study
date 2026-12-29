@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "../lib/api";
-import type { CurriculumSubject, CurriculumUnit, UnitDetail, UnitTopic } from "../lib/types";
+import type { CurriculumUnit, UnitDetail, UnitTopic } from "../lib/types";
 import { LevelBadge, MasteryChip, SubjectDot } from "./badges";
 import { Spinner } from "./ui";
 
@@ -32,30 +32,6 @@ export function UnitChips({ units, selected, onChange, single }: { units: Curric
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** Subject chooser for the session set-up, with a "mixed" choice across subjects. */
-export function SubjectChips({ subjects, value, onChange }: { subjects: CurriculumSubject[]; value: string; onChange: (id: string) => void }) {
-  const options = [...subjects.map((s) => ({ id: s.id, name: s.name })), { id: "mixed", name: "Mixed" }];
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          aria-pressed={value === s.id}
-          onClick={() => onChange(s.id)}
-          className={clsx(
-            "flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium touch-target",
-            value === s.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
-          )}
-        >
-          {s.id !== "mixed" && <SubjectDot subjectId={s.id} className={value === s.id ? "ring-2 ring-white" : ""} />}
-          {s.name}
-        </button>
-      ))}
     </div>
   );
 }
@@ -122,4 +98,30 @@ function TopicTree({ topics, selected, onChange }: { topics: UnitTopic[]; select
         );
       });
   return <div>{render(null, 0)}</div>;
+}
+
+/** One unit at a time: a row of the student's units, with the current one marked. */
+export function UnitTabs({ units, value, onChange, label = "Unit" }: { units: CurriculumUnit[]; value: string | null; onChange: (id: string) => void; label?: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {units.map((u) => (
+        <button
+          key={u.id}
+          type="button"
+          role="radio"
+          aria-checked={u.id === value}
+          aria-label={`${u.shortCode} ${u.name}`}
+          onClick={() => onChange(u.id)}
+          className={clsx(
+            "touch-target h-10 rounded-xl border px-4 text-sm font-semibold transition-colors",
+            u.id === value
+              ? "border-indigo-600 bg-indigo-600 text-white"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800",
+          )}
+        >
+          {u.shortCode}
+        </button>
+      ))}
+    </div>
+  );
 }

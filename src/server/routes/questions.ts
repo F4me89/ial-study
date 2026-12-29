@@ -5,10 +5,11 @@ import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
 import { attempts, questions, resources, units } from "../db/schema";
 import { newId } from "../lib/ids";
-import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, updateQuestion } from "../services/questions";
+import { getQuestion, insertQuestion, listQuestions, QUESTION_STATUS_FILTERS, seriesRank, topicFiles, updateQuestion } from "../services/questions";
 import { catalogueInfo } from "../services/catalogue";
-import { generateQuestions, indexResource } from "../ai/features";
+import { generateQuestions, indexResource, writeExaminerTips } from "../ai/features";
 import { logEvent } from "../services/events";
+import { requireSubject, scopeSubject } from "../services/subjectScope";
 import { QUESTION_SOURCES, RESOURCE_KINDS, SERIES } from "@shared/constants";
 
 const optionalInt = z.coerce.number().int().optional();
@@ -45,14 +46,28 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
         status: z.enum(QUESTION_STATUS_FILTERS).optional(),
         includeArchived: boolish.optional(),
         allOptions: boolish.optional(),
+        sort: z.enum(["year", "marks"]).optional(),
         limit: optionalInt,
         offset: optionalInt,
       }),
     );
+    // A paper's own questions need no subject. Every other list covers one subject.
+    if (q.resourceId) scopeSubject(db, q);
+    else requireSubject(db, q);
     return listQuestions(db, q);
   });
 
+  app.get("/api/topics/:id/files", async (req) => {
+    const { id } = params(req, idParam);
+    return { files: await Promise.all(topicFiles(db, id).map(async (f) => ({ ...f, stored: await storage.isStored(f.id) }))) };
+  });
+
   app.get("/api/questions/:id", async (req) => getQuestion(db, params(req, idParam).id));
+
+  app.post("/api/questions/:id/examiner-tips", async (req) => {
+    const row = await writeExaminerTips(db, ai, storage, params(req, idParam).id);
+    return { ...row.tips, model: row.model };
+  });
 
   app.post("/api/questions", async (req) => {
     const input = body(
@@ -146,7 +161,8 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
   });
 
   app.get("/api/resources", async (req) => {
-    const q = query(req, z.object({ unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional(), studyOnly: boolish.optional() }));
+    const q = query(req, z.object({ subjectId: z.string().optional(), unitId: z.string().optional(), kind: z.enum(RESOURCE_KINDS).optional(), studyOnly: boolish.optional() }));
+    const subjectId = requireSubject(db, q);
     return db
       .select({
         r: resources,
@@ -161,7 +177,8 @@ export function registerQuestionRoutes(app: FastifyInstance, { db, ai, storage }
       .leftJoin(units, eq(units.id, resources.unitId))
       .where(
         and(
-          q.unitId ? eq(resources.unitId, q.unitId) : undefined,
+          // A document never filed under a unit shows in every subject, so it can be found and filed.
+          q.unitId ? eq(resources.unitId, q.unitId) : sql`(${resources.unitId} is null or ${units.subjectId} = ${subjectId})`,
           // Booklets have their own page and are listed under their topics.
           q.kind ? eq(resources.kind, q.kind) : ne(resources.kind, "booklet"),
           // Units the student studies, plus documents not tied to a unit.

@@ -1,28 +1,26 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { BookOpen, FileText, GraduationCap, History, Layers, LayoutDashboard, Library, LogOut, Menu, Settings, Sparkles, TrendingUp, X } from "lucide-react";
+import { BookOpen, FileText, GraduationCap, House, Layers, LogOut, Menu, Settings, Sparkles, TrendingUp, X } from "lucide-react";
 import { api } from "../lib/api";
 import { signOut as endSession } from "../lib/account";
 import { useUi } from "../lib/store";
-import { useAiStatus } from "../lib/queries";
+import { useAiStatus, useSettings, useSubject, useUnitLookup } from "../lib/queries";
 import type { SessionActivity } from "../lib/types";
 import { LEARNING_MODE_LABELS, type LearningMode } from "@shared/constants";
+import { ChooseSubject, SubjectSwitcher } from "./SubjectSwitcher";
 import { SyncIndicator } from "./SyncIndicator";
 import { TutorPanel } from "./TutorPanel";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, PageLoading } from "./ui";
 import { LOCAL } from "../lib/mode";
 
 const NAV = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/subjects", label: "Subjects", icon: BookOpen },
-  { to: "/questions", label: "Question bank", icon: Library },
-  { to: "/papers", label: "Past papers", icon: FileText },
-  { to: "/flashcards", label: "Flashcards", icon: Layers },
-  { to: "/progress", label: "Progress", icon: TrendingUp },
-  { to: "/history", label: "Learning history", icon: History },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/", label: "Home", icon: House, here: /^\/$/ },
+  { to: "/topics", label: "Topics", icon: BookOpen, here: /^\/(topics|units|questions|booklets)(\/|$)/ },
+  { to: "/papers", label: "Papers", icon: FileText, here: /^\/papers(\/|$)/ },
+  { to: "/flashcards", label: "Flashcards", icon: Layers, here: /^\/flashcards(\/|$)/ },
+  { to: "/progress", label: "Progress", icon: TrendingUp, here: /^\/(progress|attempts)(\/|$)/ },
 ];
 
 function useWide(min: number) {
@@ -36,12 +34,41 @@ function useWide(min: number) {
   return wide;
 }
 
+/** Pages that cover a whole subject, so they need one to be chosen first. */
+const SUBJECT_PAGES = /^\/(|topics|questions|papers|flashcards(\/review)?|progress(\/history)?)\/?$/;
+
+/**
+ * Keeps the subject in step with the page. A page about something in another subject (a link, the
+ * back button) switches the app to that subject, so the two are never mixed. A device that has no
+ * subject yet takes the one saved in the student's settings.
+ */
+function useSubjectSync() {
+  const { subjectId, setSubject, screen } = useUi();
+  const units = useUnitLookup();
+  const { data } = useSubject();
+  const settings = useSettings();
+  const saved = settings.data?.["study.subject"];
+  const pageSubject = screen.unitId ? units.get(screen.unitId)?.subjectId : screen.subjectId;
+  useEffect(() => {
+    if (pageSubject && pageSubject !== subjectId) setSubject(pageSubject, { keepScreen: true });
+    // Only when the page changes: choosing another subject leaves the page first.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, pageSubject]);
+  useEffect(() => {
+    if (!subjectId && saved) setSubject(saved, { keepScreen: true });
+  }, [subjectId, saved, setSubject]);
+  const known = !data || data.subjects.some((s) => s.id === subjectId);
+  return { chosen: Boolean(subjectId) && known, loading: !subjectId && settings.isLoading };
+}
+
 export function AppShell({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
   const { tutorOpen, toggleTutor, focusMode } = useUi();
   const [drawer, setDrawer] = useState(false);
   const location = useLocation();
   const dockTutor = useWide(1280);
   const ai = useAiStatus();
+  const subject = useSubjectSync();
+  const needsSubject = !subject.chosen && SUBJECT_PAGES.test(location.pathname);
 
   useEffect(() => setDrawer(false), [location.pathname]);
   const writing = /^\/workspace\/[^/]+\/?$/.test(location.pathname);
@@ -55,21 +82,19 @@ export function AppShell({ username, onSignedOut }: { username: string; onSigned
   const nav = (compact: boolean) => (
     <nav className="flex flex-col gap-0.5" aria-label="Main">
       {NAV.map((n) => (
-        <NavLink
+        <Link
           key={n.to}
           to={n.to}
-          end={n.end}
-          className={({ isActive }) =>
-            clsx(
-              "flex items-center rounded-xl font-medium transition-colors",
-              compact ? "flex-col gap-0.5 px-1 py-2 text-[10px]" : "h-10 gap-3 px-3 text-sm",
-              isActive ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
-            )
-          }
+          aria-current={n.here.test(location.pathname) ? "page" : undefined}
+          className={clsx(
+            "touch-target flex items-center rounded-xl font-medium transition-colors",
+            compact ? "flex-col gap-1 px-1 py-2.5 text-[11px]" : "h-11 gap-3 px-3 text-sm",
+            n.here.test(location.pathname) ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
+          )}
         >
-          <n.icon className={compact ? "size-5" : "size-[18px]"} aria-hidden />
+          <n.icon className={compact ? "size-6" : "size-[18px]"} aria-hidden />
           <span className={compact ? "text-center leading-tight" : ""}>{n.label}</span>
-        </NavLink>
+        </Link>
       ))}
     </nav>
   );
@@ -116,16 +141,26 @@ export function AppShell({ username, onSignedOut }: { username: string; onSigned
             <IconButton label="Menu" className="md:hidden" onClick={() => setDrawer(true)}>
               <Menu className="size-5" />
             </IconButton>
+            <SubjectSwitcher compact />
             <SessionBar />
             <div className="flex-1" />
             <SyncIndicator />
             <Button variant={tutorOpen ? "primary" : "secondary"} size="md" icon={<Sparkles className="size-4" />} onClick={toggleTutor} aria-pressed={tutorOpen}>
               Tutor
             </Button>
+            <Link
+              to="/settings"
+              aria-label="Settings"
+              title="Settings"
+              aria-current={location.pathname === "/settings" ? "page" : undefined}
+              className={clsx("touch-target flex size-10 shrink-0 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800", location.pathname === "/settings" ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" : "text-slate-600 dark:text-slate-300")}
+            >
+              <Settings className="size-5" aria-hidden />
+            </Link>
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-y-auto" id="main">
-          <Outlet />
+          {needsSubject ? subject.loading ? <PageLoading /> : <ChooseSubject /> : <Outlet />}
         </main>
       </div>
 
@@ -197,7 +232,7 @@ function SessionBar() {
           setSessionId(null);
           void qc.invalidateQueries({ queryKey: ["dashboard"] });
         }}
-        title="Stop showing this session here. It stays open on the dashboard."
+        title="Stop showing this session here. It stays open on Home."
       >
         Hide
       </button>

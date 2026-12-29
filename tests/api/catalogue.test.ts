@@ -50,7 +50,7 @@ describe("Pearson catalogue", () => {
     expect(qp.examinerReportId).toBeTruthy();
     const info = await t.req<any>("GET", "/api/catalogue");
     expect(info.body).toMatchObject({ version: "test", locked: [{ unit: "WMA11", series: "June", year: 2026 }] });
-    const study = await t.req<any[]>("GET", "/api/resources?studyOnly=1");
+    const study = await t.req<any[]>("GET", "/api/resources?subjectId=mathematics&studyOnly=1");
     expect(study.body.some((r: any) => r.unitId === "WMA11")).toBe(true);
   });
 
@@ -85,7 +85,7 @@ describe("Pearson catalogue", () => {
     expect(detail.body.examinerReport).toMatchObject({ pageStart: n.er![0], pageEnd: n.er![1] });
   });
 
-  it("marks a typed answer against the paper, the mark scheme and the examiner report", async () => {
+  it("marks a typed answer against the paper and the mark scheme", async () => {
     const list = await t.req<any>("GET", "/api/questions?unitId=WMA11&source=official&limit=200");
     const n = maths.questions.find((q) => q.er && q.ms)!;
     const row = list.body.questions.find((q: any) => q.questionNumber === n.n);
@@ -111,11 +111,36 @@ describe("Pearson catalogue", () => {
     const before = t.fake.calls.length;
     const res = await t.req<any>("POST", `/api/attempts/${typed.body.id}/mark`);
     expect(res.status).toBe(200);
-    const call = t.fake.calls.slice(before).find((c) => JSON.stringify(c.params).includes("Examiner report on question"));
+    const call = t.fake.calls.slice(before).find((c) => JSON.stringify(c.params).includes("Mark scheme pages"));
     expect(call).toBeDefined();
     const titles = ((call!.params.messages as any[])[0].content as any[]).filter((b) => b.type === "document").map((b) => b.title);
-    expect(titles).toEqual([expect.stringMatching(/^Question /), expect.stringMatching(/^Mark scheme pages/), expect.stringMatching(/^Examiner report on question/)]);
+    expect(titles).toEqual([expect.stringMatching(/^Question /), expect.stringMatching(/^Mark scheme pages/)]);
     expect(res.body.markingBasis ?? res.body.basis ?? "official").toBe("official");
+  });
+
+  it("lists a topic's official questions by year and marks, with the PDFs they need", async () => {
+    // A question that covers two topics is listed under both, and counted in both.
+    const n = maths.questions.find((q) => q.topic && q.extra?.length && q.ms)!;
+    for (const topicId of [n.topic!, n.extra![0]]) {
+      const url = `/api/questions?topicId=${encodeURIComponent(topicId)}&source=official`;
+      const byYear = (await t.req<any>("GET", `${url}&sort=year`)).body;
+      expect(byYear.questions.map((q: any) => q.questionNumber)).toContain(n.n);
+      expect((await t.req<any>("GET", `/api/topics/${encodeURIComponent(topicId)}`)).body.questionCount).toBe(byYear.total);
+      expect((await t.req<any>("GET", "/api/units/WMA11")).body.topics.find((x: any) => x.id === topicId).questionCount).toBe(byYear.total);
+    }
+    const parent = encodeURIComponent(n.topic!.split(".")[0]);
+    const marks = async (sort: string) => (await t.req<any>("GET", `/api/questions?topicId=${parent}&source=official&sort=${sort}`)).body.questions.map((q: any) => q.marks);
+    const up = await marks("year");
+    expect(up.length).toBeGreaterThan(1);
+    expect(up).toEqual([...up].sort((a, b) => a - b));
+    expect(await marks("marks")).toEqual([...up].sort((a, b) => b - a));
+
+    const { files } = (await t.req<any>("GET", `/api/topics/${parent}/files`)).body;
+    // The question paper and the mark scheme. The examiner report is not needed offline.
+    expect(files).toHaveLength(2);
+    expect(files.every((f: any) => f.size > 0)).toBe(true);
+    for (const f of files) await t.req("POST", `/api/files/${f.id}/download`);
+    expect((await t.req<any>("GET", `/api/topics/${parent}/files`)).body.files.every((f: any) => f.stored)).toBe(true);
   });
 
   it("gives Decision Mathematics questions their answer book pages to write on", async () => {

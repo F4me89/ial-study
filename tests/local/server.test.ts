@@ -189,3 +189,24 @@ describe("iPad-only server", () => {
     server.close();
   });
 });
+
+describe("saving to the device", () => {
+  it("tries again when a save fails, so nothing is lost silently", async () => {
+    const persistence = memoryPersistence();
+    const server = await startLocalServer({ persistence, kv: memoryKv(), fontLoader, catalogue: false });
+    const real = persistence.saveDb;
+    let fail = true;
+    let saved = 0;
+    persistence.saveDb = async (bytes: Uint8Array) => {
+      if (fail) throw new Error("Storage is full");
+      saved++;
+      return real(bytes);
+    };
+    await call(server, "POST", "/api/documents", { kind: "notebook", title: "Rough work" }).catch(() => undefined);
+    await expect(server.save()).rejects.toThrow("Storage is full");
+    fail = false;
+    await server.save();
+    expect(saved).toBe(1);
+    server.close();
+  });
+});

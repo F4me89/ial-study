@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CheckCircle2, Download, HardDrive, KeyRound, ShieldCheck, XCircle } from "lucide-react";
-import { api } from "../../lib/api";
-import { useAiStatus, useSettings } from "../../lib/queries";
+import { api, qs } from "../../lib/api";
+import { useAiStatus, useSettings, useSubject } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { queueCount, requestPersistentStorage, storageEstimate } from "../../lib/db";
 import { flush, useSync } from "../../lib/sync";
-import { bytes, fmtDateTime, fmtNum, relative } from "../../lib/format";
-import type { AiStatus, BackupInfo, ModelCheck, Settings, UsageRow } from "../../lib/types";
-import { Button, Card, ErrorNote, Field, Input, PageHeader, PageLoading, Segmented, Select, Toggle } from "../../components/ui";
+import { bytes, fmtDate, fmtDateTime, fmtNum, plural, relative, usd } from "../../lib/format";
+import type { AiCosts, AiStatus, BackupInfo, ModelCheck, Settings } from "../../lib/types";
+import { Button, Card, Disclosure, ErrorNote, Field, Input, PageHeader, PageLoading, Segmented, Select, Toggle } from "../../components/ui";
 import { DEFAULT_PEN_WIDTH, INK_COLORS, PEN_WIDTHS } from "../workspace/presets";
 import { LOCAL } from "../../lib/mode";
 import { LocalAiKey, LocalBackupSection, LocalPearsonSection } from "./LocalSections";
@@ -17,6 +17,8 @@ import { LocalAiKey, LocalBackupSection, LocalPearsonSection } from "./LocalSect
 const FEATURE_LABELS: Record<string, string> = {
   tutor: "Tutor",
   marking: "Marking",
+  remark: "Re-marking",
+  tips: "Examiner tips",
   transcription: "Reading handwriting",
   lesson: "Lessons",
   generation: "Practice questions",
@@ -36,14 +38,15 @@ export function SettingsPage() {
       <ErrorNote error={settings.error} className="mb-4" />
       <div className="space-y-5">
         <AiSection />
+        <CostSection />
         {LOCAL && <LocalPearsonSection />}
         <Preferences settings={settings.data ?? {}} />
-        <Card title="Subjects and units">
+        <Card title="Units, options and exam dates">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Choose which units you take, your History options and exam dates on the Subjects page. Further Pure units and History options marked as unconfirmed should be checked against the specification.
+            Choose which units you take, your History options and exam dates under Topics, with the "Units and exam dates" button. Further Pure units and History options marked as unconfirmed should be checked against the specification.
           </p>
-          <Link to="/subjects" className="mt-2 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-            Open Subjects
+          <Link to="/topics" className="mt-2 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
+            Open Topics
           </Link>
         </Card>
         {LOCAL ? <LocalBackupSection /> : <BackupSection />}
@@ -65,25 +68,12 @@ function CheckLine({ check }: { check: ModelCheck }) {
 function AiSection() {
   const qc = useQueryClient();
   const status = useAiStatus();
-  const usage = useQuery({
-    queryKey: ["ai-usage"],
-    queryFn: () => api.get<UsageRow[]>("/api/ai/usage"),
-  });
   const verify = useMutation({
     mutationFn: () => api.post<AiStatus & { check: ModelCheck }>("/api/ai/verify"),
     onSuccess: (s) => qc.setQueryData(["ai-status"], s),
   });
   const s = status.data;
   const check = s?.check;
-  const totals = (usage.data ?? []).reduce(
-    (t, r) => ({
-      input: t.input + r.inputTokens,
-      output: t.output + r.outputTokens,
-      cached: t.cached + r.cacheReadTokens,
-      requests: t.requests + r.requests,
-    }),
-    { input: 0, output: 0, cached: 0, requests: 0 },
-  );
 
   return (
     <Card title="AI">
@@ -152,12 +142,58 @@ function AiSection() {
             </div>
           )}
           <p className="text-slate-600 dark:text-slate-400">{s.message}</p>
+        </div>
+      )}
+    </Card>
+  );
+}
 
-          <div>
-            <h3 className="mb-2 font-medium">Use in the last 30 days</h3>
-            {usage.data?.length === 0 ? (
-              <p className="text-slate-500">No AI requests yet.</p>
-            ) : (
+/** What the AI has cost since the start of the month, worked out by the app from Anthropic's prices. */
+function CostSection() {
+  const { subject } = useSubject();
+  const now = new Date();
+  const since = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const q = useQuery({
+    queryKey: ["ai-usage", since, subject?.id],
+    queryFn: () => api.get<AiCosts>(`/api/ai/usage${qs({ since, subjectId: subject?.id })}`),
+  });
+  const c = q.data;
+  const month = now.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return (
+    <Card title="What the AI costs">
+      {!c ? (
+        q.error ? <ErrorNote error={q.error} /> : <PageLoading />
+      ) : (
+        <div className="space-y-4 text-sm">
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+              <dt className="text-slate-600 dark:text-slate-400">Total for {month}</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">{usd(c.totalUsd)}</dd>
+              <dd className="text-xs text-slate-500">{plural(c.requests, "request")}, all subjects</dd>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+              <dt className="text-slate-600 dark:text-slate-400">Cost per question marked</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">{c.perAnswer ? usd(c.perAnswer.averageUsd) : "None yet"}</dd>
+              <dd className="text-xs text-slate-500">{c.perAnswer ? `Average of ${plural(c.perAnswer.answers, "answer")} this month, with reading the handwriting` : "Shown after the first answer is marked this month"}</dd>
+            </div>
+          </dl>
+          {c.unpriced.length > 0 && <p className="text-amber-700 dark:text-amber-400">The app does not know the price of {c.unpriced.join(", ")}, so its requests are missing from the total.</p>}
+          {c.questions.length > 0 && (
+            <Disclosure title={`${subject?.name ?? "Your"} questions that cost most`} hint="Everything the AI did for each one, this month">
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {c.questions.map((x) => (
+                  <li key={x.questionId} className="flex items-center gap-3 py-2">
+                    <Link to={`/questions/${x.questionId}`} className="min-w-0 flex-1 truncate underline-offset-2 hover:underline">
+                      {x.unit} · {x.title}
+                    </Link>
+                    <span className="tabular-nums">{usd(x.costUsd)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          )}
+          {c.features.length > 0 && (
+            <Disclosure title="By feature" hint="Requests and tokens">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="text-slate-500">
@@ -165,39 +201,36 @@ function AiSection() {
                       <th className="py-1 pr-3 font-medium">Feature</th>
                       <th className="py-1 pr-3 font-medium">Model</th>
                       <th className="py-1 pr-3 text-right font-medium">Requests</th>
-                      <th className="py-1 pr-3 text-right font-medium">Input tokens</th>
+                      <th className="py-1 pr-3 text-right font-medium">Tokens in</th>
                       <th className="py-1 pr-3 text-right font-medium">From cache</th>
-                      <th className="py-1 text-right font-medium">Output tokens</th>
+                      <th className="py-1 pr-3 text-right font-medium">Tokens out</th>
+                      <th className="py-1 text-right font-medium">Cost</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {usage.data?.map((r) => (
+                    {c.features.map((r) => (
                       <tr key={`${r.feature}:${r.model}`}>
                         <td className="py-1 pr-3">{FEATURE_LABELS[r.feature] ?? r.feature}</td>
                         <td className="py-1 pr-3 font-mono">{r.model}</td>
                         <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(r.requests)}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(r.inputTokens)}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(r.inputTokens + r.cacheWriteTokens)}</td>
                         <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(r.cacheReadTokens)}</td>
-                        <td className="py-1 text-right tabular-nums">{fmtNum(r.outputTokens)}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(r.outputTokens)}</td>
+                        <td className="py-1 text-right tabular-nums">{r.costUsd === null ? "not known" : usd(r.costUsd)}</td>
                       </tr>
                     ))}
-                    {usage.data && usage.data.length > 1 && (
-                      <tr className="font-medium">
-                        <td className="py-1 pr-3" colSpan={2}>
-                          Total
-                        </td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(totals.requests)}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(totals.input)}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{fmtNum(totals.cached)}</td>
-                        <td className="py-1 text-right tabular-nums">{fmtNum(totals.output)}</td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
               </div>
-            )}
-            <ErrorNote error={usage.error} />
-          </div>
+            </Disclosure>
+          )}
+          <p className="text-xs text-slate-500">
+            US dollars before tax, worked out by the app from{" "}
+            <a href={c.prices.source} target="_blank" rel="noreferrer noopener" className="underline">
+              Anthropic's prices
+            </a>{" "}
+            as they were on {fmtDate(c.prices.checked)}. The bill in the Anthropic Console is the one that counts.
+          </p>
         </div>
       )}
     </Card>
@@ -275,7 +308,7 @@ function Preferences({ settings }: { settings: Settings }) {
               />
             )}
           </Field>
-          <Field label="New cards per day" hint="New cards added to the daily review, at most.">
+          <Field label="New cards per day" hint="New cards added to the daily review of each subject, at most.">
             {(id) => (
               <Input
                 id={id}

@@ -1,3 +1,4 @@
+import { SUBJECTS } from "@shared/curriculum";
 import { QUALIFICATION_RULES, STYLE_RULES, unitContext } from "./common";
 
 // The tutor's system prompt. It is built once per conversation and stored with it, so the
@@ -18,7 +19,7 @@ How to teach:
 
 Using the app's records:
 - System messages in this conversation give you the student's current screen and a learning profile computed from their stored results. Base any statement about their progress, weak topics, mistakes or improvement on that data only. If the data does not answer a question, say what is missing.
-- You cannot see the student's handwriting directly. Transcriptions of handwritten work appear in the context when available; treat uncertain parts as uncertain and ask.
+- You see the student's handwriting only when a picture of it is attached to a message. Transcriptions of handwritten work appear in the context when available; treat uncertain parts as uncertain and ask.
 
 Examination conditions:
 - When the context says the student is in a timed or independent examination mode, do not give hints, methods or answers unprompted. If the student explicitly asks for help, remind them once that help means the attempt no longer counts as exam conditions, then help if they confirm.
@@ -27,8 +28,10 @@ Honesty:
 - If you are not sure of a fact, a specification detail or a mark scheme convention, say so.
 - Do not claim to be an examiner and do not present your judgement as official marking.`;
 
-export function buildTutorSystemPrompt(opts: { unitId?: string | null; selectedOption?: string | null }): string {
+export function buildTutorSystemPrompt(opts: { subjectId?: string | null; unitId?: string | null; selectedOption?: string | null }): string {
   const parts = [TUTOR_CORE, QUALIFICATION_RULES, STYLE_RULES];
+  const subject = SUBJECTS.find((s) => s.id === opts.subjectId);
+  if (subject) parts.push(`This conversation is about ${subject.name} only. The student studies one subject at a time in the app, so keep examples, practice and suggestions inside ${subject.name}.`);
   if (opts.unitId) parts.push(`This conversation started in this unit:\n${unitContext(opts.unitId, { selectedOption: opts.selectedOption })}`);
   return parts.join("\n\n");
 }
@@ -38,6 +41,8 @@ export interface TutorTurnContext {
   mode?: string | null;
   examConditions: boolean;
   focusText?: string | null;
+  /** A picture of the student's working comes with this message. Later messages do not carry it. */
+  workingAttached?: boolean;
   profileDigest?: string | null;
   /** The student's preference from Settings. */
   style?: "concise" | "detailed";
@@ -53,6 +58,8 @@ export function renderTurnContext(ctx: TutorTurnContext): string {
   const lines = [`Student's current screen: ${ctx.screen}`];
   if (ctx.mode) lines.push(`Mode: ${ctx.mode}${ctx.examConditions ? " (examination conditions: no unprompted help)" : ""}`);
   if (ctx.style) lines.push(STYLE_PREFERENCE[ctx.style]);
+  if (ctx.workingAttached)
+    lines.push("The picture of the student's working is only attached to this message and will be removed later. Start your reply by saying in one to three lines what you read in it, with the lines of working that matter written out, so the student can correct you and the conversation can go on without the picture.");
   if (ctx.focusText) lines.push("", ctx.focusText);
   if (ctx.profileDigest) lines.push("", ctx.profileDigest);
   return lines.join("\n");

@@ -26,4 +26,6 @@ export const USER_SETTING_KEYS = [
   "ink.defaultColor",
   "ink.defaultWidth",
   "display.theme",
+  /** The subject the app is showing. */
+  "study.subject",
 ] as const;

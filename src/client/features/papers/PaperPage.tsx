@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileCheck2, Link2, Pencil, Play, Plus, Sparkles, Timer, Trash2, Upload } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useAiReady, useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useAiReady, useStudyUnits, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { plural, relative } from "../../lib/format";
 import type { DocumentBundle, Resource, ResourceDetail, ResourceListItem } from "../../lib/types";
@@ -13,6 +13,7 @@ import { PdfView } from "../../components/PdfView";
 import { Button, Card, Checkbox, ConfirmButton, ErrorNote, Field, Input, Modal, Notice, PageHeader, PageLoading, Select, Textarea } from "../../components/ui";
 import { TopicSelect } from "../questions/QuestionEditor";
 import { UploadDialog, type UploadPreset } from "./UploadDialog";
+import { usePaperWork, YourWork } from "./YourWork";
 
 export function PaperPage() {
   const { resourceId = "" } = useParams();
@@ -26,6 +27,7 @@ export function PaperPage() {
   const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ["resource", resourceId], queryFn: () => api.get<ResourceDetail>(`/api/resources/${resourceId}`) });
   const r = q.data?.resource;
+  const work = usePaperWork(resourceId);
   useScreenContext({ screen: r ? `Paper: ${r.title}` : "Paper", unitId: r?.unitId ?? null });
 
   const refresh = () => {
@@ -56,6 +58,8 @@ export function PaperPage() {
   const unit = r.unitId ? units.get(r.unitId) : undefined;
   const isPaper = r.kind === "question_paper";
   const duration = unit?.assessment?.durationMinutes ?? 90;
+  const docs = work.data ?? [];
+  const hasOpen = docs.some((d) => d.status === "in_progress");
   const totalMarks = questions.reduce((s, x) => s + x.marks, 0);
   const fromPearson = Boolean(r.catalogueKey);
   // Catalogue papers come indexed. AI indexing is offered only for the few Pearson PDFs without a text layer.
@@ -64,7 +68,7 @@ export function PaperPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: `/papers${r.unitId ? `?unit=${r.unitId}` : ""}`, label: "Past papers" }}
+        back={{ to: `/papers${r.unitId ? `?unit=${r.unitId}` : ""}`, label: "Papers" }}
         title={r.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -77,7 +81,7 @@ export function PaperPage() {
         }
         actions={
           <>
-            <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
+            <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
               Edit details
             </Button>
             {!fromPearson && (
@@ -91,15 +95,17 @@ export function PaperPage() {
       <ErrorNote error={del.error} className="mb-3" />
       {r.notes && <p className="mb-4 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-400">{r.notes}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0">{file ? <PdfView fileId={file.id} height="80vh" label={file.originalName} /> : <Notice tone="warning">The file for this document is missing.</Notice>}</div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+        <div className="min-w-0 max-lg:order-2 lg:row-span-2">{file ? <PdfView fileId={file.id} height="80vh" label={file.originalName} /> : <Notice tone="warning">The file for this document is missing.</Notice>}</div>
 
-        <div className="space-y-4">
+        {/* Above the paper on a tablet held upright, beside it otherwise. */}
+        <div className="space-y-4 max-lg:order-1">
+          {isPaper && <YourWork docs={docs} />}
           {isPaper && (
-            <Card title="Answer this paper">
+            <Card title={docs.length ? "Start a new copy" : "Answer this paper"}>
               {questions.length === 0 && <p className="mb-3 text-sm text-amber-800 dark:text-amber-300">Index the questions first (below). You can write on the paper without them, but answers can only be marked question by question.</p>}
-              <div className="grid gap-2">
-                <Button variant="primary" icon={<Timer className="size-4" />} loading={start.isPending && start.variables?.mode === "timed"} onClick={() => start.mutate({ mode: "timed", minutes: duration })}>
+              <div className="grid gap-2 sm:max-lg:grid-cols-2">
+                <Button variant={hasOpen ? "secondary" : "primary"} icon={<Timer className="size-4" />} loading={start.isPending && start.variables?.mode === "timed"} onClick={() => start.mutate({ mode: "timed", minutes: duration })}>
                   Timed, {duration} minutes
                 </Button>
                 {(["practice", "tutor_assisted", "independent"] as WorkspaceMode[]).map((m) => (
@@ -111,7 +117,9 @@ export function PaperPage() {
               <ErrorNote error={start.error} className="mt-2" />
             </Card>
           )}
+        </div>
 
+        <div className="space-y-4 max-lg:order-3">
           {isPaper && (
             <Card title="Mark scheme and examiner report">
               <LinkRow
@@ -241,9 +249,10 @@ export function PaperPage() {
 
 function LinkRow({ label, linked, unitId, kind, onLink, onUpload }: { label: string; linked: { id: string; title: string } | null; unitId: string | null; kind: ResourceKind; onLink: (id: string | null) => void; onUpload: () => void }) {
   const [choosing, setChoosing] = useState(false);
+  const subjectId = useSubjectId();
   const options = useQuery({
     queryKey: ["resources", unitId ?? "", kind],
-    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs({ unitId: unitId ?? undefined, kind })}`),
+    queryFn: () => api.get<ResourceListItem[]>(`/api/resources${qs({ ...(unitId ? { unitId } : { subjectId }), kind })}`),
     enabled: choosing,
   });
   return (

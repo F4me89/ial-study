@@ -3,15 +3,15 @@ import { api, expect, LOCAL_TARGET, expectSaved, expectServerStrokes, expectStro
 const OFFLINE_ERRORS = /ERR_INTERNET_DISCONNECTED|Failed to load resource|Failed to fetch/;
 
 test("writing in a notebook: pen, eraser, area clear, undo and reload", async ({ page }) => {
-  await page.goto("/history");
-  await page.getByRole("tab", { name: "Workspaces" }).click();
+  await page.goto("/progress/history");
+  await page.getByRole("radio", { name: "Written work" }).click();
   await page.getByRole("button", { name: "New notebook" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Title").fill("S2 rough work");
-  await dialog.getByLabel("Unit").selectOption("WST02");
+  await dialog.getByLabel("Title").fill("S1 rough work");
+  await dialog.getByLabel("Unit").selectOption("WST01");
   await dialog.getByRole("button", { name: "Create and open" }).click();
   await page.waitForURL(/\/workspace\/[^/]+$/);
-  await expect(page.getByRole("heading", { name: "S2 rough work" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "S1 rough work" })).toBeVisible();
 
   const surface = inkSurface(page, "Page 1");
   await expectStrokes(surface, 0);

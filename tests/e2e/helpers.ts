@@ -15,7 +15,19 @@ export interface ErrorLog {
 
 // Every test fails if the page logs an error, throws, or gets a server error, unless the test
 // says that error is expected.
-export const test = base.extend<{ errors: ErrorLog }>({
+export const test = base.extend<{ errors: ErrorLog; subject: string }>({
+  // The subject the app starts in, as if the student had chosen it before. "" means none yet.
+  subject: ["mathematics", { option: true }],
+  page: async ({ page, subject }, use) => {
+    await page.addInitScript((id) => {
+      try {
+        if (id && !localStorage.getItem("ui.subjectId")) localStorage.setItem("ui.subjectId", id);
+      } catch {
+        // about:blank has no storage
+      }
+    }, subject);
+    await use(page);
+  },
   errors: [
     async ({ page }, use) => {
       const list: string[] = [];

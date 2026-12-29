@@ -21,6 +21,12 @@ export function fmtNum(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+/** Dollars. Small amounts keep three decimals, because one answer costs a cent or two. */
+export function usd(x: number): string {
+  if (x > 0 && x < 0.001) return "under $0.001";
+  return `$${x.toFixed(x > 0 && x < 0.1 ? 3 : 2)}`;
+}
+
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });

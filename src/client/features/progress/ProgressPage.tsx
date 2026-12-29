@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronRight, Info } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useStudyUnits } from "../../lib/queries";
+import { useStudyUnits, useSubjectId } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { daysUntil, fmtDate, pct, plural, relative } from "../../lib/format";
 import type { MistakeListItem, Profile, Recommendation } from "../../lib/types";
@@ -12,6 +12,7 @@ import { MASTERY_RULES } from "@shared/mastery";
 import { MasteryChip, ScorePill, UnitTag } from "../../components/badges";
 import { MasteryBar } from "../../components/MasteryBar";
 import { Button, Card, ErrorNote, PageHeader, PageLoading, Select, Stat } from "../../components/ui";
+import { ProgressTabs } from "./ProgressTabs";
 import { PracticeDialog, type PracticePreset } from "../questions/PracticeDialog";
 
 export function ProgressPage() {
@@ -23,7 +24,8 @@ export function ProgressPage() {
   const [practice, setPractice] = useState<PracticePreset | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   useScreenContext({ screen: "Progress", unitId: unitFilter || null });
-  const q = useQuery({ queryKey: ["profile"], queryFn: () => api.get<Profile>("/api/profile") });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["profile", subjectId], queryFn: () => api.get<Profile>(`/api/profile${qs({ subjectId })}`) });
 
   // Scroll to a section named in the address (for example #mistakes from a recommendation).
   useEffect(() => {
@@ -71,7 +73,7 @@ export function ProgressPage() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <PageHeader
         title="Progress"
-        subtitle="Computed from your marked answers, lessons, flashcard reviews and mistakes. Nothing here is estimated from time spent."
+        subtitle="Worked out from your marked answers, lessons, flashcards and mistakes."
         actions={
           <Select aria-label="Unit" value={unitFilter} onChange={(e) => setParams(e.target.value ? { unit: e.target.value } : {}, { replace: true })} className="w-auto">
             <option value="">All units</option>
@@ -83,6 +85,7 @@ export function ProgressPage() {
           </Select>
         }
       />
+      <ProgressTabs value="overview" />
 
       <div className="mb-5 grid grid-cols-2 gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-900">
         <Stat label="Marked answers" value={p.totals.markedAttempts} />
@@ -117,7 +120,7 @@ export function ProgressPage() {
                     </div>
                     {u.optionNotSelected ? (
                       <p className="text-sm text-amber-700 dark:text-amber-400">
-                        Choose your option for this unit on the <Link to="/subjects" className="underline">Subjects</Link> page to track its topics.
+                        Choose your option for this unit under <Link to={`/units/${u.unitId}`} className="underline">Topics</Link> to track its topics.
                       </p>
                     ) : (
                       <>
@@ -148,7 +151,7 @@ export function ProgressPage() {
             </ul>
           </Card>
 
-          <Card title="Weak topics" actions={weak.length > 0 && <Button size="sm" onClick={() => setPractice({ unitIds: [...new Set(weak.map((w) => w.unitId))], weakTopics: true, count: 5 })}>Practise these</Button>}>
+          <Card title="Weak topics" actions={weak.length > 0 && <Button size="sm" variant="primary" onClick={() => setPractice({ unitIds: [...new Set(weak.map((w) => w.unitId))], weakTopics: true, count: 5 })}>Practise these</Button>}>
             {weak.length === 0 ? (
               <p className="text-sm text-slate-500">No weak topics found. They come from low marks, repeated mistakes and forgotten flashcards.</p>
             ) : (
@@ -260,10 +263,11 @@ function MasteryRules() {
 function MistakesSection({ unitFilter, repeated }: { unitFilter: string; repeated: Profile["repeatedMistakes"] }) {
   const qc = useQueryClient();
   const { units } = useStudyUnits();
+  const subjectId = useSubjectId();
   const [showResolved, setShowResolved] = useState(false);
   const m = useQuery({
-    queryKey: ["mistakes", unitFilter, showResolved],
-    queryFn: () => api.get<MistakeListItem[]>(`/api/mistakes${qs({ unitId: unitFilter, resolved: showResolved ? undefined : false, limit: 100 })}`),
+    queryKey: ["mistakes", subjectId, unitFilter, showResolved],
+    queryFn: () => api.get<MistakeListItem[]>(`/api/mistakes${qs({ subjectId, unitId: unitFilter, resolved: showResolved ? undefined : false, limit: 100 })}`),
   });
   const toggle = useMutation({
     mutationFn: ({ id, resolved }: { id: string; resolved: boolean }) => api.patch(`/api/mistakes/${id}`, { resolved }),

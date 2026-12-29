@@ -9,6 +9,7 @@ import type { flashcardStats } from "../../server/services/flashcards";
 import type { listQuestions, getQuestion } from "../../server/services/questions";
 import type { answerBookletQuestion, BookletDetail as BookletDetailRow, listBooklets } from "../../server/services/booklets";
 import type { AiStatus, ModelCheck } from "../../server/ai/service";
+import type { AiCosts } from "../../server/services/aiCosts";
 import type { MarkingOutput, LessonOutput } from "../../server/ai/prompts/tasks";
 import type { SendResult } from "../../server/ai/tutor";
 import type { MasteryState, SelfMark } from "@shared/constants";
@@ -22,7 +23,7 @@ export type Jsonify<T> = T extends Date
       ? { [K in keyof T]: Jsonify<T[K]> }
       : T;
 
-export type { AiStatus, ModelCheck, Recommendation, RepeatedMistake, WeakTopic, UnitProgressSummary, SendResult, MasteryState };
+export type { AiCosts, AiStatus, ModelCheck, Recommendation, RepeatedMistake, WeakTopic, UnitProgressSummary, SendResult, MasteryState };
 
 export type Subject = Jsonify<typeof S.subjects.$inferSelect>;
 export type UnitRow = Jsonify<typeof S.units.$inferSelect>;
@@ -109,6 +110,11 @@ export interface LessonRecord {
   createdAt: string;
 }
 
+/** The question papers and mark schemes behind a topic's official questions. */
+export interface TopicFiles {
+  files: { id: string; size: number; stored: boolean }[];
+}
+
 export interface TopicDetail {
   topic: Topic;
   unit: { id: string; shortCode: string; name: string; subjectId: string; selectedOption: string | null };
@@ -167,6 +173,7 @@ export interface Dashboard {
   weakTopics: WeakTopic[];
   flashcards: FlashcardStats;
   recommendations: Recommendation[];
+  suggestedTopic: { unitId: string; topicId: string; unitShortCode: string; code: string; title: string; reason: string } | null;
   upcomingExams: { unitId: string; shortCode: string; name: string; examDate: string }[];
   units: DashboardUnit[];
   ai: AiStatus;
@@ -206,7 +213,16 @@ export interface AttemptDetail {
   question: Question;
   /** For a MadAsMaths question: the name of its booklet's page in the app. */
   booklet: string | null;
+  /** The paper or question set the answer was written in. */
+  document: { id: string; title: string; kind: string; status: string } | null;
   marking: Marking | null;
+  /** Markings the newest one replaced, newest first. */
+  earlierMarkings: { id: string; model: string; marksAwarded: number; marksAvailable: number; createdAt: string }[];
+  /** Dollars the AI has cost for this answer. null when it is not known. */
+  costUsd: number | null;
+  examinerTips: QuestionDetail["examinerTips"];
+  /** Pearson's examiner report has pages on this question. */
+  canWriteTips: boolean;
   mistakes: Mistake[];
 }
 
@@ -310,15 +326,6 @@ export interface BackupInfo {
   createdAt: string;
 }
 
-export interface UsageRow {
-  feature: string;
-  model: string;
-  requests: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-}
-
 export type Settings = Partial<{
   "flashcards.retention": number;
   "flashcards.newPerDay": number;
@@ -327,4 +334,5 @@ export type Settings = Partial<{
   "ink.defaultColor": string;
   "ink.defaultWidth": number;
   "display.theme": "light" | "dark" | "system";
+  "study.subject": string;
 }>;

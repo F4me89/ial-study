@@ -7,3 +7,4 @@ test-results
 playwright-report
 *.log
 ial-study-code.zip
+__pycache__/

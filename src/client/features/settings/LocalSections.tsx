@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CloudDownload, KeyRound, Share, Upload } from "lucide-react";
 import { api } from "../../lib/api";
@@ -12,6 +13,7 @@ import { Button, Card, ErrorNote, Field, Input, Modal, Notice, Select } from "..
 export interface LocalState {
   model: string;
   markingModel: string | null;
+  strongModel: string;
   refusalFallback: "off" | "default";
   keySaved: boolean;
   keyEnding: string | null;
@@ -95,7 +97,7 @@ export function LocalAiKey() {
   const state = useLocalState();
   const [key, setKey] = useState("");
   const update = useMutation({
-    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
+    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; strongModel?: string; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
     onSuccess: (s) => {
       qc.setQueryData(["ai-status"], s);
       void qc.invalidateQueries({ queryKey: ["local-state"] });
@@ -152,6 +154,13 @@ export function LocalAiKey() {
           busy={update.isPending}
           onChoose={(m) => update.mutate({ markingModel: m })}
         />
+        <ModelPicker
+          label="Model for Re-mark"
+          hint="The stronger model behind the Re-mark button. It costs more."
+          value={st.strongModel}
+          busy={update.isPending}
+          onChoose={(m) => m && update.mutate({ strongModel: m })}
+        />
       </div>
       <div className="rounded-xl bg-slate-50 p-3 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
         <div className="font-medium text-slate-800 dark:text-slate-200">If the model declines a request</div>
@@ -184,9 +193,16 @@ export function LocalPearsonSection() {
     },
   });
   const relay = state.data?.pearsonRelay ?? null;
+  // Links from other pages end in #pearson-papers. The page has to be drawn before it can scroll here.
+  const { hash } = useLocation();
+  const section = useRef<HTMLDivElement>(null);
+  const loaded = Boolean(state.data);
+  useEffect(() => {
+    if (hash === "#pearson-papers" && loaded) section.current?.scrollIntoView({ block: "start" });
+  }, [hash, loaded]);
   return (
     <Card title="Pearson papers">
-      <div className="space-y-3 text-sm" id="pearson-papers">
+      <div className="scroll-mt-20 space-y-3 text-sm" id="pearson-papers" ref={section}>
         <div className="flex items-start gap-3">
           <CloudDownload className="mt-0.5 size-5 shrink-0 text-slate-400" aria-hidden />
           <div className="min-w-0 flex-1">

@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, flashcards, markings, mistakes, questions, resources, topicContent, topics, units, workspaceDocuments } from "../db/schema";
+import { attempts, examinerTips, flashcards, markings, mistakes, questions, resources, topicContent, topics, units } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, HttpError, notFound } from "../lib/http";
 import type { AiService, ApiMessage, ContentBlock } from "./service";
 import {
+  EXAMINER_TIPS_SYSTEM,
+  ExaminerTipsSchema,
   FLASHCARDS_SYSTEM,
   FlashcardsSchema,
   GENERATION_SYSTEM,
@@ -27,6 +29,7 @@ import { extractPdfPages, type FileStorage } from "../services/storage";
 import { createCards, type NewCardInput } from "../services/flashcards";
 import { insertQuestion, topicIdFromCode } from "../services/questions";
 import { recomputeUnit } from "../services/progress";
+import { refreshFinishedStatus, sharedPages } from "../services/documents";
 import { logEvent } from "../services/events";
 import { activityRecord, factualSummary, sessionActivity, completeSession } from "../services/sessions";
 import type { Transcription } from "../db/schema";
@@ -105,23 +108,6 @@ async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.
         }
       }
     }
-    if (res?.examinerReportId && q.erPageStart != null) {
-      const er = db.select().from(resources).where(eq(resources.id, res.examinerReportId)).get();
-      if (er) {
-        // At most three pages: the examiner's comments on the question, not the whole report.
-        const end = Math.min(q.erPageEnd ?? q.erPageStart, q.erPageStart + 2);
-        try {
-          const doc = await pdfBlock(storage, er.fileId, q.erPageStart, end, `Examiner report on question ${q.questionNumber ?? ""}`);
-          if (doc)
-            blocks.push(doc, {
-              type: "text",
-              text: `Above: pages of ${origin(er)} that discuss this question (they may also cover the questions either side of it). Use them to point out mistakes the examiners saw often. Marks come from the mark scheme only.`,
-            });
-        } catch {
-          // The report is extra context. Marking goes ahead without it when it cannot be downloaded.
-        }
-      }
-    }
     if (basis !== "official") blocks.push({ type: "text", text: "No official mark scheme is linked to this question. Mark using the unit's conventions and say that no official scheme was available." });
   } else {
     blocks.push({ type: "text", text: `Question (${q.marks} marks), ${q.source === "ai_generated" ? "AI-generated practice question" : "written by the student"}:\n\n${q.contentMd ?? q.title}` });
@@ -131,6 +117,14 @@ async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.
     }
   }
   return { blocks, basis };
+}
+
+/** Tells the AI which printed pages also hold another question, so it does not read that answer as this one. */
+function sharedPageNote(db: Db, a: typeof attempts.$inferSelect, q: typeof questions.$inferSelect): string {
+  const shared = sharedPages(db, a);
+  if (!shared.length) return "";
+  const list = shared.map((s) => `printed page ${s.page} also holds question ${s.questionNumbers.join(" and ")}`).join("; ");
+  return ` Some pages are shared: ${list}. Use only the writing that answers question ${q.questionNumber ?? q.title}. Leave out writing that answers another question.`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -146,13 +140,14 @@ export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStor
   const content: ContentBlock[] = [
     { type: "text", text: `${unitContext(unit.id, { includeTopics: false })}\nQuestion: ${q.title}${q.marks ? ` (${q.marks} marks)` : ""}${q.parts.length ? `, parts ${q.parts.map((p) => p.label).join(", ")}` : ""}.` },
     ...images,
-    { type: "text", text: "Transcribe the student's handwritten answer on these pages." },
+    { type: "text", text: `Transcribe the student's handwritten answer on these pages.${sharedPageNote(db, a, q)}` },
   ];
   db.update(attempts).set({ transcriptionStatus: "pending", error: null }).where(eq(attempts.id, attemptId)).run();
   try {
     const res = await ai.structured({
       feature: "transcription",
       effortKey: "transcription",
+      about: { questionId: q.id, attemptId },
       system: TRANSCRIPTION_SYSTEM,
       messages: [{ role: "user", content }],
       maxTokens: 16000,
@@ -166,13 +161,9 @@ export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStor
       model: res.model,
       createdAt: new Date().toISOString(),
     };
-    // Anything below high confidence goes to the student before marking.
-    const needsReview = res.data.blank || t.overallConfidence !== "high" || t.unclear.length > 0 || t.lines.some((l) => l.confidence !== "high");
-    db.update(attempts)
-      .set({ transcription: t, transcriptionStatus: needsReview ? "needs_review" : "confirmed" })
-      .where(eq(attempts.id, attemptId))
-      .run();
-    return { transcription: t, needsReview, blank: res.data.blank };
+    // The student always checks what was read before it is marked, however sure the AI is.
+    db.update(attempts).set({ transcription: t, transcriptionStatus: "needs_review" }).where(eq(attempts.id, attemptId)).run();
+    return { transcription: t, blank: res.data.blank };
   } catch (err) {
     db.update(attempts)
       .set({ transcriptionStatus: "none", error: err instanceof Error ? err.message : String(err) })
@@ -200,7 +191,11 @@ export function confirmTranscription(db: Db, attemptId: string, lines: { part: s
   return t;
 }
 
-export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string) {
+/**
+ * Marks a confirmed or typed answer. `stronger` is the "Re-mark" button: the stronger model, thinking
+ * for longer, with the pictures of the handwriting. The earlier marking is kept.
+ */
+export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string, opts: { stronger?: boolean } = {}) {
   const a = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
   if (!a) throw notFound("Attempt");
   if (a.transcriptionStatus === "pending" || a.transcriptionStatus === "needs_review") {
@@ -224,20 +219,24 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   ]
     .filter(Boolean)
     .join("\n\n");
+  // The student confirmed what the handwriting says, so the pictures are only needed for what words
+  // cannot carry: drawings and graphs.
+  const pictures = opts.stronger || !hasTranscript || a.transcription!.diagrams.length > 0 ? (await imageBlocks(storage, a.imageFileIds)).slice(0, 8) : [];
   const content: ContentBlock[] = [
     { type: "text", text: `${unitContext(unit.id, { selectedOption: unit.selectedOption })}\n\n${subjectMarkingGuidance(unit.subjectId, unit.shortCode)}` },
     ...blocks,
     { type: "text", text: answerText },
-    ...(await imageBlocks(storage, a.imageFileIds)).slice(0, 8),
+    ...pictures,
     {
       type: "text",
-      text: `${total} Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}. Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
+      text: `${total} Conditions: ${a.mode}${a.hintsUsed ? `, ${a.hintsUsed} hints used` : ""}${a.timeSpentSec ? `, ${Math.round(a.timeSpentSec / 60)} minutes` : ""}.${sharedPageNote(db, a, q)} Topic codes for "topicCode": ${unitTopics.map((t) => t.code).join(", ")}.`,
     },
   ];
   db.update(attempts).set({ error: null }).where(eq(attempts.id, attemptId)).run();
   let res;
   try {
-    res = await ai.structured({ feature: "marking", effortKey: "marking", system: MARKING_SYSTEM, messages: [{ role: "user", content }], maxTokens: 32000, schema: MarkingSchema });
+    const kind = opts.stronger ? "remark" : "marking";
+    res = await ai.structured({ feature: kind, effortKey: kind, about: { questionId: q.id, attemptId }, system: MARKING_SYSTEM, messages: [{ role: "user", content }], maxTokens: 32000, schema: MarkingSchema });
   } catch (err) {
     db.update(attempts).set({ error: err instanceof Error ? err.message : String(err) }).where(eq(attempts.id, attemptId)).run();
     throw err;
@@ -294,18 +293,47 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   }
   logEvent(db, { type: "attempt.marked", sessionId: a.sessionId, unitId: q.unitId, topicId: q.topicId, refId: attemptId, payload: { score: available ? awarded / available : 0, model: res.model } });
   recomputeUnit(db, q.unitId);
-  refreshDocumentStatus(db, a.documentId);
+  refreshFinishedStatus(db, a.documentId);
   return db.select().from(markings).where(eq(markings.id, markingId)).get()!;
 }
 
-function refreshDocumentStatus(db: Db, documentId: string | null) {
-  if (!documentId) return;
-  // A booklet is never finished with: its questions are marked one at a time.
-  if (db.select({ kind: workspaceDocuments.kind }).from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()?.kind === "booklet") return;
-  const rows = db.select({ status: attempts.status }).from(attempts).where(eq(attempts.documentId, documentId)).all();
-  if (rows.length && rows.every((r) => r.status === "marked")) {
-    db.$client.prepare("update workspace_documents set status = 'marked' where id = ?").run(documentId);
-  }
+// ---------------------------------------------------------------------------------------------
+
+/** What Pearson's examiners said about a question, in short. Asked for with a button, then kept, so it is paid for once. */
+export async function writeExaminerTips(db: Db, ai: AiService, storage: FileStorage, questionId: string) {
+  const kept = db.select().from(examinerTips).where(eq(examinerTips.questionId, questionId)).get();
+  if (kept) return kept;
+  const q = db.select().from(questions).where(eq(questions.id, questionId)).get();
+  if (!q) throw notFound("Question");
+  const paper = q.resourceId ? db.select().from(resources).where(eq(resources.id, q.resourceId)).get() : null;
+  const er = paper?.examinerReportId ? db.select().from(resources).where(eq(resources.id, paper.examinerReportId)).get() : null;
+  if (!paper || !er || q.erPageStart == null) throw badRequest("There is no examiner report for this question.");
+  const unit = unitOf(db, q.unitId);
+  // At most three pages: the examiners' comments on this question, not the whole report.
+  const report = await pdfBlock(storage, er.fileId, q.erPageStart, Math.min(q.erPageEnd ?? q.erPageStart, q.erPageStart + 2), "Examiner report");
+  if (!report) throw badRequest("The examiner report could not be read.");
+  const asked = await pdfBlock(storage, paper.fileId, q.pageStart, q.pageEnd, `Question ${q.questionNumber ?? ""}`);
+  const res = await ai.structured({
+    feature: "tips",
+    effortKey: "light",
+    about: { questionId },
+    system: EXAMINER_TIPS_SYSTEM,
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...(asked ? [asked, { type: "text" as const, text: `Above: question ${q.questionNumber ?? ""} of "${paper.title}" (${unit.shortCode}, ${q.marks} marks).` }] : []),
+          report,
+          { type: "text", text: `Above: the pages of "${er.title}" that discuss question ${q.questionNumber ?? ""}. They may also cover the questions either side of it. Use only what they say about question ${q.questionNumber ?? ""}.` },
+        ],
+      },
+    ],
+    maxTokens: 8000,
+    schema: ExaminerTipsSchema,
+  });
+  const row = { questionId, tips: res.data, model: res.model, createdAt: new Date() };
+  db.insert(examinerTips).values(row).onConflictDoNothing().run();
+  return row;
 }
 
 // ---------------------------------------------------------------------------------------------

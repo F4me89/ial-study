@@ -6,7 +6,7 @@ const SHOT = process.env.SHOT_MAD;
 
 test("a MadAsMaths booklet opens in the app, hides its answers, and is marked by the student", async ({ page }) => {
   await useBookletStandIn(page);
-  await page.goto(`/topics/${encodeURIComponent("WMA14:6")}?tab=practice`);
+  await page.goto(`/topics/${encodeURIComponent("WMA14:6")}?tab=questions`);
   await page.getByRole("link", { name: /Integration by parts/ }).click();
   await page.waitForURL(/\/booklets\/integration_by_parts/);
   // It downloads and finds its questions without being asked.
@@ -67,7 +67,7 @@ test("a MadAsMaths booklet opens in the app, hides its answers, and is marked by
   await page.goto("/booklets/integration_by_parts");
   await expect(page.getByText("Questions: 2 of 4 marked")).toBeVisible();
   await expect(page.getByRole("button", { name: "Question 1, difficulty **: Right" })).toBeVisible();
-  await page.goto(`/topics/${encodeURIComponent("WMA14:6")}?tab=practice`);
+  await page.goto(`/topics/${encodeURIComponent("WMA14:6")}?tab=questions`);
   await expect(page.getByRole("link", { name: /Integration by parts/ })).toContainText("2 of 4 marked");
   const attempts = await api<any[]>(page, "GET", `/api/attempts?documentId=${documentId}`);
   expect(attempts.map((a) => [a.selfMark, a.markedBy, a.score]).sort()).toEqual([["partly", "student", 0.5], ["right", "student", 1]]);
@@ -93,7 +93,7 @@ test("practice papers are links to MadAsMaths", async ({ page }) => {
   await expect(link).toHaveAttribute("href", /^https:\/\/madasmaths\.com\/archive_iygb_practice_papers_c4/);
   await expect(link).toHaveAttribute("target", "_blank");
   await page.goto("/units/WBI11");
-  await expect(page.getByText("Examination", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^About the Unit 1 exam/ })).toBeVisible();
   await expect(page.getByText("MadAsMaths practice papers")).toHaveCount(0);
   await page.goto("/booklets/not_a_booklet");
   await expect(page.getByText("The app does not list a booklet at this address.")).toBeVisible();

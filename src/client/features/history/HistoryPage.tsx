@@ -3,13 +3,14 @@ import { Link, useNavigate } from "react-router";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { NotebookPen } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useStudyUnits, useUnitLookup } from "../../lib/queries";
+import { useStudyUnits, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext } from "../../lib/store";
 import { answerMark, fmtDate, fmtDateTime, fmtTime, plural } from "../../lib/format";
 import type { ActivityEvent, AttemptListItem, DocumentBundle, DocumentListItem, LearningSession } from "../../lib/types";
 import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
+import { ProgressTabs } from "../progress/ProgressTabs";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
-import { Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, PageLoading, Select, Tabs } from "../../components/ui";
+import { Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
 
 type Tab = "timeline" | "sessions" | "answers" | "workspaces";
 
@@ -17,11 +18,11 @@ export function HistoryPage() {
   const [tab, setTab] = useState<Tab>("timeline");
   const [unitId, setUnitId] = useState("");
   const { units } = useStudyUnits();
-  useScreenContext({ screen: "Learning history", unitId: unitId || null });
+  useScreenContext({ screen: "History", unitId: unitId || null });
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        title="Learning history"
+        title="Progress"
         subtitle="Everything you have done, newest first."
         actions={
           tab === "timeline" || tab === "answers" ? (
@@ -36,14 +37,16 @@ export function HistoryPage() {
           ) : undefined
         }
       />
-      <Tabs
+      <ProgressTabs value="history" />
+      <Segmented
+        className="mb-4"
         value={tab}
         onChange={setTab}
-        tabs={[
-          { value: "timeline", label: "Timeline" },
-          { value: "sessions", label: "Sessions" },
+        options={[
+          { value: "timeline", label: "Everything" },
           { value: "answers", label: "Answers" },
-          { value: "workspaces", label: "Workspaces" },
+          { value: "workspaces", label: "Written work" },
+          { value: "sessions", label: "Sessions" },
         ]}
       />
       {tab === "timeline" && <Timeline unitId={unitId} />}
@@ -56,7 +59,7 @@ export function HistoryPage() {
 
 function eventLink(e: ActivityEvent): string | null {
   if (e.type.startsWith("attempt.") && e.refId) return `/attempts/${e.refId}`;
-  if (e.type === "document.opened" && e.refId) return `/workspace/${e.refId}`;
+  if (e.type.startsWith("document.") && e.refId) return `/workspace/${e.refId}`;
   if (e.type.startsWith("session.") && e.sessionId) return `/sessions/${e.sessionId}`;
   if ((e.type.startsWith("lesson.") || e.type === "note.saved") && e.topicId) return `/topics/${encodeURIComponent(e.topicId)}`;
   if (e.type.startsWith("paper.") && e.refId) return `/papers/${e.refId}`;
@@ -67,9 +70,10 @@ function eventLink(e: ActivityEvent): string | null {
 
 function Timeline({ unitId }: { unitId: string }) {
   const PAGE = 50;
+  const subjectId = useSubjectId();
   const q = useInfiniteQuery({
-    queryKey: ["history", unitId],
-    queryFn: ({ pageParam }) => api.get<ActivityEvent[]>(`/api/history${qs({ unitId, limit: PAGE, before: pageParam ?? undefined })}`),
+    queryKey: ["history", subjectId, unitId],
+    queryFn: ({ pageParam }) => api.get<ActivityEvent[]>(`/api/history${qs({ subjectId, unitId, limit: PAGE, before: pageParam ?? undefined })}`),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.length < PAGE ? null : new Date(last[last.length - 1].oldestAt).getTime()),
   });
@@ -137,7 +141,8 @@ function Timeline({ unitId }: { unitId: string }) {
 function Sessions() {
   const [status, setStatus] = useState<"" | "active" | "completed">("");
   const [limit, setLimit] = useState(30);
-  const q = useQuery({ queryKey: ["sessions", status, limit], queryFn: () => api.get<LearningSession[]>(`/api/sessions${qs({ status, limit })}`) });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["sessions", subjectId, status, limit], queryFn: () => api.get<LearningSession[]>(`/api/sessions${qs({ subjectId, status, limit })}`) });
   const lookup = useUnitLookup();
   return (
     <>
@@ -150,7 +155,7 @@ function Sessions() {
       </div>
       {q.isLoading && <PageLoading />}
       <ErrorNote error={q.error} />
-      {q.data?.length === 0 && <EmptyState title="No sessions yet">Start a session from the dashboard.</EmptyState>}
+      {q.data?.length === 0 && <EmptyState title="No sessions yet">Plan one on Home.</EmptyState>}
       {q.data && q.data.length > 0 && (
         <Card padded={false}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -184,10 +189,11 @@ function Sessions() {
 
 function Answers({ unitId }: { unitId: string }) {
   const PAGE = 50;
+  const subjectId = useSubjectId();
   const lookup = useUnitLookup();
   const q = useInfiniteQuery({
-    queryKey: ["attempts", unitId],
-    queryFn: ({ pageParam }) => api.get<AttemptListItem[]>(`/api/attempts${qs({ unitId, limit: PAGE, before: pageParam ?? undefined })}`),
+    queryKey: ["attempts", subjectId, unitId],
+    queryFn: ({ pageParam }) => api.get<AttemptListItem[]>(`/api/attempts${qs({ subjectId, unitId, limit: PAGE, before: pageParam ?? undefined })}`),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.length < PAGE ? null : Date.parse(last[last.length - 1].createdAt)),
   });
@@ -240,14 +246,15 @@ function Answers({ unitId }: { unitId: string }) {
 function Workspaces() {
   const [status, setStatus] = useState("");
   const [creating, setCreating] = useState(false);
-  const q = useQuery({ queryKey: ["documents", status], queryFn: () => api.get<DocumentListItem[]>(`/api/documents${qs({ status, limit: 100 })}`) });
+  const subjectId = useSubjectId();
+  const q = useQuery({ queryKey: ["documents", subjectId, status], queryFn: () => api.get<DocumentListItem[]>(`/api/documents${qs({ subjectId, status, limit: 100 })}`) });
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
-          <option value="">All workspaces</option>
+          <option value="">All written work</option>
           <option value="in_progress">In progress</option>
-          <option value="submitted">Submitted</option>
+          <option value="submitted">Finished</option>
           <option value="marked">Marked</option>
         </Select>
         <span className="flex-1" />
@@ -258,7 +265,7 @@ function Workspaces() {
       <NewNotebookDialog open={creating} onClose={() => setCreating(false)} />
       {q.isLoading && <PageLoading />}
       <ErrorNote error={q.error} />
-      {q.data?.length === 0 && <EmptyState title="No workspaces">Answer a paper or a set of questions by hand to create one.</EmptyState>}
+      {q.data?.length === 0 && <EmptyState title="No written work yet">Answer a paper or a set of questions by hand to create one.</EmptyState>}
       {q.data && q.data.length > 0 && (
         <Card padded={false}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -271,7 +278,7 @@ function Workspaces() {
                       {d.kind === "notebook" ? "Notebook" : d.kind === "booklet" ? `MadAsMaths booklet · ${plural(d.questionIds.length, "question")}` : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
                     </span>
                   </span>
-                  {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Submitted" : "Marked"}</span>}
+                  {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Finished" : "Marked"}</span>}
                 </Link>
               </li>
             ))}
@@ -289,7 +296,7 @@ function NewNotebookDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [title, setTitle] = useState("");
   const [unitId, setUnitId] = useState("");
   const create = useMutation({
-    mutationFn: () => api.post<DocumentBundle>("/api/documents", { kind: "notebook", title: title.trim() || "Notebook", unitId: unitId || null }),
+    mutationFn: () => api.post<DocumentBundle>("/api/documents", { kind: "notebook", title: title.trim() || "Notebook", unitId: unitId || units[0]?.id }),
     onSuccess: (b) => navigate(`/workspace/${b.document.id}`),
   });
   return (
@@ -308,10 +315,9 @@ function NewNotebookDialog({ open, onClose }: { open: boolean; onClose: () => vo
     >
       <div className="space-y-4">
         <Field label="Title">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: S1 correlation working" maxLength={200} autoFocus />}</Field>
-        <Field label="Unit" hint="Optional. The tutor uses it for context when you ask for help in this notebook.">
+        <Field label="Unit" hint="The notebook is filed here. The tutor uses it for context when you ask for help.">
           {(id) => (
-            <Select id={id} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              <option value="">No unit</option>
+            <Select id={id} value={unitId || units[0]?.id} onChange={(e) => setUnitId(e.target.value)}>
               {units.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.shortCode}: {u.name}

@@ -72,7 +72,7 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
           </Result>
         )}
 
-        {reviewing && <Notice tone="warning">The AI was not sure about some of your handwriting. Check what it read, then it marks what you confirm.</Notice>}
+        {reviewing && <Notice tone="warning">Check what the AI read. It marks only what you confirm.</Notice>}
         {busy && (
           <div className="flex items-start gap-3 rounded-xl bg-violet-50 p-4 text-sm text-violet-950 dark:bg-violet-950/40 dark:text-violet-100" role="status">
             <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
@@ -138,7 +138,7 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
             }
           >
             {reviewing ? (
-              <TranscriptionReview attemptId={a.id} transcription={a.transcription!} confirmed={false} onConfirmed={() => marking.continueWithAi(q, a.id)} />
+              <TranscriptionReview attemptId={a.id} transcription={a.transcription!} confirmed={false} confirmLabel="This is what I wrote. Mark it" onConfirmed={() => marking.continueWithAi(q, a.id)} />
             ) : !solution ? (
               <p className="text-sm text-slate-600 dark:text-slate-400">The booklet has no separate answer or solution for this question. If you ask the AI, it works the question out itself before marking.</p>
             ) : solutionOpen ? (
@@ -165,7 +165,7 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
                   {!ai.ready
                     ? `AI marking needs an Anthropic API key${LOCAL ? ", which you add in Settings" : " on the server"}.`
                     : canAskAi
-                      ? "It reads your handwriting, then marks it against the booklet's solution. This uses a few cents of your API credit."
+                      ? "It reads your handwriting, you check what it read, then it marks it against the booklet's solution. This uses a few cents of your API credit."
                       : isNew
                         ? "Write or type an answer first."
                         : "There was no writing or typed answer with this mark, so there is nothing for the AI to read."}

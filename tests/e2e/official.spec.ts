@@ -22,6 +22,8 @@ test("official papers are built in: read a question and its mark scheme, then an
   await page.waitForURL(`**/papers/${paper.id}`);
   await expect(page.getByText("Official, from Pearson")).toBeVisible();
   await expect(page.locator('canvas[aria-label="Page 1"]').first()).toBeVisible({ timeout: 20_000 });
+  // The iPad-only version writes its database to the device within a second.
+  await page.waitForTimeout(1500);
   await page.goto("/papers?unit=WMA11");
   await expect(page.locator("li").filter({ has: page.getByRole("link", { name: paper.title }) }).first().getByText("On this device")).toBeVisible();
 
@@ -50,7 +52,8 @@ test("official papers are built in: read a question and its mark scheme, then an
   await expect(page.locator(`canvas[aria-label="Page ${markScheme.pageStart}"]`).first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "View the examiner report" }).click();
   await expect(page.getByText("Examiner report", { exact: true })).toBeVisible();
-  await expect(page.getByText("AI marking reads these pages too.")).toBeVisible();
+  // The tips need the AI, which is off here.
+  await expect(page.getByRole("button", { name: "Examiner tips" })).toBeDisabled();
 
   // Answer in the workspace: the printed question pages, then a lined page to write on.
   await page.getByRole("button", { name: "Answer by hand" }).first().click();
@@ -68,7 +71,7 @@ test("official papers are built in: read a question and its mark scheme, then an
   await expectServerStrokes(page, documentId, 2);
 
   // The answer can be handwritten, typed, or both.
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   const submit = page.getByRole("dialog");
   await expect(submit.getByRole("checkbox", { name: `Submit Question ${q.questionNumber}: ${q.title}` })).toBeChecked();
   await submit.getByRole("button", { name: "Type an answer" }).click();
@@ -76,7 +79,7 @@ test("official papers are built in: read a question and its mark scheme, then an
   await submit.getByLabel(`Typed answer for Question ${q.questionNumber}`).fill(typed);
   await expect(submit).toContainText("writing on 1 page");
   await expect(submit).toContainText("and a typed answer");
-  await submit.getByRole("button", { name: /^Submit 1 answer/ }).click();
+  await submit.getByRole("button", { name: "Submit 1 answer and finish" }).click();
   await page.waitForURL(/\/submitted$/, { timeout: 30_000 });
   await expect(page.getByText("AI is not configured: your answers are saved")).toBeVisible();
 

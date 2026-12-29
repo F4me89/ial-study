@@ -72,14 +72,14 @@ export function useMarking(documentId: string, paper: () => Paper) {
     return api.post<BookletAttempt>(`/api/documents/${documentId}/answers`, { questionId: q.id, pageIds, imageFileIds, typedAnswer: answer.typed.trim() || null, selfMark });
   };
 
-  /** Takes an attempt through reading and marking, stopping when the student has to check the reading. */
+  /** Takes an attempt through reading and marking, stopping for the student to check the reading. */
   const advance = async (q: BookletItem, attemptId: string) => {
     const { attempt } = await api.get<AttemptDetail>(`/api/attempts/${attemptId}`);
     let status: Attempt["transcriptionStatus"] = attempt.transcriptionStatus;
     if (attempt.imageFileIds.length && (status === "none" || status === "pending")) {
       setJob(q.id, { step: "reading", attemptId });
-      const { needsReview } = await api.post<{ needsReview: boolean }>(`/api/attempts/${attemptId}/transcribe`);
-      status = needsReview ? "needs_review" : "confirmed";
+      await api.post(`/api/attempts/${attemptId}/transcribe`);
+      status = "needs_review";
       update(attemptId);
     }
     if (status === "needs_review") return setJob(q.id, { step: "review", attemptId });

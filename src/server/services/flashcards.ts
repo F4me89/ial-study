@@ -6,6 +6,7 @@ import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { logEvent } from "./events";
 import { getSetting } from "./settings";
+import { requireSubject, subjectUnitIds } from "./subjectScope";
 import type { FlashcardSource } from "@shared/constants";
 
 // Spaced repetition with FSRS (ts-fsrs). Cards belong to one unit and optionally one topic of
@@ -255,7 +256,7 @@ export function reviewCard(db: Db, cardId: string, rating: Grade, opts: { durati
   return db.select().from(flashcards).where(eq(flashcards.id, cardId)).get()!;
 }
 
-export const QUEUE_KINDS = ["due", "topic", "unit", "subject", "mixed", "difficult", "recent_failed", "all"] as const;
+export const QUEUE_KINDS = ["due", "topic", "unit", "subject", "difficult", "recent_failed", "all"] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
 export interface QueueOptions {
@@ -280,11 +281,11 @@ export function expandTopicIds(db: Db, topicIds: string[]): string[] {
   return [...all];
 }
 
-function includedUnitIds(db: Db, subjectId?: string) {
+function includedUnitIds(db: Db, subjectId: string) {
   const rows = db
     .select({ id: units.id })
     .from(units)
-    .where(and(ne(units.status, "excluded"), subjectId ? eq(units.subjectId, subjectId) : undefined))
+    .where(and(ne(units.status, "excluded"), eq(units.subjectId, subjectId)))
     .all();
   return rows.map((r) => r.id);
 }
@@ -298,7 +299,9 @@ function startOfToday(now: Date) {
 export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
   const now = opts.now ?? new Date();
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-  const scopeUnits = opts.unitIds?.length ? opts.unitIds : includedUnitIds(db, opts.subjectId);
+  // A queue belongs to one subject. Units or topics from two subjects are refused.
+  const subjectId = requireSubject(db, opts);
+  const scopeUnits = opts.unitIds?.length ? opts.unitIds : includedUnitIds(db, subjectId);
   if (!scopeUnits.length) return [];
   const topicScope = opts.topicIds?.length ? expandTopicIds(db, opts.topicIds) : null;
   const base = and(
@@ -308,8 +311,7 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
   );
 
   switch (opts.kind) {
-    case "due":
-    case "mixed": {
+    case "due": {
       const learned = db
         .select()
         .from(flashcards)
@@ -321,14 +323,15 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
       const introducedToday = db
         .select({ n: sql<number>`count(*)` })
         .from(flashcardReviews)
-        .where(and(eq(flashcardReviews.stateBefore, State.New), gte(flashcardReviews.reviewedAt, startOfToday(now))))
+        .innerJoin(flashcards, eq(flashcards.id, flashcardReviews.cardId))
+        // The daily allowance of new cards is per subject.
+        .where(and(eq(flashcardReviews.stateBefore, State.New), gte(flashcardReviews.reviewedAt, startOfToday(now)), inArray(flashcards.unitId, subjectUnitIds(db, subjectId))))
         .get()!.n;
       const newRoom = Math.max(0, Math.min(limit - learned.length, newPerDay - introducedToday));
       const fresh = newRoom
         ? db.select().from(flashcards).where(and(base, eq(flashcards.state, State.New))).orderBy(asc(flashcards.createdAt)).limit(newRoom).all()
         : [];
-      const all = [...learned, ...fresh];
-      return opts.kind === "mixed" ? interleaveByUnit(all) : all;
+      return [...learned, ...fresh];
     }
     case "topic":
     case "unit":
@@ -372,37 +375,27 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
   }
 }
 
-/** Spreads units through the queue so a mixed review does not stay on one unit. */
-function interleaveByUnit(cards: CardRow[]): CardRow[] {
-  const groups = new Map<string, CardRow[]>();
-  for (const c of cards) groups.set(c.unitId, [...(groups.get(c.unitId) ?? []), c]);
-  const lists = [...groups.values()];
-  const out: CardRow[] = [];
-  for (let i = 0; out.length < cards.length; i++) {
-    for (const l of lists) if (l[i]) out.push(l[i]);
-  }
-  return out;
-}
-
-export function flashcardStats(db: Db, now = new Date()) {
-  const scope = includedUnitIds(db);
+export function flashcardStats(db: Db, subjectId: string, now = new Date()) {
+  const scope = includedUnitIds(db, subjectId);
+  const mine = inArray(flashcards.unitId, scope.length ? scope : [""]);
   const byState = db
     .select({ state: flashcards.state, n: sql<number>`count(*)` })
     .from(flashcards)
-    .where(and(eq(flashcards.suspended, false), scope.length ? inArray(flashcards.unitId, scope) : sql`0`))
+    .where(and(eq(flashcards.suspended, false), mine))
     .groupBy(flashcards.state)
     .all();
   const count = (s: State) => byState.find((r) => r.state === s)?.n ?? 0;
   const dueNow = db
     .select({ n: sql<number>`count(*)` })
     .from(flashcards)
-    .where(and(eq(flashcards.suspended, false), ne(flashcards.state, State.New), lte(flashcards.due, now), scope.length ? inArray(flashcards.unitId, scope) : sql`0`))
+    .where(and(eq(flashcards.suspended, false), ne(flashcards.state, State.New), lte(flashcards.due, now), mine))
     .get()!.n;
   const since30 = new Date(now.getTime() - 30 * 86_400_000);
   const reviews30 = db
     .select({ rating: flashcardReviews.rating, n: sql<number>`count(*)` })
     .from(flashcardReviews)
-    .where(gte(flashcardReviews.reviewedAt, since30))
+    .innerJoin(flashcards, eq(flashcards.id, flashcardReviews.cardId))
+    .where(and(gte(flashcardReviews.reviewedAt, since30), mine))
     .groupBy(flashcardReviews.rating)
     .all();
   const forgotten = reviews30.find((r) => r.rating === Rating.Again)?.n ?? 0;
@@ -410,7 +403,8 @@ export function flashcardStats(db: Db, now = new Date()) {
   const reviewedToday = db
     .select({ n: sql<number>`count(*)` })
     .from(flashcardReviews)
-    .where(gte(flashcardReviews.reviewedAt, startOfToday(now)))
+    .innerJoin(flashcards, eq(flashcards.id, flashcardReviews.cardId))
+    .where(and(gte(flashcardReviews.reviewedAt, startOfToday(now)), mine))
     .get()!.n;
   const perUnit = db
     .select({
@@ -420,10 +414,10 @@ export function flashcardStats(db: Db, now = new Date()) {
       fresh: sql<number>`sum(case when ${flashcards.state} = 0 then 1 else 0 end)`,
     })
     .from(flashcards)
-    .where(eq(flashcards.suspended, false))
+    .where(and(eq(flashcards.suspended, false), mine))
     .groupBy(flashcards.unitId)
     .all();
-  const suspended = db.select({ n: sql<number>`count(*)` }).from(flashcards).where(eq(flashcards.suspended, true)).get()!.n;
+  const suspended = db.select({ n: sql<number>`count(*)` }).from(flashcards).where(and(eq(flashcards.suspended, true), mine)).get()!.n;
   return {
     total: byState.reduce((s, r) => s + r.n, 0),
     new: count(State.New),
@@ -503,10 +497,10 @@ export function formulaCardsForTopics(db: Db, unitId: string, topicIds?: string[
   return cards;
 }
 
-export function cardsInScope(db: Db, filter: { unitId?: string; topicId?: string; source?: string; search?: string; limit?: number; offset?: number }) {
+export function cardsInScope(db: Db, filter: { subjectId?: string; unitId?: string; topicId?: string; source?: string; search?: string; limit?: number; offset?: number }) {
   const topicScope = filter.topicId ? expandTopicIds(db, [filter.topicId]) : null;
   const where = and(
-    filter.unitId ? eq(flashcards.unitId, filter.unitId) : undefined,
+    filter.unitId ? eq(flashcards.unitId, filter.unitId) : inArray(flashcards.unitId, subjectUnitIds(db, requireSubject(db, filter))),
     topicScope ? inArray(flashcards.topicId, topicScope) : undefined,
     filter.source ? eq(flashcards.source, filter.source) : undefined,
     filter.search ? or(sql`${flashcards.front} like ${"%" + filter.search + "%"}`, sql`${flashcards.back} like ${"%" + filter.search + "%"}`) : undefined,

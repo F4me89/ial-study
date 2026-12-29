@@ -173,6 +173,26 @@ describe("seeding the catalogue", () => {
     if (maths.questions[0].er) expect(after.erPageStart).toBe(maths.questions[0].er[0]);
   });
 
+  it("corrects topics an earlier catalogue gave, but not ones the student changed", () => {
+    const db = openDb({ dbPath: ":memory:", migrationsDir: MIGRATIONS });
+    const [maths] = fixture().sittings;
+    const code = (id: string) => id.split(":")[1];
+    // The earlier catalogue filed two questions under 1.1, the second with 5.2 as well.
+    const [a, b, c] = maths.questions;
+    const early = [a, b, c].map((q, i) => ({ ...q, topic: "WMA11:1.1", extra: i === 1 ? ["WMA11:5.2"] : undefined, was: undefined }));
+    seedPearsonCatalogue(db, { ...fixture("old"), sittings: [{ ...maths, questions: early }] });
+    const row = (n: string) => db.select().from(questions).where(eq(questions.questionNumber, n)).get()!;
+    db.update(questions).set({ topicId: "WMA11:4.2" }).where(eq(questions.id, row(c.n).id)).run();
+
+    const now = early.map((q, i) => ({ ...q, topic: "WMA11:2.1", extra: ["WMA11:2.2"], was: i === 1 ? ["1.1", "5.2"] : ["1.1"] }));
+    const r = seedPearsonCatalogue(db, { ...fixture("new"), sittings: [{ ...maths, questions: now }] });
+    expect(r).toMatchObject({ questions: 0, retagged: 2 });
+    for (const q of [a, b]) expect([row(q.n).topicId, ...row(q.n).extraTopicIds].map((t) => code(t!))).toEqual(["2.1", "2.2"]);
+    expect(row(c.n).topicId).toBe("WMA11:4.2");
+    // Running it again changes nothing.
+    expect(seedPearsonCatalogue(db, { ...fixture("new"), sittings: [{ ...maths, questions: now }] }).retagged).toBe(0);
+  });
+
   it("shows History questions from the chosen option only", () => {
     const db = openDb({ dbPath: ":memory:", migrationsDir: MIGRATIONS });
     seedPearsonCatalogue(db, fixture());

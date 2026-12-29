@@ -10,6 +10,7 @@ import { unitSummary, recomputeUnit } from "../services/progress";
 import { TopicTree } from "../services/topicTree";
 import { logEvent } from "../services/events";
 import { createCards, formulaCardsForTopics } from "../services/flashcards";
+import { listQuestions } from "../services/questions";
 import { cachedLesson, generateLesson, addLessonFlashcards } from "../ai/features";
 
 /** Checks the unit choices against the qualification rules and returns plain warnings. */
@@ -89,15 +90,14 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
     const def = getUnit(id);
     const tree = TopicTree.load(db, id);
     const progress = new Map(db.select().from(topicProgress).where(eq(topicProgress.unitId, id)).all().map((p) => [p.topicId, p]));
-    const qCounts = new Map(
-      db
-        .select({ topicId: questions.topicId, n: sql<number>`count(*)` })
-        .from(questions)
-        .where(and(eq(questions.unitId, id), eq(questions.archived, false), ne(questions.source, "madasmaths")))
-        .groupBy(questions.topicId)
-        .all()
-        .map((r) => [r.topicId, r.n]),
-    );
+    // A question can cover several topics. It counts once for each topic, and once for the topic above them.
+    const filed = db
+      .select({ topicId: questions.topicId, extra: questions.extraTopicIds })
+      .from(questions)
+      .where(and(eq(questions.unitId, id), eq(questions.archived, false), ne(questions.source, "madasmaths")))
+      .all()
+      .map((q) => [q.topicId, ...q.extra]);
+    const questionsOn = (scope: Set<string>) => filed.filter((ids) => ids.some((t) => t && scope.has(t))).length;
     const cardCounts = new Map(
       db
         .select({ topicId: flashcards.topicId, n: sql<number>`count(*)` })
@@ -124,7 +124,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
         inScope: tree.inScope(t.id),
         hasChildren: Boolean(tree.children.get(t.id)?.length),
         progress: progress.get(t.id) ?? null,
-        questionCount: [...tree.descendants(t.id)].reduce((s, d) => s + (qCounts.get(d) ?? 0), 0),
+        questionCount: questionsOn(new Set(tree.descendants(t.id))),
         flashcardCount: [...tree.descendants(t.id)].reduce((s, d) => s + (cardCounts.get(d) ?? 0), 0),
         hasLesson: lessons.has(t.id),
       })),
@@ -225,7 +225,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
       children: (tree.children.get(id) ?? []).map((c) => ({ ...c, progress: db.select().from(topicProgress).where(eq(topicProgress.topicId, c.id)).get() ?? null })),
       progress: db.select().from(topicProgress).where(eq(topicProgress.topicId, id)).get() ?? null,
       lesson: lesson ? { id: lesson.id, content: lesson.content, model: lesson.model, createdAt: lesson.createdAt } : null,
-      questionCount: db.select({ n: sql<number>`count(*)` }).from(questions).where(and(inArray(questions.topicId, scope), eq(questions.archived, false), ne(questions.source, "madasmaths"))).get()!.n,
+      questionCount: listQuestions(db, { topicId: id, limit: 1 }).total,
       flashcardCount: db.select({ n: sql<number>`count(*)` }).from(flashcards).where(inArray(flashcards.topicId, scope)).get()!.n,
       mistakes: db.select().from(mistakes).where(inArray(mistakes.topicId, scope)).orderBy(desc(mistakes.createdAt)).limit(10).all(),
       notes: db.select().from(notes).where(eq(notes.topicId, id)).orderBy(desc(notes.updatedAt)).all(),

@@ -1,26 +1,9 @@
 import type { Page } from "@playwright/test";
 import { MAD_BASE, sampleBooklet } from "../fixtures/booklet.mjs";
+import { fakeClaude, pictures } from "./claude";
 import { api, expect, expectStrokes, inkSurface, pencil, test, useBookletStandIn, wave } from "../e2e/helpers";
 
 test.skip(process.env.IAL_TARGET !== "local", "Only for the iPad-only build.");
-
-const CLAUDE = "https://api.anthropic.com/v1/messages";
-
-/** Answers the app's requests to Claude in order, and records them. Nothing is sent to Anthropic. */
-async function fakeClaude(page: Page, answers: unknown[]) {
-  const asked: any[] = [];
-  await page.addInitScript(() => localStorage.setItem("ial.local.ai", JSON.stringify({ ...JSON.parse(localStorage.getItem("ial.local.ai") ?? "{}"), apiKey: "sk-ant-example-1234" })));
-  await page.route(CLAUDE + "**", async (route) => {
-    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
-    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    asked.push(route.request().postDataJSON());
-    const reply = { id: "msg_1", type: "message", role: "assistant", model: asked.at(-1).model, content: [{ type: "text", text: JSON.stringify(answers.shift()) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 20 } };
-    return route.fulfill({ status: 200, contentType: "application/json", headers, body: JSON.stringify(reply) });
-  });
-  return asked;
-}
-
-const pictures = (request: any) => JSON.stringify(request.messages).match(/"type":"image"/g)?.length ?? 0;
 
 const reading = (confidence: string) => ({ lines: [{ part: "", text: "$y = x + 5$", confidence, note: "" }], diagrams: [], unclear: [], overallConfidence: confidence, blank: false });
 const feedback = {
@@ -64,8 +47,8 @@ test("the AI reads the working for one question and marks it against the booklet
   await mark.click();
   const panel = page.getByRole("dialog");
   await panel.getByRole("button", { name: "AI marks it" }).click();
-  // Unsure of the writing: it asks before it marks.
-  await expect(panel.getByText("The AI was not sure about some of your handwriting.")).toBeVisible({ timeout: 20_000 });
+  // It shows what it read before it marks.
+  await expect(panel.getByText("Check what the AI read. It marks only what you confirm.")).toBeVisible({ timeout: 20_000 });
   expect(asked).toHaveLength(1);
   expect(pictures(asked[0])).toBeGreaterThanOrEqual(1);
   if (process.env.SHOT_MAD_AI) await page.screenshot({ path: process.env.SHOT_MAD_AI.replace(".png", "-review.png") });
@@ -74,9 +57,9 @@ test("the AI reads the working for one question and marks it against the booklet
   await expect(panel.getByText("This is AI-generated feedback, not official examiner marking.")).toBeVisible();
   await expect(panel.getByText("The axes have no labels.")).toBeVisible();
   if (process.env.SHOT_MAD_AI) await page.screenshot({ path: process.env.SHOT_MAD_AI });
-  // The question, the student's working, the printed answers and both pictures of the solution.
+  // The question, the printed answers and both pictures of the solution. The working goes as the text the student confirmed.
   expect(asked).toHaveLength(2);
-  expect(pictures(asked[1])).toBe(5);
+  expect(pictures(asked[1])).toBe(4);
 
   // Both marks are kept, and the newer one counts.
   await panel.getByRole("button", { name: "Right", exact: true }).click();

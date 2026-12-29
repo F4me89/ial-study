@@ -5,12 +5,13 @@ import { ClipboardCheck, Eye, EyeOff, MessageCircleQuestion, PenLine, RefreshCw,
 import { api } from "../../lib/api";
 import { useAiReady, useRefreshStudyData, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { answerMark, duration, fmtDateTime, plural } from "../../lib/format";
+import { answerMark, duration, fmtDateTime, marks, plural, usd } from "../../lib/format";
 import type { AttemptDetail } from "../../lib/types";
 import { MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type MistakeCategory, type SelfMark, type WorkspaceMode } from "@shared/constants";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
-import { Button, Card, ConfirmButton, ErrorNote, Modal, Notice, PageHeader, PageLoading } from "../../components/ui";
+import { Button, Card, ConfirmButton, ErrorNote, LinkButton, Modal, Notice, PageHeader, PageLoading } from "../../components/ui";
+import { ExaminerTips } from "../questions/ExaminerTips";
 import { TranscriptionReview } from "./TranscriptionReview";
 import { Feedback } from "./Feedback";
 import { Result, SelfMarkButtons } from "../booklets/MarkPanel";
@@ -50,12 +51,12 @@ export function AttemptPage() {
   const transcribe = useMutation({ mutationFn: () => api.post(`/api/attempts/${attemptId}/transcribe`), onSettled: invalidate });
   const self = useMutation({ mutationFn: (m: SelfMark) => api.post(`/api/attempts/${attemptId}/self-mark`, { mark: m }), onSuccess: invalidate });
   const [showSolution, setShowSolution] = useState(false);
-  const mark = useMutation({ mutationFn: () => api.post(`/api/attempts/${attemptId}/mark`), onSettled: invalidate });
+  const mark = useMutation({ mutationFn: (stronger: boolean) => api.post(`/api/attempts/${attemptId}/mark`, { stronger }), onSettled: invalidate });
   const del = useMutation({
     mutationFn: () => api.del(`/api/attempts/${attemptId}`),
     onSuccess: () => {
       refresh();
-      navigate(question ? `/questions/${question.id}` : "/history");
+      navigate(question ? `/questions/${question.id}` : "/progress/history");
     },
   });
 
@@ -65,18 +66,22 @@ export function AttemptPage() {
     if (!a || autoMarked.current || params.get("mark") !== "1") return;
     autoMarked.current = true;
     setParams({}, { replace: true });
-    if (ai.ready && a.status === "submitted" && (a.transcriptionStatus === "none" || a.transcriptionStatus === "confirmed") && (a.typedAnswer || a.transcriptionStatus === "confirmed")) mark.mutate();
+    if (ai.ready && a.status === "submitted" && (a.transcriptionStatus === "none" || a.transcriptionStatus === "confirmed") && (a.typedAnswer || a.transcriptionStatus === "confirmed")) mark.mutate(false);
   }, [a, ai.ready, params, setParams, mark]);
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data || !a || !question) return <ErrorNote className="m-6" error={q.error} />;
-  const { marking, mistakes, booklet } = q.data;
+  const { marking, earlierMarkings, costUsd, mistakes, booklet, document } = q.data;
+  const openPaper = document && document.status === "in_progress" && document.kind !== "booklet" ? document : null;
   /** Where this question is answered again. */
   const answerAgain = booklet ? (a.documentId ? `/workspace/${a.documentId}?q=${question.id}` : `/booklets/${booklet}`) : `/questions/${question.id}`;
   const solutionImages = question.layout?.solutionImages ?? [];
   const unit = units.get(question.unitId);
   const handwritten = a.imageFileIds.length > 0;
   const canMark = a.transcriptionStatus === "confirmed" || (a.transcriptionStatus === "none" && Boolean(a.typedAnswer));
+  /** Confirming the reading goes straight on to marking, unless there is a marking already. */
+  const markNext = ai.ready && a.transcriptionStatus === "needs_review" && !marking;
+  const strong = ai.status?.strongModel ?? "";
   const examConditions = a.mode === "timed" || a.mode === "independent";
 
   return (
@@ -96,6 +101,11 @@ export function AttemptPage() {
         }
         actions={
           <>
+            {openPaper && (
+              <LinkButton to={`/workspace/${openPaper.id}`} icon={<PenLine className="size-4" />}>
+                Continue {openPaper.kind === "paper" ? "the paper" : "your work"}
+              </LinkButton>
+            )}
             <Button
               icon={<MessageCircleQuestion className="size-4" />}
               onClick={() =>
@@ -162,7 +172,7 @@ export function AttemptPage() {
           <Card title="What the AI read">
             {a.transcriptionStatus === "none" && (
               <>
-                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Before marking, the AI reads your handwriting and you check what it read. If it is unsure of something, it asks you instead of guessing.</p>
+                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Before marking, the AI reads your handwriting and shows you what it read. You correct anything that is wrong. Only what you confirm is marked.</p>
                 <Button variant="primary" icon={<ScanText className="size-4" />} loading={transcribe.isPending} disabled={!ai.ready} onClick={() => transcribe.mutate()}>
                   Read my handwriting
                 </Button>
@@ -173,7 +183,13 @@ export function AttemptPage() {
               <p className="animate-pulse-soft text-sm text-slate-600 dark:text-slate-400">{transcribe.isPending ? "Reading your handwriting. This takes up to a minute." : "Reading your handwriting…"}</p>
             )}
             {(a.transcriptionStatus === "needs_review" || a.transcriptionStatus === "confirmed") && a.transcription && (
-              <TranscriptionReview attemptId={attemptId} transcription={a.transcription} confirmed={a.transcriptionStatus === "confirmed"} onConfirmed={invalidate} />
+              <TranscriptionReview
+                attemptId={attemptId}
+                transcription={a.transcription}
+                confirmed={a.transcriptionStatus === "confirmed"}
+                confirmLabel={markNext ? "This is what I wrote. Mark it" : undefined}
+                onConfirmed={() => (markNext ? mark.mutate(false) : invalidate())}
+              />
             )}
             {a.error && !transcribe.isPending && !mark.isPending && <p className="mt-3 text-sm text-rose-700 dark:text-rose-300">The last step failed: {a.error}</p>}
             <ErrorNote error={transcribe.error} className="mt-2" />
@@ -219,7 +235,7 @@ export function AttemptPage() {
                 Read my handwriting
               </Button>
             )}
-            {(canMark || !(booklet && a.selfMark)) && <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate()}>
+            {(canMark || !(booklet && a.selfMark)) && <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate(false)}>
               Mark my answer
             </Button>}
             {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? "the booklet's solution" : "the mark scheme"}. This can take a minute.</p>}
@@ -228,14 +244,38 @@ export function AttemptPage() {
         ) : (
           <>
             <Feedback marking={marking} questionId={question.id} />
-            <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <ConfirmButton size="md" variant="ghost" icon={<RefreshCw className="size-4" />} confirmLabel="Mark again (replaces this marking)" loading={mark.isPending} disabled={!ai.ready || !canMark} onConfirm={() => mark.mutate()}>
-                Mark again
+            {earlierMarkings.length > 0 && (
+              <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                Marked before:{" "}
+                {earlierMarkings.map((m) => `${marks(m.marksAwarded, m.marksAvailable)} by ${m.model}, ${fmtDateTime(m.createdAt)}`).join("; ")}.
+              </p>
+            )}
+            {(q.data.canWriteTips || q.data.examinerTips) && (
+              <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <ExaminerTips questionId={question.id} tips={q.data.examinerTips} />
+              </div>
+            )}
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <ConfirmButton
+                size="md"
+                variant="ghost"
+                icon={<RefreshCw className="size-4" />}
+                confirmLabel={`Re-mark with ${strong} (costs more)`}
+                loading={mark.isPending && mark.variables === true}
+                disabled={!ai.ready || !canMark || mark.isPending}
+                onConfirm={() => mark.mutate(true)}
+              >
+                Re-mark
               </ConfirmButton>
               <Button variant="ghost" icon={<PenLine className="size-4" />} onClick={() => navigate(answerAgain)}>
                 Try the question again
               </Button>
             </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Re-mark asks the stronger model, {strong}, to mark this answer from the start. This marking is kept.
+              {costUsd !== null && ` The AI has cost ${usd(costUsd)} for this answer so far.`}
+            </p>
+            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking again. This can take a minute or two.</p>}
           </>
         )}
         <ErrorNote error={mark.error} className="mt-3" />

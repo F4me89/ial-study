@@ -21,7 +21,7 @@ This is a personal project. Pearson did not make it and does not endorse it.
 
 Every topic list was checked line by line against Pearson's current specifications, listed under [Sources](#sources). Specification points are paraphrased, not copied. S1, M1, S2, M2 and D1 are separate units, each with its own topics, questions, papers, flashcards and progress. AS and A2 units are labelled.
 
-Choose your units on the Subjects page. Each unit is Taking, Maybe or Not taking, and each History unit needs the option your school teaches. The page warns when a choice breaks the qualification rules:
+Choose your units on the Topics page, with the "Units and exam dates" button. Each unit is Taking, Maybe or Not taking, and each History unit needs the option your school teaches. The page warns when a choice breaks the qualification rules:
 
 - Further Mathematics is FP1, then FP2 or FP3, then four more units, six in all. With S2, M2 and D1, the sixth unit is the other Further Pure unit, M3 or S3. M3 and S3 are not in the app. FP2 and FP3 start as Maybe until you confirm them.
 - Pearson does not allow three History option pairs: Unit 1 1B with Unit 2 1C, Unit 1 1C with Unit 3 1C, and Unit 3 1B with Unit 4 1A.
@@ -30,17 +30,22 @@ The curriculum lives in `src/shared/curriculum/`. If Pearson changes a specifica
 
 ## What you can do
 
-- **Dashboard.** Start a session in one of seven modes: learn new content, practise questions, complete a past paper, revise, review mistakes, timed examination, or work on weak topics. Continue where you stopped, and see recent activity, weak topics, flashcards due and exam results.
-- **Subjects.** Units, topics and specification points, with lessons and worked examples written by Claude and labelled as AI-generated.
+You work in one subject at a time. The button at the top of the screen changes it, and every screen then shows only that subject. The menu has five items: Home, Topics, Papers, Flashcards and Progress. Settings is the gear at the top.
+
+- **Home.** What to continue, how many cards are due and one suggested topic. "Plan a study session" opens the session planner.
+- **Topics.** Units, topics and specification points. Each topic has three tabs: Cheat sheet, Questions and Flashcards.
+- **Cheat sheets.** 412 one-page sheets cover every specification point of every unit. They are files in the app (`src/shared/sheets/`), so opening one costs nothing and works offline. Each one names its sources at the bottom. Claude wrote them from Pearson's specifications, mark schemes and examiner reports. Pearson did not check them.
+- **Questions on a topic.** Official Pearson questions come first, with the mark scheme for each, sorted by newest year or most marks. AI questions sit below in their own section. "Save topic for offline" keeps the papers and mark schemes on the device.
+- **Lessons.** Full lessons and worked examples written by Claude and labelled as AI-generated.
 - **Question bank.** About 3,800 official questions from Pearson's past papers, each filed under a specification topic and linked to its mark scheme pages, plus questions written by Claude and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
-- **Past papers.** Pearson's past papers, mark schemes and examiner reports for every unit are built in: 695 papers from 2016 to 2025. Each PDF downloads from Pearson the first time you open it and then stays on the device. "Save for offline" downloads a unit's papers in one go. You can also upload your own documents, find the questions in them with Claude, or add questions by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination.
+- **Past papers.** Pearson's past papers, mark schemes and examiner reports for every unit are built in: 695 papers from 2016 to 2025. Each PDF downloads from Pearson the first time you open it and then stays on the device. "Save for offline" downloads a unit's papers in one go. You can also upload your own documents, find the questions in them with Claude, or add questions by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination. You can submit one question at a time while the paper stays open. "Finish paper" locks it, and "Reopen" unlocks it.
 - **MadAsMaths booklets.** Maths and further maths topics have practice booklets by Dr Trifon Madas from madasmaths.com. A booklet downloads the first time you open it. Write under each question with the printed answers covered, then mark it yourself against the booklet's solution, or have Claude mark it. The booklets print no marks, so Claude decides the total and says so.
 - **Writing workspace.** Write on the paper's own pages with pen and highlighter, or type an answer when you submit. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
-- **Marking.** Claude first reads your handwriting. Any line it is unsure of is shown next to your writing, for you to confirm or correct before marking starts. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History, and the four assessment objectives in Business. Feedback has ten parts and states how confident the marking is.
+- **Marking.** Claude first reads your handwriting. The app always shows you what it read, next to your writing, and marks only what you confirm. "Re-mark" asks a stronger model to mark the answer again and keeps the first result. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History, and the four assessment objectives in Business. Feedback has ten parts and states how confident the marking is.
 - **Tutor.** Open it from any page. It sees what you are working on, your latest attempt and marking, recent mistakes on the topic, a learning profile built from your records, and summaries of earlier conversations on the same topic. In timed and independent examinations it gives no hints unless you ask for one.
-- **Flashcards.** Spaced repetition with FSRS. Create, edit and delete cards, or have Claude write them from a topic. Near-duplicate cards are refused.
+- **Flashcards.** Spaced repetition with FSRS. Create, edit, suspend and delete cards, or have Claude write them from a topic. Near-duplicate cards are refused.
 - **Progress.** Each topic is Not started, Studying, Studied, Understood, Applied, Mastered or Needs revision. The state comes from marked attempts and flashcard reviews, never from reading alone, and the evidence is shown. Mastered needs, among other things, a score of 75% or more under exam conditions.
-- **Learning history.** Every session, attempt, marking and tutor conversation.
+- **Learning history.** Every session, attempt, marking and tutor conversation. It is a tab inside Progress.
 
 ### Labels
 
@@ -50,7 +55,7 @@ Every question, lesson, mark scheme and piece of feedback shows where it came fr
 - **AI-generated.** Written by Claude. The label names the model.
 - **Your own.** Written by you.
 
-Marking is always labelled "AI-generated feedback, not official examiner marking". For official questions, Claude marks against the pages of Pearson's mark scheme for that question, and reads the examiner report's comments on it as context. The question page shows the official mark scheme and examiner report on their own, separate from the AI's feedback.
+Marking is always labelled "AI-generated feedback, not official examiner marking". For official questions, Claude marks against the pages of Pearson's mark scheme for that question. "Examiner tips" is a separate button: the AI sums up what the examiner report says about the question, once, and the app keeps it. The question page shows the official mark scheme and examiner report on their own, separate from the AI's feedback.
 
 ### Official papers and copyright
 
@@ -93,9 +98,11 @@ All settings are environment variables in `.env`. Restart the server after chang
 | `ANTHROPIC_API_KEY` | empty | Your Anthropic API key. AI features are off without it. |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | The model used for the AI features. |
 | `CLAUDE_MARKING_MODEL` | empty | A different model for marking answers. Empty means marking uses `CLAUDE_MODEL`. |
+| `CLAUDE_STRONG_MODEL` | `claude-opus-5-6` | The stronger model behind the "Re-mark" button. |
 | `AI_REFUSAL_FALLBACK` | `off` | What happens when Claude's safety checks decline a request. See below. |
 | `AI_EFFORT_TUTOR` | `medium` | Effort for tutor replies. |
-| `AI_EFFORT_MARKING` | `high` | Effort for marking. |
+| `AI_EFFORT_MARKING` | `medium` | Effort for marking. |
+| `AI_EFFORT_REMARK` | `high` | Effort for "Re-mark". |
 | `AI_EFFORT_TRANSCRIPTION` | `medium` | Effort for reading handwriting and finding questions in papers. |
 | `AI_EFFORT_GENERATION` | `high` | Effort for writing questions, lessons and worked examples. |
 | `AI_EFFORT_LIGHT` | `low` | Effort for small tasks such as flashcards and session summaries. |
@@ -112,11 +119,11 @@ Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. Higher effort give
 
 The app uses Claude Sonnet 5.5, model ID `claude-sonnet-5-5`, through Anthropic's official TypeScript SDK. At startup the server asks Anthropic's Models API whether that model is available to your key, and logs the answer. Settings shows the model and has a button to check it again.
 
-The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. `CLAUDE_MARKING_MODEL` sets a separate model for marking. In the iPad version, both are chosen in Settings. Every stored AI output records the model that wrote it.
+The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. `CLAUDE_MARKING_MODEL` sets a separate model for marking, and `CLAUDE_STRONG_MODEL` the one "Re-mark" uses. In the iPad version, all three are chosen in Settings. Every stored AI output records the model that wrote it.
 
 When Claude's safety checks decline a request, the default (`AI_REFUSAL_FALLBACK=off`) is to tell you it was declined and stop there. With `AI_REFUSAL_FALLBACK=default`, Anthropic's server-side fallback may answer some declined requests with another model. The app then shows which model answered.
 
-AI use is billed to your Anthropic account. Settings shows your use over the last 30 days, by feature and model.
+AI use is billed to your Anthropic account. Settings shows this month's total in dollars, the average cost of a marked question, the questions that cost most, and the use by feature and model. The app works this out from [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing), stored in `src/shared/aiPrices.ts` with the date they were checked. The figures are before tax. The bill in the Anthropic Console is the one that counts.
 
 ## Using it on an iPad
 

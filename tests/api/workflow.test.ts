@@ -113,7 +113,7 @@ describe("submit, transcribe, confirm, mark", () => {
     });
     const tr = await t.req<any>("POST", `/api/attempts/${attemptId}/transcribe`);
     expect(tr.status).toBe(200);
-    expect(tr.body.needsReview).toBe(true);
+    expect((await t.req<any>("GET", `/api/attempts/${attemptId}`)).body.attempt.transcriptionStatus).toBe("needs_review");
     const sent = t.fake.calls.at(-1)!.params as any;
     expect(sent.model).toBe("claude-sonnet-5-5");
     expect(sent.thinking).toEqual({ type: "adaptive" });
@@ -150,7 +150,7 @@ describe("submit, transcribe, confirm, mark", () => {
     const parent = unit.body.topics.find((x: any) => x.id === "WST01:2");
     expect(parent.progress.attemptsCount).toBe(1);
 
-    const profile = await t.req<any>("GET", "/api/profile");
+    const profile = await t.req<any>("GET", "/api/profile?subjectId=mathematics");
     expect(profile.body.totals.markedAttempts).toBe(1);
 
     // Marks above the maximum are clamped.
@@ -263,7 +263,7 @@ describe("sessions and papers", () => {
     const ended = await t2.req<any>("POST", `/api/sessions/${s.body.id}/end`);
     expect(ended.body.status).toBe("completed");
     expect(ended.body.summary.source).toBe("record");
-    const tutor = await t2.req<any>("POST", "/api/tutor/conversations", {});
+    const tutor = await t2.req<any>("POST", "/api/tutor/conversations", { subjectId: "business" });
     const reply = await t2.req<any>("POST", `/api/tutor/conversations/${tutor.body.id}/messages`, { text: "hi", clientId: uuid(), context: { screen: "x" } });
     expect(reply.status).toBe(503);
     await t2.close();

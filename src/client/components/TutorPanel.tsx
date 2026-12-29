@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Camera, Layers, List, Loader2, MessageSquarePlus, Send, Sparkles, Square, Trash2, X } from "lucide-react";
 import { api, ApiError, errorMessage, postSse, qs } from "../lib/api";
-import { useAiReady } from "../lib/queries";
+import { useAiReady, useSubject, useSubjectId } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { uuid } from "../lib/uuid";
 import { relative } from "../lib/format";
@@ -33,6 +33,8 @@ const QUICK_PROMPTS = [
 export function TutorPanel({ docked }: { docked: boolean }) {
   const { tutorOpen, setTutorOpen, conversationId, setConversationId, screen, sessionId, tutorRequest, clearTutorRequest, captureWorking, shareQuestion } = useUi();
   const qc = useQueryClient();
+  const subjectId = useSubjectId();
+  const { subject } = useSubject();
   const { ready, status } = useAiReady();
   const [showList, setShowList] = useState(false);
   const [text, setText] = useState("");
@@ -56,10 +58,16 @@ export function TutorPanel({ docked }: { docked: boolean }) {
     if (conv.error instanceof ApiError && conv.error.status === 404) setConversationId(null);
   }, [conv.error, setConversationId]);
 
+  // A conversation stays in its subject.
+  const convSubject = conv.data?.conversation.subjectId;
+  useEffect(() => {
+    if (convSubject && subjectId && convSubject !== subjectId) setConversationId(null);
+  }, [convSubject, subjectId, setConversationId]);
+
   const list = useQuery({
-    queryKey: ["conversations", screen.unitId ?? null],
-    queryFn: () => api.get<ConversationSummary[]>(`/api/tutor/conversations${qs({ limit: 40 })}`),
-    enabled: tutorOpen && showList,
+    queryKey: ["conversations", subjectId],
+    queryFn: () => api.get<ConversationSummary[]>(`/api/tutor/conversations${qs({ subjectId, limit: 40 })}`),
+    enabled: tutorOpen && showList && Boolean(subjectId),
   });
 
   // A page asked for a new conversation about something specific.
@@ -95,7 +103,7 @@ export function TutorPanel({ docked }: { docked: boolean }) {
   async function ensureConversation(): Promise<string> {
     if (conversationId) return conversationId;
     const link = pendingLink?.link ?? { unitId: screen.unitId, topicId: screen.topicId, questionId: screen.questionId, attemptId: screen.attemptId };
-    const created = await api.post<{ id: string }>("/api/tutor/conversations", { ...link, sessionId, title: pendingLink?.title ?? null });
+    const created = await api.post<{ id: string }>("/api/tutor/conversations", { ...link, subjectId: Object.values(link).some(Boolean) ? null : subjectId, sessionId, title: pendingLink?.title ?? null });
     setPendingLink(null);
     setConversationId(created.id);
     return created.id;
@@ -126,7 +134,7 @@ export function TutorPanel({ docked }: { docked: boolean }) {
       let finished = false;
       await postSse(
         `/api/tutor/conversations/${id}/messages`,
-        { text: body, clientId, context: { ...screen, screen: screen.screen.slice(0, 500), imageFileIds: imageFileIds.length ? imageFileIds : null } },
+        { text: body, clientId, context: { ...screen, subjectId, screen: screen.screen.slice(0, 500), imageFileIds: imageFileIds.length ? imageFileIds : null } },
         {
           onEvent: (event, data) => {
             if (event === "delta") {
@@ -191,7 +199,7 @@ export function TutorPanel({ docked }: { docked: boolean }) {
         <Sparkles className="size-5 text-violet-600" aria-hidden />
         <div className="min-w-0 flex-1 pl-1">
           <div className="truncate text-sm font-semibold">{conv.data?.conversation.title ?? "Tutor"}</div>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400">AI tutor · {status?.model ?? "model not set"}</div>
+          <div className="truncate text-xs text-slate-500 dark:text-slate-400">AI tutor{subject ? ` for ${subject.name}` : ""} · {status?.model ?? "model not set"}</div>
         </div>
         <IconButton label="Conversations" active={showList} onClick={() => setShowList((s) => !s)}>
           <List className="size-5" />

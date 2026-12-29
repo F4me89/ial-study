@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import { gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
-import { badRequest, body } from "../lib/http";
-import { aiUsage, settings } from "../db/schema";
+import { badRequest, body, query } from "../lib/http";
+import { settings } from "../db/schema";
+import { SUBJECTS } from "@shared/curriculum";
+import { aiCosts } from "../services/aiCosts";
 import { USER_SETTING_KEYS, setSetting } from "../services/settings";
 
 const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> = {
@@ -14,6 +15,7 @@ const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> =
   "ink.defaultColor": z.string().regex(/^#[0-9a-fA-F]{6}$/),
   "ink.defaultWidth": z.number().min(0.5).max(12),
   "display.theme": z.enum(["light", "dark", "system"]),
+  "study.subject": z.enum(SUBJECTS.map((s) => s.id) as [string, ...string[]]),
 };
 
 export function registerSystemRoutes(app: FastifyInstance, { db, ai }: AppContext) {
@@ -41,20 +43,10 @@ export function registerSystemRoutes(app: FastifyInstance, { db, ai }: AppContex
     return { ...ai.status(), check };
   });
 
-  app.get("/api/ai/usage", async () => {
-    const since = new Date(Date.now() - 30 * 86_400_000);
-    return db
-      .select({
-        feature: aiUsage.feature,
-        model: aiUsage.model,
-        requests: sql<number>`count(*)`,
-        inputTokens: sql<number>`sum(${aiUsage.inputTokens})`,
-        outputTokens: sql<number>`sum(${aiUsage.outputTokens})`,
-        cacheReadTokens: sql<number>`sum(${aiUsage.cacheReadTokens})`,
-      })
-      .from(aiUsage)
-      .where(gte(aiUsage.createdAt, since))
-      .groupBy(aiUsage.feature, aiUsage.model)
-      .all();
+  // The app sends the start of the month where the student is.
+  app.get("/api/ai/usage", async (req) => {
+    const { since, subjectId } = query(req, z.object({ since: z.iso.datetime({ offset: true }).optional(), subjectId: z.string().optional() }));
+    const now = new Date();
+    return aiCosts(db, since ? new Date(since) : new Date(now.getFullYear(), now.getMonth(), 1), subjectId);
   });
 }

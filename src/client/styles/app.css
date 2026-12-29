@@ -38,6 +38,15 @@ body {
   overscroll-behavior: none;
 }
 
+/* Taps on controls act at once and never zoom the page. */
+button,
+a,
+label,
+select,
+summary {
+  touch-action: manipulation;
+}
+
 /* Larger touch targets on touch screens. */
 @media (pointer: coarse) {
   .touch-target {
@@ -117,6 +126,57 @@ body {
 }
 .prose-ial hr {
   @apply border-slate-200 dark:border-slate-700;
+}
+
+/* Cheat sheets: small type in two columns, so a topic fits about one iPad page. */
+.cheat-sheet {
+  @apply text-sm leading-snug;
+}
+@media (min-width: 48rem) {
+  .cheat-sheet {
+    columns: 2;
+    column-gap: 2rem;
+  }
+}
+.cheat-sheet > * + * {
+  margin-top: 0.5em;
+}
+.cheat-sheet h3 {
+  @apply text-xs tracking-wide text-indigo-700 uppercase dark:text-indigo-300;
+  margin-top: 1.1em;
+  break-after: avoid;
+}
+/* capitals would turn the letter a into A, which is a different letter in maths */
+.cheat-sheet h3 .katex {
+  text-transform: none;
+}
+.cheat-sheet > :first-child {
+  margin-top: 0;
+}
+.cheat-sheet ul,
+.cheat-sheet ol {
+  @apply pl-4;
+}
+.cheat-sheet li,
+.cheat-sheet tr,
+.cheat-sheet table:not(:has(tbody tr:nth-child(6))), /* a longer table may run on into the next column */
+.cheat-sheet .katex-display {
+  break-inside: avoid;
+}
+.cheat-sheet table {
+  @apply text-[13px];
+}
+/* A table with four or more columns takes the full width of the page. */
+.cheat-sheet table:has(th:nth-child(4)) {
+  column-span: all;
+  margin-bottom: 0.5em;
+}
+.cheat-sheet h3:has(+ table th:nth-child(4)) {
+  column-span: all;
+}
+.cheat-sheet th,
+.cheat-sheet td {
+  @apply px-1.5;
 }
 
 /* PDF viewer: native one-finger scrolling; pinch zoom is handled by the app. */

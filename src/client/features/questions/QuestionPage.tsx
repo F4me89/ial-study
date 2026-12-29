@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, BookOpenCheck, Eye, EyeOff, Keyboard, MessageCircleQuestion, Pencil, PenLine } from "lucide-react";
 import { api } from "../../lib/api";
@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown";
 import { PdfView } from "../../components/PdfView";
 import { StoredImage } from "../../components/StoredImage";
 import { Button, Card, ErrorNote, Field, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
+import { ExaminerTips } from "./ExaminerTips";
 import { QuestionEditor } from "./QuestionEditor";
 
 export function QuestionPage() {
@@ -22,7 +23,9 @@ export function QuestionPage() {
   const ai = useAiReady();
   const { sessionId, askTutor } = useUi();
   const q = useQuery({ queryKey: ["question", questionId], queryFn: () => api.get<QuestionDetail>(`/api/questions/${questionId}`) });
-  const [showScheme, setShowScheme] = useState(false);
+  // A topic's list links straight to the mark scheme.
+  const [search] = useSearchParams();
+  const [showScheme, setShowScheme] = useState(search.get("scheme") === "1");
   const [showReport, setShowReport] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -63,7 +66,7 @@ export function QuestionPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: `/questions?unitId=${unit.id}`, label: "Question bank" }}
+        back={topic ? { to: `/topics/${encodeURIComponent(topic.id)}?tab=questions`, label: `${topic.code} ${topic.title}` } : { to: `/questions?unitId=${unit.id}`, label: "Questions" }}
         title={question.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -88,16 +91,11 @@ export function QuestionPage() {
               Type an answer
             </Button>
             <Button
+              variant="ghost"
               icon={<MessageCircleQuestion className="size-4" />}
               onClick={() => askTutor({ questionId, unitId: unit.id, topicId: topic?.id ?? null }, { title: `Help with: ${question.title}`, prompt: "I am working on this question. Help me get started without giving me the answer." })}
             >
               Ask the tutor
-            </Button>
-            <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            <Button variant="ghost" icon={question.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} loading={archive.isPending} onClick={() => archive.mutate(!question.archived)}>
-              {question.archived ? "Restore" : "Archive"}
             </Button>
           </>
         }
@@ -127,7 +125,7 @@ export function QuestionPage() {
           <p className="mb-2 text-sm text-slate-600 dark:text-slate-400">Typing suits essays and short written answers. For working with diagrams or maths, answer by hand in the workspace.</p>
           <Textarea rows={10} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Write your answer. LaTeX maths such as $x^2$ is fine." />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" disabled={!answer.trim()} loading={submitTyped.isPending} onClick={() => submitTyped.mutate()}>
+            <Button disabled={!answer.trim()} loading={submitTyped.isPending} onClick={() => submitTyped.mutate()}>
               {ai.ready ? "Submit for marking" : "Save answer"}
             </Button>
             {!ai.ready && <span className="text-xs text-slate-500">AI is not configured, so the answer is saved for marking later.</span>}
@@ -155,12 +153,17 @@ export function QuestionPage() {
                     {examinerReport.pageStart
                       ? ` (page${examinerReport.pageEnd && examinerReport.pageEnd !== examinerReport.pageStart ? `s ${examinerReport.pageStart}–${examinerReport.pageEnd}` : ` ${examinerReport.pageStart}`} cover this question)`
                       : ""}
-                    .{examinerReport.pageStart ? " AI marking reads these pages too." : ""}
+                    .
                   </p>
                   <Button icon={showReport ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowReport((v) => !v)}>
                     {showReport ? "Hide the examiner report" : "View the examiner report"}
                   </Button>
                   {showReport && <PdfView className="mt-3" fileId={examinerReport.fileId} pageStart={examinerReport.pageStart} pageEnd={examinerReport.pageEnd} height="65vh" label="Examiner report" />}
+                  {q.data.canWriteTips && (
+                    <div className="mt-3">
+                      <ExaminerTips questionId={question.id} tips={q.data.examinerTips} />
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -208,6 +211,15 @@ export function QuestionPage() {
       </Card>
 
       <Attempts list={attempts} />
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+        <Button variant="ghost" icon={question.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} loading={archive.isPending} onClick={() => archive.mutate(!question.archived)}>
+          {question.archived ? "Restore" : "Archive"}
+        </Button>
+      </div>
 
       <StartDialog open={startOpen} onClose={() => setStartOpen(false)} questionId={questionId} marks={question.marks} sessionId={sessionId} />
       <QuestionEditor open={editing} onClose={() => setEditing(false)} question={question} />

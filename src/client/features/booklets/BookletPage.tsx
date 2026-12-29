@@ -23,8 +23,8 @@ export function BookletPage() {
     return (
       <div className="p-6">
         <p className="text-sm">The app does not list a booklet at this address.</p>
-        <Link to="/subjects" className="mt-3 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-          Go to Subjects
+        <Link to="/topics" className="mt-3 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
+          Go to Topics
         </Link>
       </div>
     );
@@ -114,7 +114,7 @@ function Booklet({ b }: { b: MadBooklet }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={d.topicId ? { to: `/topics/${encodeURIComponent(d.topicId)}?tab=practice`, label: "Topic" } : { to: "/subjects", label: "Subjects" }}
+        back={d.topicId ? { to: `/topics/${encodeURIComponent(d.topicId)}?tab=questions`, label: "Topic" } : { to: "/topics", label: "Topics" }}
         title={b.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">

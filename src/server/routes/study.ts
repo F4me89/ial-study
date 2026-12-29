@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
@@ -7,15 +7,17 @@ import { attempts, learningEvents, learningSessions, mistakes, questions, topics
 import { createSession, deleteSession, listSessions, sessionActivity, updateSessionState } from "../services/sessions";
 import { endSessionWithSummary, flashcardsFromText } from "../ai/features";
 import { createConversation, deleteConversation, getConversation, listConversations, sendTutorMessage, conversationTranscript } from "../ai/tutor";
-import { learningProfile, recommendations } from "../services/profile";
+import { learningProfile, recommendations, suggestedTopic } from "../services/profile";
 import { refreshIfStale, unitSummary, weakTopics } from "../services/progress";
 import { flashcardStats } from "../services/flashcards";
 import { pickQuestions } from "../services/questions";
 import { createQuestionSetDocument } from "../services/documents";
+import { eventInSubject, requireSubject, scopeSubject, subjectQuery, subjectUnitIds } from "../services/subjectScope";
 import { LEARNING_MODES, WORKSPACE_MODES } from "@shared/constants";
 
 const screenContext = z.object({
   screen: z.string().max(500),
+  subjectId: z.string().nullable().optional(),
   unitId: z.string().nullable().optional(),
   topicId: z.string().nullable().optional(),
   questionId: z.string().nullable().optional(),
@@ -44,8 +46,8 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
   });
 
   app.get("/api/sessions", async (req) => {
-    const q = query(req, z.object({ status: z.enum(["active", "completed"]).optional(), limit: z.coerce.number().int().optional(), offset: z.coerce.number().int().optional() }));
-    return listSessions(db, q);
+    const q = query(req, z.object({ subjectId: z.string().optional(), status: z.enum(["active", "completed"]).optional(), limit: z.coerce.number().int().optional(), offset: z.coerce.number().int().optional() }));
+    return listSessions(db, { ...q, subjectId: requireSubject(db, q) });
   });
 
   app.get("/api/sessions/:id", async (req) => sessionActivity(db, params(req, idParam).id));
@@ -85,9 +87,10 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
         title: z.string().max(200).optional(),
       }),
     );
+    const subjectId = requireSubject(db, input);
     let topicIds = input.topicIds ?? [];
     if (input.weakTopics) {
-      topicIds = weakTopics(db, { unitIds: input.unitIds, limit: 8 }).map((w) => w.topicId);
+      topicIds = weakTopics(db, { subjectId, unitIds: input.unitIds, limit: 8 }).map((w) => w.topicId);
       if (!topicIds.length) throw new HttpError(404, "No weak topics yet: weak topics come from marked work. Practise some questions first.", "no_weak_topics");
     }
     const ids = pickQuestions(db, { unitIds: input.unitIds, topicIds, count: input.count, sources: input.sources, onlyIncorrect: input.onlyIncorrect });
@@ -120,8 +123,8 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
   });
 
   app.get("/api/tutor/conversations", async (req) => {
-    const q = query(req, z.object({ unitId: z.string().optional(), topicId: z.string().optional(), questionId: z.string().optional(), sessionId: z.string().optional(), limit: z.coerce.number().int().optional() }));
-    return listConversations(db, q);
+    const q = query(req, z.object({ subjectId: z.string().optional(), unitId: z.string().optional(), topicId: z.string().optional(), questionId: z.string().optional(), sessionId: z.string().optional(), limit: z.coerce.number().int().optional() }));
+    return listConversations(db, { ...q, subjectId: q.questionId || q.sessionId ? scopeSubject(db, q) : requireSubject(db, q) });
   });
 
   app.get("/api/tutor/conversations/:id", async (req) => getConversation(db, params(req, idParam).id));
@@ -174,23 +177,27 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
   });
 
   // ------------------------------------------------------------------ progress
-  app.get("/api/progress", async () => {
+  app.get("/api/progress", async (req) => {
+    const subjectId = requireSubject(db, query(req, subjectQuery));
     refreshIfStale(db);
-    const unitRows = db.select().from(units).all();
+    const unitRows = db.select().from(units).where(eq(units.subjectId, subjectId)).all();
     return unitRows.map((u) => ({ ...unitSummary(db, u.id), subjectId: u.subjectId, shortCode: u.shortCode, name: u.name, status: u.status, level: u.level }));
   });
 
-  app.get("/api/profile", async () => {
+  app.get("/api/profile", async (req) => {
+    const subjectId = requireSubject(db, query(req, subjectQuery));
     refreshIfStale(db);
-    return learningProfile(db);
+    return learningProfile(db, subjectId);
   });
 
-  app.get("/api/recommendations", async () => recommendations(db));
+  app.get("/api/recommendations", async (req) => recommendations(db, requireSubject(db, query(req, subjectQuery))));
 
-  app.get("/api/dashboard", async () => {
+  app.get("/api/dashboard", async (req) => {
+    const subjectId = requireSubject(db, query(req, subjectQuery));
+    const unitIds = subjectUnitIds(db, subjectId);
     refreshIfStale(db);
-    const activeSessions = listSessions(db, { status: "active", limit: 5 });
-    const recentSessions = listSessions(db, { status: "completed", limit: 5 });
+    const activeSessions = listSessions(db, { subjectId, status: "active", limit: 5 });
+    const recentSessions = listSessions(db, { subjectId, status: "completed", limit: 5 });
     const recentResults = db
       .select({
         attemptId: attempts.id,
@@ -207,7 +214,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
       })
       .from(attempts)
       .innerJoin(questions, eq(questions.id, attempts.questionId))
-      .where(eq(attempts.status, "marked"))
+      .where(and(eq(attempts.status, "marked"), inArray(questions.unitId, unitIds)))
       .orderBy(desc(attempts.submittedAt))
       .limit(8)
       .all();
@@ -215,21 +222,22 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
       .select({ id: attempts.id, title: questions.title, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, error: attempts.error })
       .from(attempts)
       .innerJoin(questions, eq(questions.id, attempts.questionId))
-      .where(eq(attempts.status, "submitted"))
+      .where(and(eq(attempts.status, "submitted"), inArray(questions.unitId, unitIds)))
       .orderBy(desc(attempts.submittedAt))
       .limit(10)
       .all();
-    const unitRows = db.select().from(units).where(ne(units.status, "excluded")).all();
+    const unitRows = db.select().from(units).where(and(ne(units.status, "excluded"), eq(units.subjectId, subjectId))).all();
     const today = new Date().toISOString().slice(0, 10);
     return {
       activeSessions,
       recentSessions,
       recentResults,
       pendingAttempts: pending,
-      recentActivity: recentEvents(db, 12),
-      weakTopics: weakTopics(db, { limit: 6 }),
-      flashcards: flashcardStats(db),
-      recommendations: recommendations(db).slice(0, 6),
+      recentActivity: recentEvents(db, { subjectId, limit: 12 }),
+      weakTopics: weakTopics(db, { subjectId, limit: 6 }),
+      flashcards: flashcardStats(db, subjectId),
+      recommendations: recommendations(db, subjectId).slice(0, 6),
+      suggestedTopic: suggestedTopic(db, subjectId),
       upcomingExams: unitRows
         .filter((u) => u.examDate && u.examDate >= today)
         .sort((a, b) => a.examDate!.localeCompare(b.examDate!))
@@ -241,15 +249,17 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
 
   // ------------------------------------------------------------------ history
   app.get("/api/history", async (req) => {
-    const q = query(req, z.object({ before: z.coerce.number().optional(), unitId: z.string().optional(), type: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }));
-    return recentEvents(db, q.limit, q.before, q.unitId, q.type);
+    const q = query(req, z.object({ subjectId: z.string().optional(), before: z.coerce.number().optional(), unitId: z.string().optional(), type: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }));
+    return recentEvents(db, { ...q, subjectId: requireSubject(db, q) });
   });
 
   app.get("/api/attempts", async (req) => {
     const q = query(
       req,
-      z.object({ unitId: z.string().optional(), questionId: z.string().optional(), documentId: z.string().optional(), status: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(50), before: z.coerce.number().optional() }),
+      z.object({ subjectId: z.string().optional(), unitId: z.string().optional(), questionId: z.string().optional(), documentId: z.string().optional(), status: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(50), before: z.coerce.number().optional() }),
     );
+    // The answers to one question or document need no subject. Every other list covers one subject.
+    const subjectId = q.questionId || q.documentId ? scopeSubject(db, q) : requireSubject(db, q);
     return db
       .select({
         id: attempts.id,
@@ -275,7 +285,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
       .innerJoin(questions, eq(questions.id, attempts.questionId))
       .where(
         and(
-          q.unitId ? eq(questions.unitId, q.unitId) : undefined,
+          q.unitId ? eq(questions.unitId, q.unitId) : subjectId ? inArray(questions.unitId, subjectUnitIds(db, subjectId)) : undefined,
           q.questionId ? eq(attempts.questionId, q.questionId) : undefined,
           q.documentId ? eq(attempts.documentId, q.documentId) : undefined,
           q.status ? eq(attempts.status, q.status as "marked") : undefined,
@@ -289,7 +299,8 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
 
   // ------------------------------------------------------------------ mistakes
   app.get("/api/mistakes", async (req) => {
-    const q = query(req, z.object({ unitId: z.string().optional(), topicId: z.string().optional(), resolved: boolish.optional(), limit: z.coerce.number().int().min(1).max(300).default(100) }));
+    const q = query(req, z.object({ subjectId: z.string().optional(), unitId: z.string().optional(), topicId: z.string().optional(), resolved: boolish.optional(), limit: z.coerce.number().int().min(1).max(300).default(100) }));
+    const subjectId = requireSubject(db, q);
     return db
       .select({
         id: mistakes.id,
@@ -311,7 +322,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
       .leftJoin(topics, eq(topics.id, mistakes.topicId))
       .where(
         and(
-          q.unitId ? eq(mistakes.unitId, q.unitId) : undefined,
+          q.unitId ? eq(mistakes.unitId, q.unitId) : inArray(mistakes.unitId, subjectUnitIds(db, subjectId)),
           q.topicId ? eq(mistakes.topicId, q.topicId) : undefined,
           q.resolved !== undefined ? eq(mistakes.resolved, q.resolved) : undefined,
         ),
@@ -345,11 +356,14 @@ const EVENT_TEXT: Record<string, string> = {
   "paper.uploaded": "Uploaded a paper",
   "paper.indexed": "Indexed a paper",
   "document.opened": "Opened the workspace",
+  "document.finished": "Finished a paper or question set",
+  "document.reopened": "Reopened a paper or question set",
   "note.saved": "Saved a note",
 };
 
-/** Recent events with readable labels. Flashcard reviews are grouped per hour to keep the list short. */
-function recentEvents(db: AppContext["db"], limit: number, before?: number, unitId?: string, type?: string) {
+/** Recent events of a subject with readable labels. Flashcard reviews are grouped per hour to keep the list short. */
+function recentEvents(db: AppContext["db"], opts: { subjectId: string; limit: number; before?: number; unitId?: string; type?: string }) {
+  const { subjectId, limit, before, unitId, type } = opts;
   const rows = db
     .select({
       id: learningEvents.id,
@@ -370,7 +384,7 @@ function recentEvents(db: AppContext["db"], limit: number, before?: number, unit
     .where(
       and(
         before ? lt(learningEvents.createdAt, new Date(before)) : undefined,
-        unitId ? eq(learningEvents.unitId, unitId) : undefined,
+        unitId ? eq(learningEvents.unitId, unitId) : eventInSubject(db, subjectId),
         type ? eq(learningEvents.type, type) : undefined,
       ),
     )

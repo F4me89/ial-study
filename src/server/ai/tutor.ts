@@ -5,9 +5,10 @@ import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
 import { buildTutorSystemPrompt, renderTurnContext } from "./prompts/tutor";
-import { isSystemRoleUnsupported, isThinkingHistoryError, type AiService, type ApiMessage, type ApiResponse, type ContentBlock } from "./service";
+import { isSystemRoleUnsupported, isThinkingHistoryError, type AiService, type ApiMessage, type ApiResponse, type CacheControl, type ContentBlock } from "./service";
 import { focusDigest, profileDigest } from "../services/profile";
 import { getSetting } from "../services/settings";
+import { conversationInSubject, requireSubject } from "../services/subjectScope";
 import { extractPdfPages, type FileStorage } from "../services/storage";
 import { logEvent } from "../services/events";
 import { recomputeUnit } from "../services/progress";
@@ -18,6 +19,7 @@ import { recomputeUnit } from "../services/progress";
 
 export interface ScreenContext {
   screen: string;
+  subjectId?: string | null;
   unitId?: string | null;
   topicId?: string | null;
   questionId?: string | null;
@@ -46,27 +48,34 @@ export function createConversation(
     unitId = unitId ?? t.unitId;
     if (t.unitId !== unitId) throw badRequest("The topic is not part of the selected unit.");
   }
+  const subjectId = requireSubject(db, { subjectId: input.subjectId, unitId: unitId ?? questionUnit(db, input), topicId: input.topicId });
   const unit = unitId ? db.select().from(units).where(eq(units.id, unitId)).get() : null;
-  if (unitId && !unit) throw notFound("Unit");
   const id = newId();
   db.insert(tutorConversations)
     .values({
       id,
       sessionId: input.sessionId ?? null,
-      subjectId: input.subjectId ?? unit?.subjectId ?? null,
+      subjectId,
       unitId,
       topicId: input.topicId ?? null,
       questionId: input.questionId ?? null,
       attemptId: input.attemptId ?? null,
       title: input.title?.trim() || "New conversation",
       model,
-      systemPrompt: buildTutorSystemPrompt({ unitId, selectedOption: unit?.selectedOption }),
+      systemPrompt: buildTutorSystemPrompt({ subjectId, unitId, selectedOption: unit?.selectedOption }),
     })
     .run();
   return db.select().from(tutorConversations).where(eq(tutorConversations.id, id)).get()!;
 }
 
-export function listConversations(db: Db, opts: { unitId?: string; topicId?: string; questionId?: string; sessionId?: string; limit?: number } = {}) {
+/** The unit of the question or answer on screen. */
+function questionUnit(db: Db, ctx: { questionId?: string | null; attemptId?: string | null }): string | null {
+  if (ctx.questionId) return db.select({ u: questions.unitId }).from(questions).where(eq(questions.id, ctx.questionId)).get()?.u ?? null;
+  if (ctx.attemptId) return db.select({ u: questions.unitId }).from(attempts).innerJoin(questions, eq(questions.id, attempts.questionId)).where(eq(attempts.id, ctx.attemptId)).get()?.u ?? null;
+  return null;
+}
+
+export function listConversations(db: Db, opts: { subjectId?: string | null; unitId?: string; topicId?: string; questionId?: string; sessionId?: string; limit?: number } = {}) {
   return db
     .select({
       id: tutorConversations.id,
@@ -82,6 +91,7 @@ export function listConversations(db: Db, opts: { unitId?: string; topicId?: str
     .from(tutorConversations)
     .where(
       and(
+        opts.subjectId ? conversationInSubject(opts.subjectId) : undefined,
         opts.unitId ? eq(tutorConversations.unitId, opts.unitId) : undefined,
         opts.topicId ? eq(tutorConversations.topicId, opts.topicId) : undefined,
         opts.questionId ? eq(tutorConversations.questionId, opts.questionId) : undefined,
@@ -125,9 +135,9 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
       if (q.layout) {
         const asked = q.layout.questionImages ?? [];
         const solved = q.layout.solutionImages ?? [];
-        for (const fileId of asked) blocks.push({ type: "image_ref", fileId });
+        for (const fileId of asked) blocks.push({ type: "image_ref", fileId, about: "question" });
         if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed in the booklet, with its answers covered.]` });
-        for (const fileId of solved) blocks.push({ type: "image_ref", fileId });
+        for (const fileId of solved) blocks.push({ type: "image_ref", fileId, about: "question" });
         if (solved.length)
           blocks.push({
             type: "text",
@@ -170,46 +180,117 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
   return { text: parts.join("\n\n"), documentBlocks: blocks, focusKey };
 }
 
-function lastContextMeta(rows: MessageRow[]) {
-  let digestHash: string | null = null;
-  const focusKeys = new Set<string>();
+/** Students stop to work between messages, so the conversation is cached for an hour, not five minutes. */
+const TUTOR_CACHE: CacheControl = { type: "ephemeral", ttl: "1h" };
+
+type StoredBlock = { type: string; text?: string; fileId?: string; about?: "question" | "working"; [k: string]: unknown };
+type Turn = { user: MessageRow; context?: MessageRow; assistant?: MessageRow; content: StoredBlock[] };
+type Picture = "question" | "working";
+
+/** Groups rows into turns. Failed or declined turns are left out entirely, except the last one, which is being sent. */
+function turnsOf(rows: MessageRow[]): Turn[] {
+  const all: Turn[] = [];
   for (const r of rows) {
-    if (r.role !== "context" || !r.content) continue;
-    const meta = r.content[0] as { digestHash?: string; focusKey?: string } | undefined;
-    if (meta?.digestHash) digestHash = meta.digestHash;
-    if (meta?.focusKey) focusKeys.add(meta.focusKey);
+    if (r.role === "user") all.push({ user: r, content: (r.content as StoredBlock[] | null) ?? [{ type: "text", text: r.text }] });
+    else if (r.role === "context" && all.length) all[all.length - 1].context ??= r;
+    else if (r.role === "assistant" && all.length) all[all.length - 1].assistant ??= r;
   }
-  return { digestHash, focusKeys };
+  return all.filter((t, i) => i === all.length - 1 || (t.assistant && !t.assistant.error && !t.user.error));
 }
 
-/** Builds the API history. Failed or declined turns are left out entirely. */
-export function buildHistory(rows: MessageRow[], opts: { systemRole: boolean; stripThinking: boolean }): ApiMessage[] {
-  const out: ApiMessage[] = [];
-  // Group rows into turns: user, context, assistant.
-  const turns: MessageRow[][] = [];
-  for (const r of rows) {
-    if (r.role === "user") turns.push([r]);
-    else if (turns.length) turns[turns.length - 1].push(r);
+/** What a stored block shows: the printed question, the student's working, or neither (plain text). */
+function pictureOf(content: StoredBlock[], i: number): Picture | null {
+  const b = content[i];
+  if (b.type === "document") return "question";
+  if (b.type !== "image_ref") return null;
+  if (b.about) return b.about;
+  // Stored before pictures were labelled: the text after them says what they are.
+  const next = content.slice(i).find((x) => x.type === "text")?.text ?? "";
+  return next.startsWith("[Above:") ? "question" : "working";
+}
+
+const shows = (t: Turn, kind: Picture) => t.content.some((_, i) => pictureOf(t.content, i) === kind);
+
+/** What earlier turns already told the tutor, so that it is not sent and paid for again. */
+function alreadySent(rows: MessageRow[]) {
+  let digestHash: string | null = null;
+  let focusHash: string | null = null;
+  /** The question whose printed pages are still in the history. */
+  let questionShown: string | null = null;
+  /** The picture of the student's working that is still in the history. */
+  let working = "";
+  for (const t of turnsOf([...rows, { role: "user", text: "", content: [] } as unknown as MessageRow])) {
+    const meta = t.context?.content?.[0] as { digestHash?: string; focusKey?: string; focusHash?: string } | undefined;
+    if (meta?.digestHash) digestHash = meta.digestHash;
+    if (meta) focusHash = meta.focusHash ?? null;
+    if (shows(t, "question")) questionShown = meta?.focusKey ?? null;
+    if (shows(t, "working")) working = t.content.filter((_, i) => pictureOf(t.content, i) === "working").map((b) => b.fileId).join();
   }
-  turns.forEach((turn, i) => {
-    const user = turn[0];
-    const context = turn.find((r) => r.role === "context");
-    const assistant = turn.find((r) => r.role === "assistant");
-    const isLast = i === turns.length - 1;
-    if (!isLast && (!assistant || assistant.error || user.error)) return;
-    const userContent = (user.content as unknown[] | null) ?? [{ type: "text", text: user.text }];
-    if (context && !opts.systemRole) {
-      out.push({ role: "user", content: [...userContent, { type: "text", text: `<app_context>\n${context.text}\n</app_context>` }] });
+  return { digestHash, focusHash, questionShown, working };
+}
+
+const REMOVED: Record<Picture, string> = {
+  working: "[A picture of my working was attached here. It is no longer attached. Your reply below was written while looking at it.]",
+  question: "[The printed pages of a question were attached here. They are no longer attached, because another question is on screen now.]",
+};
+
+/**
+ * Builds the API history. Pictures cost the most, so only the newest picture of the student's
+ * working and the newest printed question are sent; older ones become a line of text, and the
+ * tutor's own reply says what was in them.
+ *
+ * The history has to start the same way every time, or the cache is lost. So a picture is dropped
+ * only when a newer one arrives, and a cache marker goes just before each picture that may still
+ * be dropped: everything up to there stays the same for good.
+ */
+export function buildHistory(rows: MessageRow[], opts: { systemRole: boolean; stripThinking: boolean }): ApiMessage[] {
+  const turns = turnsOf(rows);
+  const newest: Record<Picture, number> = { working: -1, question: -1 };
+  turns.forEach((t, i) => {
+    if (shows(t, "working")) newest.working = i;
+    if (shows(t, "question")) newest.question = i;
+  });
+  // Thinking is only valid after exactly the messages it was written for. Dropping a picture changes
+  // them, so the thinking from that turn until the newer picture arrived goes too.
+  const changed = (i: number) => (["working", "question"] as const).some((kind) => i < newest[kind] && turns.slice(0, i + 1).some((t) => shows(t, kind)));
+
+  const messages: ApiMessage[] = [];
+  const markBefore = (content: StoredBlock[], block: number) => {
+    const target = block > 0 ? content : (messages.at(-1)?.content as StoredBlock[] | string | undefined);
+    if (!Array.isArray(target)) return;
+    const at = block > 0 ? block - 1 : target.length - 1;
+    const b = target[at];
+    if (b && (b.type === "document" || (b.type === "text" && b.text))) target[at] = { ...b, cache_control: TUTOR_CACHE };
+  };
+  turns.forEach((t, i) => {
+    let removed: Picture | null = null;
+    const content: StoredBlock[] = [];
+    t.content.forEach((b, j) => {
+      const kind = pictureOf(t.content, j);
+      if (!kind || i === newest[kind]) {
+        // The caption of a removed picture goes with it.
+        const caption = removed && b.type === "text" && /^\[(Above:|An image|\d+ images)/.test(b.text ?? "");
+        if (kind && !content.some((_, k) => pictureOf(content, k) === kind)) markBefore(content, content.length);
+        if (!caption) content.push(b);
+        removed = null;
+        return;
+      }
+      const note = REMOVED[kind];
+      if (!content.some((x) => x.text === note)) content.push({ type: "text", text: note });
+      removed = kind;
+    });
+    if (t.context && !opts.systemRole) {
+      messages.push({ role: "user", content: [...content, { type: "text", text: `<app_context>\n${t.context.text}\n</app_context>` }] });
     } else {
-      out.push({ role: "user", content: userContent });
-      if (context) out.push({ role: "system", content: context.text });
+      messages.push({ role: "user", content });
+      if (t.context) messages.push({ role: "system", content: t.context.text });
     }
-    if (assistant && !isLast) {
-      const blocks = (assistant.content as { type: string }[] | null) ?? [{ type: "text", text: assistant.text }];
-      out.push({ role: "assistant", content: opts.stripThinking ? blocks.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") : blocks });
+    if (t.assistant && i < turns.length - 1) {
+      const blocks = (t.assistant.content as StoredBlock[] | null) ?? [{ type: "text", text: t.assistant.text }];
+      messages.push({ role: "assistant", content: opts.stripThinking || changed(i) ? blocks.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") : [...blocks] });
     }
   });
-  return out;
+  return messages;
 }
 
 /**
@@ -276,32 +357,43 @@ export async function sendTutorMessage(
     db.update(tutorMessages).set({ error: reply?.error ?? "superseded", clientId: null }).where(eq(tutorMessages.id, prior.id)).run();
   }
 
+  // A conversation stays in its subject. One from before subjects were kept apart joins the subject on screen.
+  const subjectId = requireSubject(db, { subjectId: conv.subjectId ?? input.context.subjectId, unitId: input.context.unitId ?? questionUnit(db, input.context), topicId: input.context.topicId });
+  if (!conv.subjectId) db.update(tutorConversations).set({ subjectId }).where(eq(tutorConversations.id, conversationId)).run();
+
   const rows = db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conversationId)).orderBy(asc(tutorMessages.createdAt)).all();
-  const meta = lastContextMeta(rows);
+  const sent = alreadySent(rows);
   const examConditions = EXAM_CONDITION_MODES.includes((input.context.mode ?? "") as WorkspaceMode);
   const focus = await focusFor(db, storage, input.context, examConditions);
-  const digest = profileDigest(db);
+  const digest = profileDigest(db, subjectId);
   const digestHash = sha256(digest).slice(0, 16);
+  // The question, answer and marking on screen go along once, and again only when they change.
+  const focusHash = focus.text ? sha256(focus.text).slice(0, 16) : null;
+  const sameFocus = focusHash !== null && focusHash === sent.focusHash;
+  const attached = (input.context.imageFileIds ?? []).slice(0, 3);
+  const sameWorking = attached.length > 0 && attached.join() === sent.working;
+  const images = sameWorking ? [] : attached;
   const onScreen = focusDigest(db, { unitId: input.context.unitId ?? conv.unitId, topicId: input.context.topicId ?? conv.topicId });
   const contextText = renderTurnContext({
     screen: input.context.screen.slice(0, 500),
     mode: input.context.mode,
     examConditions,
-    focusText: [onScreen, focus.text].filter(Boolean).join("\n\n") || null,
-    profileDigest: digestHash !== meta.digestHash ? digest : null,
+    focusText: [onScreen, sameFocus ? "The question and answer on screen are the same as before." : focus.text].filter(Boolean).join("\n\n") || null,
+    workingAttached: images.length > 0,
+    profileDigest: digestHash !== sent.digestHash ? digest : null,
     style: getSetting<string>(db, "tutor.style", "concise") === "detailed" ? "detailed" : "concise",
   });
 
-  // Official question pages are attached once per conversation, the first time they are on screen.
+  // The printed question is attached when it comes on screen, not with every message about it.
   const userContent: unknown[] = [];
-  if (focus.focusKey && !meta.focusKeys.has(focus.focusKey)) userContent.push(...focus.documentBlocks);
-  const images = (input.context.imageFileIds ?? []).slice(0, 3);
+  if (focus.focusKey && focus.focusKey !== sent.questionShown) userContent.push(...focus.documentBlocks);
   for (const fileId of images) {
     const f = storage.get(fileId);
     if (!f || !f.mime.startsWith("image/")) throw badRequest("The image of your working was not uploaded. Try again.");
-    userContent.push({ type: "image_ref", fileId });
+    userContent.push({ type: "image_ref", fileId, about: "working" });
   }
   if (images.length) userContent.push({ type: "text", text: `[${images.length === 1 ? "An image" : `${images.length} images`} of my current handwritten working is attached.]` });
+  if (sameWorking) userContent.push({ type: "text", text: "[My working is the same as in the last picture of it.]" });
   userContent.push({ type: "text", text });
 
   const now = Date.now();
@@ -315,7 +407,7 @@ export async function sendTutorMessage(
         conversationId,
         role: "context",
         text: contextText,
-        content: [{ digestHash, focusKey: focus.focusKey, documentId: input.context.documentId ?? null, mode: input.context.mode ?? null }],
+        content: [{ digestHash, focusKey: focus.focusKey, focusHash, documentId: input.context.documentId ?? null, mode: input.context.mode ?? null }],
         createdAt: new Date(now + 1),
       })
       .run();
@@ -325,7 +417,7 @@ export async function sendTutorMessage(
   })();
 
   const allRows = db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conversationId)).orderBy(asc(tutorMessages.createdAt)).all();
-  const system: ContentBlock[] = [{ type: "text", text: conv.systemPrompt, cache_control: { type: "ephemeral" } }];
+  const system: ContentBlock[] = [{ type: "text", text: conv.systemPrompt, cache_control: TUTOR_CACHE }];
   let systemRole = !noSystemRole.has(ai.model);
   let stripThinking = false;
   let res: ApiResponse | null = null;
@@ -337,6 +429,8 @@ export async function sendTutorMessage(
         effortKey: "tutor",
         system,
         messages: await hydrateImages(buildHistory(allRows, { systemRole, stripThinking }), storage),
+        cache: TUTOR_CACHE,
+        about: { questionId: input.context.questionId, attemptId: input.context.attemptId },
         maxTokens: 16000,
         signal: input.signal,
         onText: (d) => {
@@ -389,7 +483,11 @@ export async function sendTutorMessage(
   return { userMessageId: userId, assistantMessageId: assistantId, text: replyText, model: res.model, stopReason: res.stop_reason, refused, refusalCategory: res.stop_details?.category ?? null };
 }
 
-/** Number of tutor turns sent while a workspace document was open, on one of its questions if given. */
+/**
+ * Number of tutor turns sent while a workspace document was open, on one of its questions if given.
+ * Without a question, talk about a question after its answer was handed in is not counted: it is
+ * not help with the answers still being written.
+ */
 export function tutorTurnsForDocument(db: Db, documentId: string, questionId?: string): number {
   const row = db
     .select({ n: sql<number>`count(*)` })
@@ -398,7 +496,9 @@ export function tutorTurnsForDocument(db: Db, documentId: string, questionId?: s
       and(
         eq(tutorMessages.role, "context"),
         sql`json_extract(${tutorMessages.content}, '$[0].documentId') = ${documentId}`,
-        questionId ? sql`json_extract(${tutorMessages.content}, '$[0].focusKey') = ${`q:${questionId}`}` : undefined,
+        questionId
+          ? sql`json_extract(${tutorMessages.content}, '$[0].focusKey') = ${`q:${questionId}`}`
+          : sql`not exists (select 1 from attempts a where a.document_id = ${documentId} and 'q:' || a.question_id = json_extract(${tutorMessages.content}, '$[0].focusKey') and a.created_at <= ${tutorMessages.createdAt})`,
       ),
     )
     .get();

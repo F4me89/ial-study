@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ClipboardList, FileText, Layers, PenLine, Play, Sparkles, Square, Timer } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useRefreshStudyData, useUnitLookup } from "../../lib/queries";
+import { useRefreshStudyData, useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { answerMark, fmtDateTime, relative } from "../../lib/format";
 import type { DocumentBundle, LearningSession, MistakeListItem, Profile, ResourceListItem, SessionActivity, SessionSummary, UnitDetail } from "../../lib/types";
@@ -22,6 +22,7 @@ export function SessionPage() {
   const units = useUnitLookup();
   useScreenContext({
     screen: q.data ? `Study session: ${LEARNING_MODE_LABELS[q.data.session.mode as LearningMode]} (${q.data.session.title})` : "Study session",
+    subjectId: q.data?.session.subjectId,
     unitId: q.data?.session.unitIds.length === 1 ? q.data.session.unitIds[0] : null,
     topicId: q.data?.session.topicIds.length === 1 ? q.data.session.topicIds[0] : null,
   });
@@ -61,7 +62,7 @@ export function SessionPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
-        back={{ to: "/", label: "Dashboard" }}
+        back={{ to: "/", label: "Home" }}
         title={s.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -76,7 +77,7 @@ export function SessionPage() {
         actions={
           s.status === "active" ? (
             <>
-              <Button variant="primary" icon={<Square className="size-4" />} loading={end.isPending} onClick={() => end.mutate()}>
+              <Button icon={<Square className="size-4" />} loading={end.isPending} onClick={() => end.mutate()}>
                 End session
               </Button>
               <ConfirmButton size="md" onConfirm={() => del.mutate()} confirmLabel="Delete session">
@@ -109,7 +110,7 @@ export function SessionPage() {
           <div className="space-y-4">
             {a.documents.length > 0 && (
               <div>
-                <h3 className="mb-1 text-sm font-semibold">Workspaces</h3>
+                <h3 className="mb-1 text-sm font-semibold">Written work</h3>
                 <ul className="space-y-1">
                   {a.documents.map((doc) => (
                     <li key={doc.id} className="flex items-center gap-2 text-sm">
@@ -317,12 +318,12 @@ function PaperList({ session, timed }: { session: LearningSession; timed: boolea
                 </div>
               </div>
               {timed ? (
-                <Button size="sm" variant="primary" icon={<Timer className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "timed", minutes: duration })}>
+                <Button size="sm" icon={<Timer className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "timed", minutes: duration })}>
                   Start, {duration} min
                 </Button>
               ) : (
                 <>
-                  <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "practice" })}>
+                  <Button size="sm" icon={<Play className="size-4" />} loading={start.isPending} onClick={() => start.mutate({ resourceId: p.id, mode: "practice" })}>
                     Untimed
                   </Button>
                   <Button size="sm" icon={<Sparkles className="size-4" />} onClick={() => start.mutate({ resourceId: p.id, mode: "tutor_assisted" })}>
@@ -390,7 +391,8 @@ function MistakeList({ session, onRetry }: { session: LearningSession; onRetry: 
 }
 
 function WeakList({ session, onPractise }: { session: LearningSession; onPractise: () => void }) {
-  const p = useQuery({ queryKey: ["profile"], queryFn: () => api.get<Profile>("/api/profile") });
+  const subjectId = useSubjectId();
+  const p = useQuery({ queryKey: ["profile", subjectId], queryFn: () => api.get<Profile>(`/api/profile${qs({ subjectId })}`) });
   const weak = p.data?.weakTopics.filter((w) => session.unitIds.includes(w.unitId)) ?? [];
   return (
     <Card title="Weak topics in these units" actions={weak.length > 0 && <Button size="sm" variant="primary" onClick={onPractise}>Practise weak topics</Button>}>

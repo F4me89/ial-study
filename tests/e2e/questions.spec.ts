@@ -4,6 +4,7 @@ test("answer your own question by hand, export it and submit it", async ({ page 
   // The same test runs in landscape and portrait, so each run uses its own question.
   const title = `Quadratic inequality (${testInfo.project.name})`;
   await page.goto("/questions");
+  await page.getByRole("button", { name: /^Other practice sets and tools/ }).click();
   await page.getByRole("button", { name: "Add a question" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Unit").selectOption("WMA11");
@@ -60,13 +61,13 @@ test("answer your own question by hand, export it and submit it", async ({ page 
   }, `/api/documents/${documentId}/export.pdf`);
   expect(pdf).toEqual({ status: 200, type: "application/pdf", head: "%PDF-" });
 
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Submit 1 answer/ }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Submit 1 answer and finish" }).click();
   await page.waitForURL(/\/submitted$/, { timeout: 30_000 });
 
-  // Reopened after submitting, the workspace is read-only.
+  // Opened again after finishing, the workspace is read-only.
   await page.goto(`/workspace/${documentId}`);
-  await expect(page.getByText(/You submitted this/)).toBeVisible();
+  await expect(page.getByText(/You finished this/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Pen (P)" })).toHaveCount(0);
   await expectStrokes(inkSurface(page, `Answer: ${title}`), 3);
   const attempts = await api(page, "GET", `/api/attempts?documentId=${documentId}`);
@@ -81,10 +82,14 @@ test("question bank filters keep units apart", async ({ page }, testInfo) => {
   await make("WST02", "S2 Poisson distribution");
   await make("WDM11", "D1 Prim's algorithm");
 
+  await page.goto("/units/WST02");
+  await expect(page.getByRole("button", { name: /^Subject: Further Mathematics/ })).toBeVisible();
   await page.goto("/questions");
   const unitFilter = page.getByRole("combobox", { name: "Unit" }).first();
   await unitFilter.selectOption("WST02");
   await expect(page.getByText("S2 Poisson distribution")).toBeVisible();
+  // S1 is a Mathematics unit, so Further Mathematics does not offer it at all.
+  await expect(unitFilter.locator('option[value="WST01"]')).toHaveCount(0);
   await expect(page.getByText("S1 discrete random variable")).toHaveCount(0);
   await expect(page.getByText("D1 Prim's algorithm")).toHaveCount(0);
   await unitFilter.selectOption("WDM11");

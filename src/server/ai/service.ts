@@ -7,12 +7,13 @@ import { aiUsage } from "../db/schema";
 import { newId } from "../lib/ids";
 import { HttpError } from "../lib/http";
 import { getSetting, setSetting } from "../services/settings";
+import { costUsd } from "@shared/aiPrices";
 import type { EffortLevel } from "@shared/constants";
 
 // One place for every Claude call. The model comes from configuration and is never swapped
 // for another one by this code. Each result records the model that actually answered.
 
-export type Feature = "tutor" | "marking" | "transcription" | "generation" | "light" | "indexing" | "lesson" | "summary" | "flashcards" | "verify";
+export type Feature = "tutor" | "marking" | "remark" | "tips" | "transcription" | "generation" | "light" | "indexing" | "lesson" | "summary" | "flashcards" | "verify";
 
 export interface ModelCheck {
   ok: boolean;
@@ -27,17 +28,24 @@ export interface AiStatus {
   model: string;
   /** The model chosen for marking, or null when marking uses the main model. */
   markingModel: string | null;
+  /** The stronger model behind the "Re-mark" button. */
+  strongModel: string;
   refusalFallback: "off" | "default";
   check: ModelCheck | null;
   markingCheck: ModelCheck | null;
   message: string;
 }
 
+export interface CacheControl {
+  type: "ephemeral";
+  ttl?: "5m" | "1h";
+}
+
 /** Content block shapes we send. Kept loose so tests can use a fake client. */
 export type ContentBlock =
-  | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }
+  | { type: "text"; text: string; cache_control?: CacheControl }
   | { type: "image"; source: { type: "base64"; media_type: "image/jpeg" | "image/png" | "image/webp"; data: string } }
-  | { type: "document"; source: { type: "base64"; media_type: "application/pdf"; data: string }; title?: string; cache_control?: { type: "ephemeral" } };
+  | { type: "document"; source: { type: "base64"; media_type: "application/pdf"; data: string }; title?: string; cache_control?: CacheControl };
 
 export interface ApiMessage {
   role: "user" | "assistant" | "system";
@@ -55,6 +63,8 @@ export interface ApiResponse {
     output_tokens?: number;
     cache_read_input_tokens?: number | null;
     cache_creation_input_tokens?: number | null;
+    /** The written tokens again, split by how long the cache keeps them. */
+    cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } | null;
   };
 }
 
@@ -113,6 +123,10 @@ export interface CallOptions {
   messages: ApiMessage[];
   maxTokens: number;
   signal?: AbortSignal;
+  /** Caches the whole request, so the next one that starts the same way reads it at a fraction of the price. */
+  cache?: CacheControl;
+  /** What the request is about, to add up the cost of each question. */
+  about?: { questionId?: string | null; attemptId?: string | null };
 }
 
 export interface StructuredResult<T> {
@@ -157,8 +171,9 @@ export class AiService {
     return this.config.model;
   }
 
-  /** The model for one kind of request. Only marking can have its own, and only if the student chose it. */
+  /** The model for one kind of request. Marking can have its own if the student chose one, and "Re-mark" uses the stronger model. */
   modelFor(feature: Feature): string {
+    if (feature === "remark") return this.config.strongModel;
     return (feature === "marking" && this.config.markingModel) || this.config.model;
   }
 
@@ -181,7 +196,7 @@ export class AiService {
     else if (!relevant) message = `Model ${this.model} has not been checked yet.`;
     else if (relevant.ok) message = `Model ${this.model} is available${relevant.displayName ? ` (${relevant.displayName})` : ""}.`;
     else message = `Model ${this.model} could not be used: ${relevant.error}`;
-    return { configured: this.configured, model: this.model, markingModel, refusalFallback: this.config.refusalFallback, check: relevant, markingCheck, message };
+    return { configured: this.configured, model: this.model, markingModel, strongModel: this.config.strongModel, refusalFallback: this.config.refusalFallback, check: relevant, markingCheck, message };
   }
 
   /** Checks the configured model IDs against the Models API. Does not try any other model. */
@@ -225,6 +240,7 @@ export class AiService {
       thinking: { type: "adaptive" },
       output_config: { effort },
     };
+    if (opts.cache) params.cache_control = opts.cache;
     return params;
   }
 
@@ -249,9 +265,10 @@ export class AiService {
     } catch (err) {
       throw describeApiError(err, this.modelFor(opts.feature));
     }
-    this.logUsage(opts.feature, res);
+    this.logUsage(opts, res);
     if (res.stop_reason === "refusal") throw new AiRefusalError(res.stop_details?.category ?? null, res.model);
     if (res.stop_reason === "max_tokens") throw new AiOutputError("Claude's answer was cut off before it finished. Try again; if it keeps happening, split the request into smaller parts.");
+    if (res.stop_reason === "schema_enforcement_failed") throw new AiOutputError("Claude's answer did not match the expected format. Try again.");
     const text = res.content
       .filter((b) => b.type === "text")
       .map((b) => b.text ?? "")
@@ -284,22 +301,30 @@ export class AiService {
     } catch (err) {
       throw describeApiError(err, this.modelFor(opts.feature));
     }
-    this.logUsage(opts.feature, res);
+    this.logUsage(opts, res);
     return res;
   }
 
-  private logUsage(feature: Feature, res: ApiResponse) {
+  private logUsage(opts: CallOptions, res: ApiResponse) {
     try {
+      const model = res.model ?? this.modelFor(opts.feature);
+      const tokens = {
+        inputTokens: res.usage?.input_tokens ?? 0,
+        outputTokens: res.usage?.output_tokens ?? 0,
+        cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: res.usage?.cache_creation_input_tokens ?? 0,
+        cacheWrite1hTokens: res.usage?.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+      };
       this.db
         .insert(aiUsage)
         .values({
           id: newId(),
-          feature,
-          model: res.model ?? this.modelFor(feature),
-          inputTokens: res.usage?.input_tokens ?? 0,
-          outputTokens: res.usage?.output_tokens ?? 0,
-          cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0,
-          cacheWriteTokens: res.usage?.cache_creation_input_tokens ?? 0,
+          feature: opts.feature,
+          model,
+          ...tokens,
+          costUsd: costUsd(model, tokens),
+          questionId: opts.about?.questionId ?? null,
+          attemptId: opts.about?.attemptId ?? null,
           stopReason: res.stop_reason,
         })
         .run();

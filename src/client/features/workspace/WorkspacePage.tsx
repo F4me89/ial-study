@@ -37,21 +37,22 @@ import { MarkButton, type Latest } from "../booklets/status";
 import { useMarking, type Answer } from "../booklets/useMarking";
 import { updateLocalDocMeta, type LocalPage } from "../../lib/db";
 import { loadPdf, type PDFDocumentProxy } from "../../lib/pdf";
-import { useSettings } from "../../lib/queries";
+import { useRefreshStudyData, useSettings } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
 import { useSync, waitForSync } from "../../lib/sync";
 import { usePinchZoom } from "../../lib/usePinchZoom";
-import { fmtDateTime, plural } from "../../lib/format";
-import { Button, ErrorNote, IconButton, Modal, Notice, PageLoading, Spinner, Textarea } from "../../components/ui";
+import { fmtDateTime, marks, plural } from "../../lib/format";
+import { Button, ErrorNote, IconButton, Modal, Notice, PageLoading } from "../../components/ui";
 import { SyncIndicator } from "../../components/SyncIndicator";
 import { InkPage, type InputPrefs, type PageQuestion, type PenSettings, type Tool } from "./InkPage";
 import { clearGeometryCache } from "./inkModel";
 import { canvasToJpeg, drawPage, IMAGE_WIDTH_PX } from "./rasterise";
 import { DEFAULT_INK_COLOR, DEFAULT_PEN_WIDTH, HIGHLIGHTER_COLORS, INK_COLORS, PEN_WIDTHS } from "./presets";
-import { useInkDocument, type DocMeta, type LoadedDoc } from "./useInkDocument";
+import { useInkDocument, type LoadedDoc } from "./useInkDocument";
+import { pagesForQuestion, questionLabel, questionsOnPage, type DocAttempt, type DocQuestion } from "./answers";
+import { FinishDialog, SubmitQuestionDialog } from "./SubmitDialog";
 import { openApiFile } from "../../lib/download";
 
-type DocQuestion = DocMeta["questions"][number];
 type AnswerKind = "lined" | "grid" | "blank";
 
 const GAP = 16;
@@ -63,27 +64,12 @@ const NO_ANSWER: Answer = { typed: "", whole: false };
 /** What follows a question in the list: its marks, or a booklet's stars. */
 const weight = (q: DocQuestion) => (q.layout ? (q.layout.stars ? ` (${q.layout.stars})` : "") : q.marks != null ? ` (${q.marks})` : "");
 
-function questionLabel(q: DocQuestion) {
-  return q.questionNumber ? `Question ${q.questionNumber}` : q.title;
-}
-
 function clock(sec: number) {
   const s = Math.max(0, Math.floor(Math.abs(sec)));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const r = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
-}
-
-/** Pages that hold a question's answer: its PDF pages (by page range) and its own answer pages. */
-function pagesForQuestion(q: DocQuestion, pages: LocalPage[], paperFileId: string | null): LocalPage[] {
-  return pages.filter((p) => {
-    if (p.deletedAt) return false;
-    if (p.kind === "pdf" && paperFileId && p.fileId === paperFileId && q.pageStart != null && q.pageEnd != null && p.pdfPage != null) {
-      return p.pdfPage >= q.pageStart && p.pdfPage <= q.pageEnd;
-    }
-    return p.questionId === q.id;
-  });
 }
 
 export function WorkspacePage() {
@@ -94,7 +80,7 @@ export function WorkspacePage() {
       <div className="p-6">
         <ErrorNote error={doc.error} retry={() => location.reload()} />
         <Link to="/" className="mt-4 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-          Back to the dashboard
+          Back to Home
         </Link>
       </div>
     );
@@ -110,8 +96,20 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   const mode = document_.mode as WorkspaceMode;
   const examConditions = EXAM_CONDITION_MODES.includes(mode);
   const paperFileId = meta.resource?.fileId ?? null;
-  const [submitted, setSubmitted] = useState(document_.status !== "in_progress");
-  const readOnly = submitted;
+  // Finished papers are locked. Handing in single questions leaves the paper open.
+  const [locked, setLocked] = useState(document_.status !== "in_progress");
+  const readOnly = locked;
+  const finishLabel = document_.kind === "paper" ? "Finish paper" : "Finish";
+  const [attempts, setAttempts] = useState<DocAttempt[]>(meta.attempts);
+  const latestAttempt = useMemo(() => {
+    const out = new Map<string, DocAttempt>();
+    for (const a of attempts) {
+      const known = out.get(a.questionId);
+      if (!known || Date.parse(a.createdAt) > Date.parse(known.createdAt)) out.set(a.questionId, a);
+    }
+    return out;
+  }, [attempts]);
+  const refreshStudyData = useRefreshStudyData();
   const settings = useSettings().data;
   const { focusMode, setFocusMode, setTutorOpen, toggleTutor, tutorOpen, setCaptureWorking, setShareQuestion } = useUi();
 
@@ -296,9 +294,10 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     return () => clearTimeout(t);
   }, [toast]);
 
-  const addAnswerPage = (after: LocalPage | null, kind: AnswerKind) => {
+  /** Adds a page after another one, for the given question or the one the other page belongs to. */
+  const addAnswerPage = (after: LocalPage | null, kind: AnswerKind, forQuestion?: DocQuestion) => {
     const anchor = after ?? visiblePages.at(-1) ?? null;
-    const q = anchor?.questionId ? qById.get(anchor.questionId) : null;
+    const q = forQuestion ?? (anchor?.questionId ? qById.get(anchor.questionId) : null);
     const id = doc.addPage(anchor?.id ?? null, kind, q ? `Answer: ${questionLabel(q)} (continued)` : "Extra page", q?.id ?? null);
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(id)));
   };
@@ -412,10 +411,10 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
   useScreenContext({
     screen: `Handwriting workspace: ${document_.title}${currentPage?.label ? `, ${currentPage.label}` : ""}`,
     documentId,
-    unitId: document_.unitId,
+    unitId: document_.unitId ?? currentQuestion?.unitId ?? meta.questions[0]?.unitId ?? null,
     questionId: currentQuestion?.id ?? null,
     mode,
-    note: readOnly ? "This work has been submitted." : examConditions ? "The student chose exam conditions for this document." : null,
+    note: readOnly ? "This work is finished and locked." : examConditions ? "The student chose exam conditions for this document." : null,
   });
 
   const currentRef = useRef(currentPage);
@@ -477,8 +476,41 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     await openApiFile(`/api/documents/${documentId}/export.pdf${readOnly ? "?feedback=1" : ""}`, "answers.pdf").catch((e: unknown) => setExporting(e instanceof Error ? e.message : String(e)));
   };
 
-  const [submitOpen, setSubmitOpen] = useState(false);
+  const [dialog, setDialog] = useState<"question" | "finish" | null>(null);
   const canSubmit = !readOnly && !isBooklet && meta.questions.length > 0;
+  const onSubmitted = (added: DocAttempt[]) => {
+    setAttempts((all) => [...added, ...all]);
+    void updateLocalDocMeta(documentId, (m) => {
+      m.attempts = [...added, ...m.attempts];
+    });
+    refreshStudyData();
+  };
+  const onFinished = (examConditionsKept: boolean) => {
+    setLocked(true);
+    void updateLocalDocMeta(documentId, (m) => {
+      m.document.status = "submitted";
+      m.document.submittedAt = new Date().toISOString();
+    });
+    refreshStudyData();
+    navigate(`/workspace/${documentId}/submitted`, { state: { examConditionsKept } });
+  };
+  const [reopening, setReopening] = useState(false);
+  const reopen = async () => {
+    setReopening(true);
+    setExporting(null);
+    try {
+      await api.post(`/api/documents/${documentId}/reopen`);
+      await updateLocalDocMeta(documentId, (m) => {
+        m.document.status = "in_progress";
+        m.document.submittedAt = null;
+      });
+      setLocked(false);
+      refreshStudyData();
+    } catch (err) {
+      setExporting(errorMessage(err));
+    }
+    setReopening(false);
+  };
 
   const back = () => {
     if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
@@ -513,9 +545,14 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
             {focusMode ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}
           </IconButton>
           {canSubmit && (
-            <Button variant="primary" icon={<Send className="size-4" />} onClick={() => setSubmitOpen(true)}>
-              Submit
-            </Button>
+            <>
+              <Button variant={examConditions ? "secondary" : "primary"} icon={<Send className="size-4" />} onClick={() => setDialog("question")}>
+                Submit question
+              </Button>
+              <Button variant={examConditions ? "primary" : "secondary"} onClick={() => setDialog("finish")}>
+                {finishLabel}
+              </Button>
+            </>
           )}
           {readOnly && (
             <Link to={`/workspace/${documentId}/submitted`} className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white">
@@ -591,6 +628,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
                 <option key={q.id} value={q.id}>
                   {questionLabel(q)}
                   {weight(q)}
+                  {latestAttempt.has(q.id) ? " ✓" : ""}
                 </option>
               ))}
             </select>
@@ -622,10 +660,15 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
         )}
         {readOnly && (
           <Notice tone="info">
-            You submitted this{document_.submittedAt ? ` on ${fmtDateTime(document_.submittedAt)}` : ""}. The writing can no longer be changed.{" "}
+            You finished this{document_.submittedAt ? ` on ${fmtDateTime(document_.submittedAt)}` : ""}, so the writing is locked.{" "}
             <Link to={`/workspace/${documentId}/submitted`} className="font-medium underline">
               See the marking
             </Link>
+            , or{" "}
+            <button type="button" className="font-medium underline" disabled={reopening} onClick={() => void reopen()}>
+              reopen it
+            </button>{" "}
+            to keep working. Answers you handed in stay as they are.
           </Notice>
         )}
         {!readOnly && examConditions && (
@@ -653,7 +696,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
         {fitWidth > 0 && (
           <div ref={content} className="origin-top-left" style={{ padding: GAP, width: pageWidth + 2 * GAP, minWidth: "100%" }}>
             {visiblePages.map((page, i) => {
-              const q = page.questionId ? (qById.get(page.questionId) ?? null) : null;
+              const onPage = isBooklet ? [] : questionsOnPage(page, meta.questions, paperFileId);
               const deletable = !readOnly && visiblePages.length > 1 && (page.kind === "lined" || page.kind === "grid" || page.kind === "blank");
               return (
                 <section
@@ -668,9 +711,14 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
                 >
                   <div className="mb-1 flex min-h-8 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span className="font-medium text-slate-700 dark:text-slate-300">{page.label ?? `Page ${i + 1}`}</span>
-                    {q && page.kind === "pdf" && <span>· {questionLabel(q)}</span>}
+                    {onPage.map((q) => (
+                      <span key={q.id} className="flex items-center gap-1">
+                        {page.kind === "pdf" && <span>· {questionLabel(q)}</span>}
+                        {latestAttempt.get(q.id) && <AnswerChip attempt={latestAttempt.get(q.id)!} />}
+                      </span>
+                    ))}
                     <span className="flex-1" />
-                    {!readOnly && !isBooklet && <AddPageButton onAdd={(kind) => addAnswerPage(page, kind)} />}
+                    {!readOnly && !isBooklet && <AddPageButton questions={onPage} onAdd={(kind, q) => addAnswerPage(page, kind, q)} />}
                     {deletable && (
                       <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-200 dark:hover:bg-slate-800" onClick={() => deletePage(page)}>
                         <Trash2 className="size-3.5" aria-hidden /> Delete page
@@ -755,10 +803,10 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
                 variant="primary"
                 onClick={() => {
                   setTimeUpSeen(true);
-                  setSubmitOpen(true);
+                  setDialog("finish");
                 }}
               >
-                Submit now
+                {finishLabel}
               </Button>
             )}
           </>
@@ -780,28 +828,28 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
         />
       )}
 
-      {submitOpen && (
-        <SubmitDialog
-          documentId={documentId}
-          questions={meta.questions}
-          pages={visiblePages}
-          paperFileId={paperFileId}
-          hasInk={(pageId) => (doc.strokes[pageId] ?? []).some((s) => !s.deleted)}
-          getStrokes={doc.getStrokes}
-          pdfFor={pdfFor}
-          elapsed={() => {
-            persistTimer();
-            return elapsedRef.current;
+      {dialog && (
+        <SubmitDialogs
+          kind={dialog}
+          common={{
+            documentId,
+            finishLabel,
+            questions: meta.questions,
+            pages: visiblePages,
+            paperFileId,
+            attempts,
+            strokes: doc.strokes,
+            getStrokes: doc.getStrokes,
+            pdfFor,
+            elapsed: () => {
+              persistTimer();
+              return elapsedRef.current;
+            },
+            onClose: () => setDialog(null),
+            onSubmitted,
           }}
-          onClose={() => setSubmitOpen(false)}
-          onSubmitted={(examConditionsKept) => {
-            setSubmitted(true);
-            void updateLocalDocMeta(documentId, (m) => {
-              m.document.status = "submitted";
-              m.document.submittedAt = new Date().toISOString();
-            });
-            navigate(`/workspace/${documentId}/submitted`, { state: { examConditionsKept } });
-          }}
+          onPage={currentPage ? questionsOnPage(currentPage, meta.questions, paperFileId) : []}
+          onFinished={onFinished}
         />
       )}
     </div>
@@ -809,6 +857,19 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
 }
 
 const EMPTY_STROKES: never[] = [];
+
+function SubmitDialogs({ kind, common, onPage, onFinished }: { kind: "question" | "finish"; common: Omit<Parameters<typeof FinishDialog>[0], "onFinished">; onPage: DocQuestion[]; onFinished: (kept: boolean) => void }) {
+  return kind === "question" ? <SubmitQuestionDialog {...common} onPage={onPage} /> : <FinishDialog {...common} onFinished={onFinished} />;
+}
+
+/** What has been handed in for a question, with a way to its marking. */
+function AnswerChip({ attempt }: { attempt: DocAttempt }) {
+  return (
+    <Link to={`/attempts/${attempt.id}`} className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+      {attempt.status === "marked" ? marks(attempt.marksAwarded, attempt.marksAvailable) : "Submitted"}
+    </Link>
+  );
+}
 
 function Divider() {
   return <span className="mx-1 h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-700" aria-hidden />;
@@ -934,28 +995,35 @@ function PenStyle({ pen, onChange }: { pen: PenSettings; onChange: (c: Partial<P
 
 const PAGE_KIND_LABELS: Record<AnswerKind, string> = { lined: "Lined page", grid: "Squared page", blank: "Blank page" };
 
-function AddPageButton({ onAdd }: { onAdd: (kind: AnswerKind) => void }) {
-  const pop = usePopover(180);
+/** On a printed page shared by two questions, asks which of them the new page is for. */
+function AddPageButton({ questions, onAdd }: { questions: DocQuestion[]; onAdd: (kind: AnswerKind, q?: DocQuestion) => void }) {
+  const pop = usePopover(210);
+  const choices = questions.length > 1 ? questions : [undefined];
   return (
     <div ref={pop.ref}>
       <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-slate-200 dark:hover:bg-slate-800" onClick={pop.toggle} aria-expanded={pop.open}>
         <FilePlus2 className="size-3.5" aria-hidden /> Add page after
       </button>
       {pop.open && (
-        <div className={MENU} style={pop.style} role="menu">
-          {(Object.keys(PAGE_KIND_LABELS) as AnswerKind[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="menuitem"
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
-              onClick={() => {
-                pop.close();
-                onAdd(k);
-              }}
-            >
-              {PAGE_KIND_LABELS[k]}
-            </button>
+        <div className={clsx(MENU, "max-h-80 overflow-y-auto")} style={pop.style} role="menu">
+          {choices.map((q) => (
+            <div key={q?.id ?? "any"}>
+              {q && <div className="px-3 pt-2 text-xs font-medium text-slate-500">For {questionLabel(q).toLowerCase()}</div>}
+              {(Object.keys(PAGE_KIND_LABELS) as AnswerKind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitem"
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    pop.close();
+                    onAdd(k, q);
+                  }}
+                >
+                  {PAGE_KIND_LABELS[k]}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}
@@ -997,180 +1065,5 @@ function MoreMenu({ readOnly, onExport, onAddPage, addLabel, onClearPage }: { re
         </div>
       )}
     </div>
-  );
-}
-
-interface SubmitProps {
-  documentId: string;
-  questions: DocQuestion[];
-  pages: LocalPage[];
-  paperFileId: string | null;
-  hasInk: (pageId: string) => boolean;
-  getStrokes: ReturnType<typeof useInkDocument>["getStrokes"];
-  pdfFor: (page: LocalPage) => Promise<PDFDocumentProxy | null>;
-  elapsed: () => number;
-  onClose: () => void;
-  onSubmitted: (examConditionsKept: boolean) => void;
-}
-
-const MAX_IMAGES_PER_ANSWER = 20;
-
-/**
- * Sends the answers for marking: waits until every stroke is on the server, draws each page
- * that has writing into an image, uploads the images and creates one attempt per question.
- */
-function SubmitDialog({ documentId, questions, pages, paperFileId, hasInk, getStrokes, pdfFor, elapsed, onClose, onSubmitted }: SubmitProps) {
-  const plan = useMemo(
-    () =>
-      questions.map((q) => {
-        const qPages = pagesForQuestion(q, pages, paperFileId);
-        const inked = qPages.filter((p) => hasInk(p.id));
-        return { q, pages: qPages, inked };
-      }),
-    [questions, pages, paperFileId, hasInk],
-  );
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(plan.filter((x) => x.inked.length > 0).map((x) => x.q.id)));
-  // Typed answers, for questions answered on the keyboard (alone or with handwriting).
-  const [typed, setTyped] = useState<Record<string, string>>({});
-  const [typing, setTyping] = useState<Set<string>>(() => new Set());
-  const [step, setStep] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const busy = step !== null;
-  const hasTyped = (id: string) => Boolean(typed[id]?.trim());
-  const answerable = (x: (typeof plan)[number]) => x.inked.length > 0 || hasTyped(x.q.id);
-  const selected = plan.filter((x) => chosen.has(x.q.id) && answerable(x));
-
-  const submit = async () => {
-    setError(null);
-    try {
-      setStep("Saving your writing to the server");
-      if (!(await waitForSync(documentId, 30000))) {
-        throw new Error(
-          navigator.onLine
-            ? "Some of your writing has not reached the server yet. It is safe on this device. Try again in a moment."
-            : "You are offline. Your writing is safe on this device; connect to the internet to submit.",
-        );
-      }
-      const imageIds = new Map<string, string>();
-      const toDraw = [...new Map(selected.flatMap((x) => x.inked.slice(0, MAX_IMAGES_PER_ANSWER)).map((p) => [p.id, p])).values()];
-      let n = 0;
-      for (const page of toDraw) {
-        n++;
-        setStep(`Preparing page images (${n} of ${toDraw.length})`);
-        const canvas = await drawPage(page, getStrokes(page.id), IMAGE_WIDTH_PX, await pdfFor(page));
-        const blob = await canvasToJpeg(canvas);
-        setStep(`Uploading page images (${n} of ${toDraw.length})`);
-        const f = await uploadFile(blob, `${page.label ?? "page"}.jpg`);
-        imageIds.set(page.id, f.id);
-      }
-      setStep("Submitting your answers");
-      const answers = selected.map((x) => ({
-        questionId: x.q.id,
-        pageIds: x.pages.map((p) => p.id),
-        imageFileIds: x.inked
-          .slice(0, MAX_IMAGES_PER_ANSWER)
-          .map((p) => imageIds.get(p.id))
-          .filter((id): id is string => Boolean(id)),
-        typedAnswer: typed[x.q.id]?.trim() || null,
-      }));
-      const res = await api.post<{ attemptIds: string[]; examConditionsKept: boolean }>(`/api/documents/${documentId}/submit`, { answers, timeSpentSec: elapsed() });
-      onSubmitted(res.examConditionsKept);
-    } catch (err) {
-      setError(errorMessage(err));
-      setStep(null);
-    }
-  };
-
-  const unanswered = plan.filter((x) => !answerable(x));
-  return (
-    <Modal
-      open
-      onClose={() => !busy && onClose()}
-      title="Submit for marking"
-      wide
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Keep working
-          </Button>
-          <Button variant="primary" icon={<Send className="size-4" />} onClick={() => void submit()} loading={busy} disabled={!selected.length}>
-            Submit {selected.length ? plural(selected.length, "answer") : ""}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4 text-sm">
-        <p>
-          Your answers are read from your handwriting (or taken as typed) and then marked by AI against the mark scheme. The marking is AI-generated feedback, not official examiner marking. After you submit, the writing can no longer be changed.
-        </p>
-        <div>
-          <div className="mb-1 font-medium">Answers to submit</div>
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-            {plan.map(({ q, inked, pages: qPages }) => (
-              <li key={q.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                <input
-                  type="checkbox"
-                  className="size-5 accent-indigo-600"
-                  checked={chosen.has(q.id) && (inked.length > 0 || hasTyped(q.id))}
-                  disabled={busy || (inked.length === 0 && !hasTyped(q.id))}
-                  onChange={(e) =>
-                    setChosen((s) => {
-                      const next = new Set(s);
-                      if (e.target.checked) next.add(q.id);
-                      else next.delete(q.id);
-                      return next;
-                    })
-                  }
-                  aria-label={`Submit ${questionLabel(q)}${q.questionNumber && q.title ? `: ${q.title}` : ""}`}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">
-                    {questionLabel(q)}
-                    {q.questionNumber && q.title && <span className="font-normal text-slate-500"> · {q.title}</span>}
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    {q.marks != null ? `${q.marks} marks · ` : ""}
-                    {inked.length ? `writing on ${plural(inked.length, "page")} of ${qPages.length}` : hasTyped(q.id) ? "typed answer" : "no writing yet: not submitted"}
-                    {inked.length && hasTyped(q.id) ? " and a typed answer" : ""}
-                    {inked.length > MAX_IMAGES_PER_ANSWER ? `. Only the first ${MAX_IMAGES_PER_ANSWER} pages are sent.` : ""}
-                  </div>
-                </div>
-                {!typing.has(q.id) && (
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTyping((s) => new Set(s).add(q.id))}>
-                    Type an answer
-                  </Button>
-                )}
-                {typing.has(q.id) && (
-                  <Textarea
-                    className="basis-full"
-                    rows={4}
-                    disabled={busy}
-                    aria-label={`Typed answer for ${questionLabel(q)}`}
-                    placeholder="Type your answer. LaTeX maths such as $x^2$ is fine."
-                    value={typed[q.id] ?? ""}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setTyped((t) => ({ ...t, [q.id]: v }));
-                      if (v.trim()) setChosen((s) => new Set(s).add(q.id));
-                    }}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-          {paperFileId && plan.some((x) => x.inked.length > 0) && (
-            <p className="mt-2 text-xs text-slate-500">When two questions share a printed page, both answers include that page. Untick a question you did not answer so its marking does not pick up the other answer.</p>
-          )}
-        </div>
-        {unanswered.length > 0 && unanswered.length < plan.length && <p className="text-xs text-slate-500">{plural(unanswered.length, "question")} without writing will not be submitted.</p>}
-        {step && (
-          <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-            <Spinner />
-            {step}
-          </div>
-        )}
-        {error && <ErrorNote error={error} />}
-      </div>
-    </Modal>
   );
 }

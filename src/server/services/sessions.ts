@@ -1,10 +1,11 @@
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { attempts, learningEvents, learningSessions, mistakes, questions, topics, tutorConversations, units, workspaceDocuments } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { LEARNING_MODES, LEARNING_MODE_LABELS, MISTAKE_LABELS, type LearningMode, type MistakeCategory } from "@shared/constants";
 import { logEvent } from "./events";
+import { requireSubject, sessionInSubject } from "./subjectScope";
 
 export type SessionRow = typeof learningSessions.$inferSelect;
 
@@ -19,8 +20,7 @@ export function createSession(db: Db, input: { mode: string; subjectId?: string 
   for (const t of topicRows) {
     if (!input.unitIds.includes(t.unitId)) throw badRequest(`Topic ${t.code} belongs to ${t.unitId}, which is not selected for this session.`);
   }
-  const subjectIds = [...new Set(unitRows.map((u) => u.subjectId))];
-  const subjectId = input.subjectId ?? (subjectIds.length === 1 ? subjectIds[0] : null);
+  const subjectId = requireSubject(db, input);
   const title =
     input.title?.trim() ||
     `${LEARNING_MODE_LABELS[mode]}: ${
@@ -29,7 +29,7 @@ export function createSession(db: Db, input: { mode: string; subjectId?: string 
             .slice(0, 3)
             .map((t) => `${unitRows.find((u) => u.id === t.unitId)?.shortCode} ${t.code} ${t.title}`)
             .join(", ") + (topicRows.length > 3 ? ` and ${topicRows.length - 3} more` : "")
-        : unitRows.map((u) => u.shortCode).join(", ") || "mixed"
+        : unitRows.map((u) => u.shortCode).join(", ") || "all units"
     }`;
   const id = newId();
   const now = new Date();
@@ -40,11 +40,11 @@ export function createSession(db: Db, input: { mode: string; subjectId?: string 
   return db.select().from(learningSessions).where(eq(learningSessions.id, id)).get()!;
 }
 
-export function listSessions(db: Db, opts: { status?: "active" | "completed"; limit?: number; offset?: number } = {}) {
+export function listSessions(db: Db, opts: { subjectId: string; status?: "active" | "completed"; limit?: number; offset?: number }) {
   return db
     .select()
     .from(learningSessions)
-    .where(opts.status ? eq(learningSessions.status, opts.status) : undefined)
+    .where(and(sessionInSubject(db, opts.subjectId, opts.status !== "active"), opts.status ? eq(learningSessions.status, opts.status) : undefined))
     .orderBy(desc(learningSessions.lastActivityAt))
     .limit(Math.min(opts.limit ?? 30, 200))
     .offset(opts.offset ?? 0)

@@ -8,6 +8,7 @@ import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
 import { documentPages, documentStrokes } from "./ink";
 import { logEvent } from "./events";
+import { documentInSubject, documentSubject, requireSubject, scopeSubject } from "./subjectScope";
 import { bookletNameOf } from "./questions";
 
 // Handwriting workspace documents: a past paper, a set of questions, a MadAsMaths booklet (made in
@@ -30,6 +31,14 @@ async function pagesOf(storage: FileStorage, fileId: string) {
 
 type PaperQuestion = typeof questions.$inferSelect;
 
+/** True when a question is printed, or answered in the answer book, on a page. */
+function questionsCover(q: PaperQuestion, page: number): boolean {
+  return (
+    (q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
+    (q.pageStart != null && page >= q.pageStart && page <= (q.pageEnd ?? q.pageStart))
+  );
+}
+
 /** The question printed on a page of a paper: its answer-book pages first, then its question pages. */
 function questionOnPage(paperQuestions: PaperQuestion[], page: number) {
   return (
@@ -43,9 +52,12 @@ function checkMode(mode: string): WorkspaceMode {
   return mode as WorkspaceMode;
 }
 
-function checkSession(db: Db, sessionId?: string | null) {
+/** The session a document belongs to. A session and its documents are about the same subject. */
+function checkSession(db: Db, sessionId: string | null | undefined, unitIds: string[]) {
   if (!sessionId) return null;
-  if (!db.select({ id: learningSessions.id }).from(learningSessions).where(eq(learningSessions.id, sessionId)).get()) throw notFound("Session");
+  const s = db.select({ subjectId: learningSessions.subjectId }).from(learningSessions).where(eq(learningSessions.id, sessionId)).get();
+  if (!s) throw notFound("Session");
+  scopeSubject(db, { subjectId: s.subjectId, unitIds });
   return sessionId;
 }
 
@@ -72,7 +84,7 @@ export async function createPaperDocument(
         mode,
         resourceId: res.id,
         unitId: res.unitId,
-        sessionId: checkSession(db, input.sessionId),
+        sessionId: checkSession(db, input.sessionId, res.unitId ? [res.unitId] : []),
         questionIds: paperQuestions.map((q) => q.id),
         timeLimitSec: input.timeLimitSec ?? null,
         startedAt: now,
@@ -136,6 +148,7 @@ export async function createQuestionSetDocument(
   if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
   if (ordered.some((q) => q.source === "madasmaths")) throw badRequest("Booklet questions are answered in their booklet.");
   const unitIds = [...new Set(ordered.map((q) => q.unitId))];
+  const subjectId = requireSubject(db, { unitIds });
 
   // Work out the pages before writing anything, so a broken PDF does not leave half a document.
   const pagePlan: Omit<PageInsert, "documentId" | "sortKey">[] = [];
@@ -173,7 +186,7 @@ export async function createQuestionSetDocument(
         kind: "questions",
         mode,
         unitId: unitIds.length === 1 ? unitIds[0] : null,
-        sessionId: checkSession(db, input.sessionId),
+        sessionId: checkSession(db, input.sessionId, unitIds),
         questionIds: ordered.map((q) => q.id),
         timeLimitSec: input.timeLimitSec ?? null,
         startedAt: now,
@@ -182,7 +195,7 @@ export async function createQuestionSetDocument(
       .run();
     pagePlan.forEach((p, i) => db.insert(workspacePages).values({ ...p, documentId: id, sortKey: (i + 1) * 1000 }).run());
   })();
-  logEvent(db, { type: "document.opened", sessionId: input.sessionId, unitId: unitIds.length === 1 ? unitIds[0] : null, refId: id, payload: { kind: "questions", mode, count: ordered.length } });
+  logEvent(db, { type: "document.opened", sessionId: input.sessionId, subjectId, unitId: unitIds.length === 1 ? unitIds[0] : null, refId: id, payload: { kind: "questions", mode, count: ordered.length } });
   return getDocumentBundle(db, id);
 }
 
@@ -191,13 +204,26 @@ export function createNotebook(db: Db, input: { title: string; unitId?: string |
   const id = newId();
   db.$client.transaction(() => {
     db.insert(workspaceDocuments)
-      .values({ id, title: input.title.trim() || "Notebook", kind: "notebook", mode: "practice", unitId: input.unitId ?? null, sessionId: checkSession(db, input.sessionId) })
+      .values({ id, title: input.title.trim() || "Notebook", kind: "notebook", mode: "practice", unitId: input.unitId ?? null, sessionId: checkSession(db, input.sessionId, input.unitId ? [input.unitId] : []) })
       .run();
     db.insert(workspacePages)
       .values({ id: newId(), documentId: id, kind: "lined", label: "Page 1", width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height, sortKey: 1000 })
       .run();
   })();
   return getDocumentBundle(db, id);
+}
+
+/** Answers handed in from a document, newest first. */
+export function documentAttempts(db: Db, id: string, known?: typeof workspaceDocuments.$inferSelect) {
+  const doc = known ?? db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, id)).get();
+  if (!doc) throw notFound("Document");
+  return db
+    .select({ id: attempts.id, questionId: attempts.questionId, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable, selfMark: attempts.selfMark, markedBy: attempts.markedBy, createdAt: attempts.createdAt })
+    .from(attempts)
+    // A booklet deleted and opened again keeps the marks given in its earlier document.
+    .where(doc.kind === "booklet" && doc.questionIds.length ? or(eq(attempts.documentId, id), inArray(attempts.questionId, doc.questionIds)) : eq(attempts.documentId, id))
+    .orderBy(desc(attempts.createdAt))
+    .all();
 }
 
 export function getDocumentBundle(db: Db, id: string) {
@@ -215,13 +241,7 @@ export function getDocumentBundle(db: Db, id: string) {
   }));
   const qs = doc.questionIds.length ? db.select().from(questions).where(inArray(questions.id, doc.questionIds)).all() : [];
   const qById = new Map(qs.map((q) => [q.id, q]));
-  const docAttempts = db
-    .select({ id: attempts.id, questionId: attempts.questionId, status: attempts.status, transcriptionStatus: attempts.transcriptionStatus, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable, selfMark: attempts.selfMark, markedBy: attempts.markedBy, createdAt: attempts.createdAt })
-    .from(attempts)
-    // A booklet deleted and opened again keeps the marks given in its earlier document.
-    .where(doc.kind === "booklet" && doc.questionIds.length ? or(eq(attempts.documentId, id), inArray(attempts.questionId, doc.questionIds)) : eq(attempts.documentId, id))
-    .orderBy(desc(attempts.createdAt))
-    .all();
+  const docAttempts = documentAttempts(db, id, doc);
   const resource = doc.resourceId ? db.select().from(resources).where(eq(resources.id, doc.resourceId)).get() : null;
   return {
     document: doc,
@@ -252,19 +272,43 @@ export function getDocumentBundle(db: Db, id: string) {
   };
 }
 
-export function listDocuments(db: Db, opts: { status?: string; sessionId?: string; limit?: number } = {}) {
-  return db
+export function listDocuments(db: Db, opts: { subjectId?: string | null; status?: string; sessionId?: string; resourceId?: string; limit?: number } = {}) {
+  const docs = db
     .select()
     .from(workspaceDocuments)
     .where(
       and(
+        opts.subjectId ? documentInSubject(db, opts.subjectId) : undefined,
         opts.status ? eq(workspaceDocuments.status, opts.status as "in_progress" | "submitted" | "marked") : undefined,
         opts.sessionId ? eq(workspaceDocuments.sessionId, opts.sessionId) : undefined,
+        opts.resourceId ? eq(workspaceDocuments.resourceId, opts.resourceId) : undefined,
       ),
     )
     .orderBy(desc(workspaceDocuments.lastOpenedAt))
     .limit(Math.min(opts.limit ?? 30, 200))
     .all();
+  // How far each one has got: questions answered, and the marks of the latest answer to each.
+  const ids = docs.map((d) => d.id);
+  const rows = ids.length
+    ? db
+        .select({ documentId: attempts.documentId, questionId: attempts.questionId, status: attempts.status, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable })
+        .from(attempts)
+        .where(inArray(attempts.documentId, ids))
+        .orderBy(desc(attempts.createdAt))
+        .all()
+    : [];
+  return docs.map((d) => {
+    const latest = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) if (r.documentId === d.id && !latest.has(r.questionId)) latest.set(r.questionId, r);
+    const marked = [...latest.values()].filter((r) => r.status === "marked");
+    return {
+      ...d,
+      answered: latest.size,
+      marked: marked.length,
+      marksAwarded: marked.reduce((n, r) => n + (r.marksAwarded ?? 0), 0),
+      marksAvailable: marked.reduce((n, r) => n + (r.marksAvailable ?? 0), 0),
+    };
+  });
 }
 
 export function touchDocument(db: Db, id: string) {
@@ -292,7 +336,9 @@ export interface SubmissionAnswer {
 
 /**
  * Submits answers for marking. Creates one attempt per answered question. Handwriting stays
- * in the document untouched; the page renderings are stored as files for recognition.
+ * in the document untouched; the page renderings are stored as files for recognition, so an
+ * attempt keeps the answer as it was handed in even if the student writes more afterwards.
+ * The document stays open: only finishDocument locks it.
  */
 export function submitDocument(db: Db, documentId: string, input: { answers: SubmissionAnswer[]; timeSpentSec?: number | null; hintsUsed?: number; tutorAssisted?: boolean }) {
   const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
@@ -346,8 +392,68 @@ export function submitDocument(db: Db, documentId: string, input: { answers: Sub
       created.push(id);
     }
     if (!created.length) throw badRequest("No answers found: write on the answer pages or type an answer before submitting.");
-    db.update(workspaceDocuments).set({ status: "submitted", submittedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
+    db.update(workspaceDocuments).set({ updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
   })();
-  logEvent(db, { type: "attempt.submitted", sessionId: doc.sessionId, unitId: doc.unitId, refId: documentId, payload: { attempts: created.length } });
+  logEvent(db, { type: "attempt.submitted", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { attempts: created.length } });
   return created;
+}
+
+/** A finished document is "marked" once every answer handed in from it has a mark, "submitted" until then. */
+function finishedStatus(db: Db, documentId: string): "submitted" | "marked" {
+  const rows = db.select({ status: attempts.status }).from(attempts).where(eq(attempts.documentId, documentId)).all();
+  return rows.length && rows.every((r) => r.status === "marked") ? "marked" : "submitted";
+}
+
+function documentForStatus(db: Db, documentId: string) {
+  const doc = db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
+  if (!doc) throw notFound("Document");
+  if (doc.kind === "booklet") throw badRequest("A booklet stays open: its questions are marked one at a time.");
+  if (doc.kind === "notebook") throw badRequest("A notebook stays open: it has nothing to submit.");
+  return doc;
+}
+
+/** Locks a paper or question set, when the student taps "Finish". Nothing is submitted here. */
+export function finishDocument(db: Db, documentId: string) {
+  const doc = documentForStatus(db, documentId);
+  if (doc.status === "in_progress") {
+    const now = new Date();
+    db.update(workspaceDocuments).set({ status: finishedStatus(db, documentId), submittedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
+    logEvent(db, { type: "document.finished", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
+  }
+  return db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()!;
+}
+
+/** Opens a finished paper again. Answers already handed in stay as they were, as attempts. */
+export function reopenDocument(db: Db, documentId: string) {
+  const doc = documentForStatus(db, documentId);
+  if (doc.status !== "in_progress") {
+    const now = new Date();
+    db.update(workspaceDocuments).set({ status: "in_progress", submittedAt: null, lastOpenedAt: now, updatedAt: now }).where(eq(workspaceDocuments.id, documentId)).run();
+    logEvent(db, { type: "document.reopened", sessionId: doc.sessionId, subjectId: documentSubject(db, doc), unitId: doc.unitId, refId: documentId, payload: { kind: doc.kind } });
+  }
+  return db.select().from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get()!;
+}
+
+/** After an answer is marked: a finished document moves to "marked". An open one stays open. */
+export function refreshFinishedStatus(db: Db, documentId: string | null) {
+  if (!documentId) return;
+  const doc = db.select({ status: workspaceDocuments.status, kind: workspaceDocuments.kind }).from(workspaceDocuments).where(eq(workspaceDocuments.id, documentId)).get();
+  if (!doc || doc.kind === "booklet" || doc.status === "in_progress") return;
+  db.update(workspaceDocuments).set({ status: finishedStatus(db, documentId) }).where(eq(workspaceDocuments.id, documentId)).run();
+}
+
+/** Printed pages of an answer that also hold another question, with the numbers of those questions. */
+export function sharedPages(db: Db, attempt: { questionId: string; pageIds: string[] }): { page: number; questionNumbers: string[] }[] {
+  if (!attempt.pageIds.length) return [];
+  const own = db.select({ resourceId: questions.resourceId }).from(questions).where(eq(questions.id, attempt.questionId)).get();
+  if (!own?.resourceId) return [];
+  const others = db.select().from(questions).where(and(eq(questions.resourceId, own.resourceId), eq(questions.archived, false))).all().filter((q) => q.id !== attempt.questionId);
+  const pages = db.select({ kind: workspacePages.kind, pdfPage: workspacePages.pdfPage }).from(workspacePages).where(inArray(workspacePages.id, attempt.pageIds)).all();
+  const out: { page: number; questionNumbers: string[] }[] = [];
+  for (const p of pages) {
+    if (p.kind !== "pdf" || p.pdfPage == null) continue;
+    const on = others.filter((q) => questionsCover(q, p.pdfPage!)).map((q) => q.questionNumber ?? q.title);
+    if (on.length) out.push({ page: p.pdfPage, questionNumbers: on.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) });
+  }
+  return out.sort((a, b) => a.page - b.page);
 }

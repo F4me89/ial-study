@@ -1,13 +1,14 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { attempts, learningSessions, markings, mistakes, questions, subjects, topicProgress, topics, units } from "../db/schema";
+import { attempts, learningEvents, learningSessions, markings, mistakes, questions, subjects, topicProgress, topics, units } from "../db/schema";
 import { MASTERY_LABELS, MISTAKE_LABELS, type MasteryState, type MistakeCategory } from "@shared/constants";
 import { flashcardStats } from "./flashcards";
 import { unitSummary, weakTopics, type UnitProgressSummary, type WeakTopic } from "./progress";
 import { TopicTree } from "./topicTree";
+import { eventInSubject, sessionInSubject } from "./subjectScope";
 
-// The learning profile: everything the tutor and the Progress page know about the student,
-// computed from stored results. Nothing here is estimated or invented.
+// The learning profile: everything the tutor and the Progress page know about the student in one
+// subject, computed from stored results. Nothing here is estimated or invented.
 
 const DAY = 86_400_000;
 
@@ -56,13 +57,13 @@ function unitTrend(db: Db, unitId: string, now: Date): UnitTrend {
   return { last30: window(30, 0), previous30: window(60, 30) };
 }
 
-export function repeatedMistakes(db: Db, now = new Date(), minCount = 2): RepeatedMistake[] {
+export function repeatedMistakes(db: Db, subjectId: string, now = new Date(), minCount = 2): RepeatedMistake[] {
   const since = new Date(now.getTime() - 60 * DAY);
   const rows = db
     .select({ unitId: mistakes.unitId, shortCode: units.shortCode, category: mistakes.category, n: sql<number>`count(*)` })
     .from(mistakes)
     .innerJoin(units, eq(units.id, mistakes.unitId))
-    .where(and(eq(mistakes.resolved, false), gte(mistakes.createdAt, since)))
+    .where(and(eq(units.subjectId, subjectId), eq(mistakes.resolved, false), gte(mistakes.createdAt, since)))
     .groupBy(mistakes.unitId, mistakes.category)
     .having(sql`count(*) >= ${minCount}`)
     .orderBy(desc(sql`count(*)`))
@@ -111,15 +112,15 @@ export function essayTrend(db: Db, limit = 12) {
   return rows.reverse();
 }
 
-export function recommendations(db: Db, now = new Date()): Recommendation[] {
+export function recommendations(db: Db, subjectId: string, now = new Date()): Recommendation[] {
   const recs: Recommendation[] = [];
-  const unitRows = db.select().from(units).where(ne(units.status, "excluded")).all();
+  const unitRows = db.select().from(units).where(and(ne(units.status, "excluded"), eq(units.subjectId, subjectId))).all();
   const unitById = new Map(unitRows.map((u) => [u.id, u]));
 
   const active = db
     .select()
     .from(learningSessions)
-    .where(eq(learningSessions.status, "active"))
+    .where(and(sessionInSubject(db, subjectId), eq(learningSessions.status, "active")))
     .orderBy(desc(learningSessions.lastActivityAt))
     .limit(2)
     .all();
@@ -127,12 +128,12 @@ export function recommendations(db: Db, now = new Date()): Recommendation[] {
     recs.push({ kind: "resume", title: `Resume: ${s.title}`, reason: `Last activity ${s.lastActivityAt.toISOString().slice(0, 10)}.`, sessionId: s.id, priority: 90 });
   }
 
-  const cards = flashcardStats(db, now);
+  const cards = flashcardStats(db, subjectId, now);
   if (cards.dueNow > 0) {
     recs.push({ kind: "flashcards", title: `Review ${cards.dueNow} due flashcard${cards.dueNow === 1 ? "" : "s"}`, reason: "Reviewing on the due date keeps recall above 90%.", priority: 80 });
   }
 
-  for (const w of weakTopics(db, { limit: 6 })) {
+  for (const w of weakTopics(db, { subjectId, limit: 6 })) {
     const u = unitById.get(w.unitId);
     const label = `${u?.shortCode ?? w.unitId} ${w.code} ${w.title}`;
     if (w.state === "needs_revision") {
@@ -142,7 +143,7 @@ export function recommendations(db: Db, now = new Date()): Recommendation[] {
     }
   }
 
-  for (const m of repeatedMistakes(db, now, 3).slice(0, 3)) {
+  for (const m of repeatedMistakes(db, subjectId, now, 3).slice(0, 3)) {
     recs.push({
       kind: "review_mistakes",
       title: `Review ${m.shortCode} mistakes: ${m.label.toLowerCase()}`,
@@ -196,6 +197,60 @@ export function recommendations(db: Db, now = new Date()): Recommendation[] {
   return recs.sort((a, b) => b.priority - a.priority);
 }
 
+export interface SuggestedTopic {
+  unitId: string;
+  topicId: string;
+  unitShortCode: string;
+  code: string;
+  title: string;
+  reason: string;
+}
+
+/**
+ * The one topic to study next: the weakest topic if marked work shows one, otherwise the next topic
+ * not started yet. Units with an exam coming come first, then the unit studied last.
+ */
+export function suggestedTopic(db: Db, subjectId: string, now = new Date()): SuggestedTopic | null {
+  const rows = db.select().from(units).where(and(eq(units.subjectId, subjectId), ne(units.status, "excluded"))).orderBy(units.sortOrder).all();
+  const byId = new Map(rows.map((u) => [u.id, u]));
+  const weak = weakTopics(db, { subjectId, limit: 1 })[0];
+  if (weak) return { unitId: weak.unitId, topicId: weak.topicId, unitShortCode: byId.get(weak.unitId)?.shortCode ?? weak.unitId, code: weak.code, title: weak.title, reason: weak.reasons.join(" ") };
+
+  const today = now.toISOString().slice(0, 10);
+  const exam = (u: (typeof rows)[number]) => (u.examDate && u.examDate >= today ? u.examDate : "9999");
+  const lastStudied = new Map<string, number>();
+  for (const p of db.select().from(topicProgress).where(ne(topicProgress.state, "not_started")).all()) {
+    lastStudied.set(p.unitId, Math.max(lastStudied.get(p.unitId) ?? 0, p.lastActivityAt?.getTime() ?? 0));
+  }
+  const taken = rows.filter((u) => u.status === "included");
+  const ordered = [...(taken.length ? taken : rows)].sort(
+    (a, b) => exam(a).localeCompare(exam(b)) || (lastStudied.get(b.id) ?? 0) - (lastStudied.get(a.id) ?? 0) || a.sortOrder - b.sortOrder,
+  );
+  for (const u of ordered) {
+    // Until a History option is chosen there is no telling which topics are the student's.
+    if (unitSummary(db, u.id).optionNotSelected) continue;
+    const done = new Set(
+      db
+        .select({ topicId: topicProgress.topicId })
+        .from(topicProgress)
+        .where(and(eq(topicProgress.unitId, u.id), ne(topicProgress.state, "not_started")))
+        .all()
+        .map((p) => p.topicId),
+    );
+    const next = TopicTree.load(db, u.id).leaves().find((l) => !done.has(l.id));
+    if (!next) continue;
+    return {
+      unitId: u.id,
+      topicId: next.id,
+      unitShortCode: u.shortCode,
+      code: next.code,
+      title: next.title,
+      reason: done.size ? `The next topic in ${u.shortCode} you have not started.` : `The first topic in ${u.shortCode}.`,
+    };
+  }
+  return null;
+}
+
 export interface LearningProfile {
   generatedAt: string;
   units: (UnitProgressSummary & { shortCode: string; name: string; subjectId: string; status: string; examDate: string | null; trend: UnitTrend })[];
@@ -207,22 +262,26 @@ export interface LearningProfile {
   totals: { markedAttempts: number; averageScore: number | null; studyDaysLast30: number };
 }
 
-export function learningProfile(db: Db, now = new Date()): LearningProfile {
+export function learningProfile(db: Db, subjectId: string, now = new Date()): LearningProfile {
   const unitRows = db
     .select()
     .from(units)
     .innerJoin(subjects, eq(subjects.id, units.subjectId))
-    .where(ne(units.status, "excluded"))
+    .where(and(ne(units.status, "excluded"), eq(units.subjectId, subjectId)))
     .orderBy(asc(subjects.sortOrder), asc(units.sortOrder))
     .all();
   const totals = db
     .select({ n: sql<number>`count(*)`, avg: sql<number | null>`avg(${attempts.score})` })
     .from(attempts)
-    .where(and(eq(attempts.status, "marked"), isNotNull(attempts.score)))
+    .innerJoin(questions, eq(questions.id, attempts.questionId))
+    .innerJoin(units, eq(units.id, questions.unitId))
+    .where(and(eq(units.subjectId, subjectId), eq(attempts.status, "marked"), isNotNull(attempts.score)))
     .get()!;
-  const studyDays = db.$client
-    .prepare(`select count(distinct date(created_at / 1000, 'unixepoch')) as n from learning_events where created_at >= ?`)
-    .get(now.getTime() - 30 * DAY) as { n: number };
+  const studyDays = db
+    .select({ n: sql<number>`count(distinct date(${learningEvents.createdAt} / 1000, 'unixepoch'))` })
+    .from(learningEvents)
+    .where(and(gte(learningEvents.createdAt, new Date(now.getTime() - 30 * DAY)), eventInSubject(db, subjectId)))
+    .get()!;
   return {
     generatedAt: now.toISOString(),
     units: unitRows.map(({ units: u }) => ({
@@ -234,11 +293,11 @@ export function learningProfile(db: Db, now = new Date()): LearningProfile {
       examDate: u.examDate,
       trend: unitTrend(db, u.id, now),
     })),
-    weakTopics: weakTopics(db, { limit: 10 }),
-    repeatedMistakes: repeatedMistakes(db, now),
-    essayTrend: essayTrend(db),
-    flashcards: flashcardStats(db, now),
-    recommendations: recommendations(db, now),
+    weakTopics: weakTopics(db, { subjectId, limit: 10 }),
+    repeatedMistakes: repeatedMistakes(db, subjectId, now),
+    essayTrend: subjectId === "history" ? essayTrend(db) : [],
+    flashcards: flashcardStats(db, subjectId, now),
+    recommendations: recommendations(db, subjectId, now),
     totals: { markedAttempts: totals.n, averageScore: totals.n ? totals.avg : null, studyDaysLast30: studyDays.n },
   };
 }
@@ -249,10 +308,11 @@ const pct = (x: number | null | undefined) => (x == null ? "n/a" : `${Math.round
  * Compact text version of the profile for the tutor. Deterministic for the same data, so the
  * server can tell when it changed and only send a new copy then.
  */
-export function profileDigest(db: Db, now = new Date()): string {
-  const p = learningProfile(db, now);
+export function profileDigest(db: Db, subjectId: string, now = new Date()): string {
+  const p = learningProfile(db, subjectId, now);
+  const subject = db.select({ name: subjects.name }).from(subjects).where(eq(subjects.id, subjectId)).get()?.name ?? subjectId;
   const lines: string[] = [];
-  lines.push(`Learning profile, computed from stored results on ${now.toISOString().slice(0, 10)}.`);
+  lines.push(`Learning profile for ${subject}, computed from stored results on ${now.toISOString().slice(0, 10)}.`);
   lines.push(`Marked attempts: ${p.totals.markedAttempts}, average score ${pct(p.totals.averageScore)}. Study days in the last 30 days: ${p.totals.studyDaysLast30}.`);
   lines.push("", "Units (coverage = topics understood or better):");
   for (const u of p.units) {

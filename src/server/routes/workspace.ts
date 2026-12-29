@@ -3,17 +3,19 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
-import { attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
+import { aiUsage, attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
 import { syncRequest } from "@shared/sync";
 import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
 import { applySyncOps } from "../services/ink";
-import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, submitDocument, touchDocument } from "../services/documents";
+import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, documentAttempts, finishDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, reopenDocument, submitDocument, touchDocument } from "../services/documents";
 import { exportDocumentPdf } from "../services/pdfExport";
 import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/features";
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
-import { bookletNameOf } from "../services/questions";
+import { requireSubject, scopeSubject } from "../services/subjectScope";
+import { bookletNameOf, tipsFor } from "../services/questions";
+import { attemptCost } from "../services/aiCosts";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
   app.post("/api/documents", async (req) => {
@@ -31,8 +33,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
   });
 
   app.get("/api/documents", async (req) => {
-    const q = query(req, z.object({ status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), limit: z.coerce.number().int().optional() }));
-    return listDocuments(db, q);
+    const q = query(req, z.object({ subjectId: z.string().optional(), status: z.enum(["in_progress", "submitted", "marked"]).optional(), sessionId: z.string().optional(), resourceId: z.string().optional(), limit: z.coerce.number().int().optional() }));
+    // The work on one paper, or in one session, needs no subject. Every other list covers one subject.
+    return listDocuments(db, { ...q, subjectId: q.resourceId || q.sessionId ? scopeSubject(db, q) : requireSubject(db, q) });
   });
 
   app.get("/api/documents/:id", async (req) => getDocumentBundle(db, params(req, idParam).id));
@@ -85,8 +88,12 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const turns = tutorTurnsForDocument(db, id);
     const exam = EXAM_CONDITION_MODES.includes(doc.mode as WorkspaceMode);
     const ids = submitDocument(db, id, { ...input, hintsUsed: exam ? turns : 0, tutorAssisted: turns > 0 || doc.mode === "tutor_assisted" });
-    return { attemptIds: ids, examConditionsKept: exam && turns === 0 };
+    return { attemptIds: ids, attempts: documentAttempts(db, id).filter((a) => ids.includes(a.id)), examConditionsKept: exam && turns === 0 };
   });
+
+  // Finishing locks the paper. Reopening unlocks it, including papers locked by earlier versions of the app.
+  app.post("/api/documents/:id/finish", async (req) => ({ document: finishDocument(db, params(req, idParam).id) }));
+  app.post("/api/documents/:id/reopen", async (req) => ({ document: reopenDocument(db, params(req, idParam).id) }));
 
   app.get("/api/documents/:id/export.pdf", async (req, reply) => {
     const { id } = params(req, idParam);
@@ -121,13 +128,25 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     if (!a) throw notFound("Attempt");
     const q = db.select().from(questions).where(eq(questions.id, a.questionId)).get()!;
     const resource = q.resourceId ? db.select({ key: resources.catalogueKey }).from(resources).where(eq(resources.id, q.resourceId)).get() : null;
-    const marking = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).get() ?? null;
+    const document = a.documentId
+      ? (db.select({ id: workspaceDocuments.id, title: workspaceDocuments.title, kind: workspaceDocuments.kind, status: workspaceDocuments.status }).from(workspaceDocuments).where(eq(workspaceDocuments.id, a.documentId)).get() ?? null)
+      : null;
+    // Newest first. Marking again keeps what was there before.
+    const all = db.select().from(markings).where(eq(markings.attemptId, id)).orderBy(desc(markings.createdAt)).all();
+    const marking = all[0] ?? null;
+    const costs = db.select().from(aiUsage).where(eq(aiUsage.attemptId, id)).all();
     return {
       attempt: a,
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
       /** Set when the question comes from a MadAsMaths booklet: the name of its page in the app. */
       booklet: bookletNameOf(resource?.key),
+      /** The paper or question set the answer was written in. */
+      document,
       marking,
+      earlierMarkings: all.slice(1).map((m) => ({ id: m.id, model: m.model, marksAwarded: m.marksAwarded, marksAvailable: m.marksAvailable, createdAt: m.createdAt })),
+      /** Dollars the AI has cost for this answer. */
+      costUsd: attemptCost(costs),
+      ...tipsFor(db, q),
       mistakes: db.select().from(mistakes).where(eq(mistakes.attemptId, id)).all(),
     };
   });
@@ -149,8 +168,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
 
   app.post("/api/attempts/:id/mark", async (req) => {
     const { id } = params(req, idParam);
+    const { stronger } = body(req, z.object({ stronger: z.boolean().optional() }));
     try {
-      return await markAttempt(db, ai, storage, id);
+      return await markAttempt(db, ai, storage, id, { stronger });
     } catch (err) {
       if (err instanceof HttpError) throw err;
       throw new HttpError(502, `Marking failed: ${err instanceof Error ? err.message : String(err)}. Your answer is saved; try again.`, "marking_failed");

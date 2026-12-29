@@ -68,7 +68,7 @@ The app works offline once it has been opened once with a connection. AI feature
 4. In the app, open **Settings**. Under **AI**, paste the key and tap **Save key**.
 5. Tap **Check the model now**. It should say the model is available.
 
-The app starts with `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. **Main model** sets the model for the tutor, reading handwriting, lessons and questions. **Marking model** sets the one that marks your answers, so you can mark with Opus and use Sonnet for the rest. Choose **Another model ID** to type one that is not listed. The app uses exactly what you choose. It never switches models without telling you.
+The app starts with `claude-sonnet-5-5`. If the check says the model is not available to your key, the AI features stay off and the message says why. **Main model** sets the model for the tutor, reading handwriting, lessons and questions. **Marking model** sets the one that marks your answers, so you can mark with Opus and use Sonnet for the rest. **Model for Re-mark** sets the stronger one behind the "Re-mark" button. Choose **Another model ID** to type one that is not listed. The app uses exactly what you choose. It never switches models without telling you.
 
 How the key is kept:
 
@@ -89,7 +89,7 @@ To make a backup:
 
 The backup holds the whole database and every file you uploaded. It does not hold the API key, Pearson's papers or MadAsMaths booklets: the PDFs download again when you open them. What you wrote on them is in the backup.
 
-The Dashboard shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
+Home shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
 
 To restore, on this iPad or a new one:
 
@@ -124,17 +124,17 @@ Without a relay, a paper that will not load shows **Upload the PDF**: open the p
 
 Pearson's past papers, mark schemes and examiner reports for every unit are built in, from 2016 to 2025. The first time the app opens, it shows "Adding the Pearson past papers" for a few seconds while it sets them up. It does the same after an update that adds papers. Your work is kept.
 
-- **Past papers** lists them by unit, newest first. With the relay set up, each PDF downloads the first time you open it, then stays on the iPad. To use a unit's papers without a connection, tap **Save for offline** on that unit. One unit's papers take about 25 to 140 MB.
-- **Question bank** has every question on its own, filed under a specification topic. Choose a unit and a topic to practise that topic.
-- On a question, **Answer by hand** opens the printed question pages with a lined page to write on. **Type an answer** lets you type instead. In the workspace, **Submit** lets you add a typed answer next to your writing.
+- **Papers** lists them by unit, newest first. With the relay set up, each PDF downloads the first time you open it, then stays on the iPad. To use a unit's papers without a connection, tap **Save for offline** on that unit. One unit's papers take about 25 to 140 MB.
+- Each topic has a **Questions** tab with the official questions on it. **Save topic for offline** keeps their papers and mark schemes on the iPad. The **Question bank**, linked from Topics, has every question with filters.
+- On a question, **Answer by hand** opens the printed question pages with a lined page to write on. **Type an answer** lets you type instead. In the workspace, **Submit** lets you add a typed answer next to your writing. It hands in one question and the paper stays open. **Finish paper** locks the paper, and **Reopen** unlocks it.
 - **View the official mark scheme** shows Pearson's mark scheme pages for that question. **View the examiner report** shows what examiners wrote about it.
-- AI marking needs your API key. It marks against the official mark scheme pages for the question and reads the examiner report's comments on it. It is AI feedback, not Pearson's marking.
+- AI marking needs your API key. It marks against the official mark scheme pages for the question. **Examiner tips** sums up what the examiner report says about the question. That costs one request per question, the first time. It is AI feedback, not Pearson's marking.
 - The topics were matched by a script. If one looks wrong, tap **Edit** on the question and change it.
-- Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Past papers page.
+- Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Papers page.
 
 ## MadAsMaths
 
-Maths and further maths topics have free practice booklets by Dr Trifon Madas, from madasmaths.com. They are at the bottom of a topic's **Practice** tab, and they open in the app. Decision Maths has none, because the site does not cover it.
+Maths and further maths topics have free practice booklets by Dr Trifon Madas, from madasmaths.com. They are at the bottom of a topic's **Questions** tab, and they open in the app. Decision Maths has none, because the site does not cover it.
 
 1. Tap a booklet. It downloads from madasmaths.com the first time (1 to 50 MB), then opens without internet. This needs the relay above. Without one, save the PDF from madasmaths.com to Files and tap **Upload the PDF**.
 2. The app finds the questions and lists them with their stars. More stars means harder. Tap one to open the booklet there.
