@@ -159,7 +159,9 @@ def language_scheme(unit, pages, numbers):
             if at is not None:
                 starts[n] = prev = (page, at)
                 break
-    end = next((i - 1 for i in range(prev[0] + 1, len(pages) + 1) if END.search(pages[i - 1])), len(pages))
+    # The text of some files ends with an empty page.
+    last = max(i for i, l in enumerate(lines, 1) if l)
+    end = next((i - 1 for i in range(prev[0] + 1, last + 1) if END.search(pages[i - 1])), last)
     section_c = next(((i, j) for i in range(prev[0], end + 1) for j, l in enumerate(lines[i - 1]) if (i, j) > prev and re.search(r"Section\s+C|Question\s+9\b|Indicative content|Content and communication|^\s*9\s", l, re.I)), (end, 0))
     # Question 8 ends with its part (j).
     parts = [(i, j) for i in range(prev[0], section_c[0] + 1) for j, l in enumerate(lines[i - 1]) if prev <= (i, j) < section_c and re.match(r"^\s*(?:8\s*)?\(?[c-j]\)(\s|$)", l)]

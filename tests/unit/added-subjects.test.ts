@@ -69,6 +69,15 @@ const ADDED: Record<string, Added> = {
     locked: 4,
     questions: 472,
   },
+  french: {
+    units: [
+      ["WFR02", 105, 70],
+      ["WFR04", 105, 70],
+    ],
+    papers: 30,
+    locked: 4,
+    questions: 472,
+  },
 };
 
 describe.each(Object.keys(ADDED))("%s", (id) => {
@@ -146,7 +155,10 @@ it("files each English Literature question under its section, its text or its po
   expect(missing).toEqual([9, 10, 11, 12, 13, 14].map((n) => `WET04_01_que_20190626.pdf Q${n}`));
 });
 
-describe.each([["german", "WGN"]])("%s", (id, codes) => {
+describe.each([
+  ["german", "WGN"],
+  ["french", "WFR"],
+])("%s", (id, codes) => {
   const [reading, research] = getSubject(id)!.units;
   const papers = (unit: string) => CATALOGUE.sittings.filter((s) => s.unit === unit);
 

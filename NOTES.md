@@ -45,3 +45,13 @@ topics and paper details come from Pearson's current specifications, paraphrased
 - Question topics were matched by hand from the texts and essay titles. A teacher has not checked them.
 - Question 8 of Unit 4 rewrites phrases from the reading texts, so the app shows those pages with it.
 - The four papers of 2019 are scans without text. Their pages and topics were entered by hand.
+
+## French
+
+- Specification: Issue 2 (first teaching September 2018).
+- **Left out:** Units 1 and 3 (speaking) and the listening section of Units 2 and 4, as in German. The app times a paper at 105 minutes with 70 marks.
+- You pick one topic, text or film for the Unit 4 essay on the **Topics** page, under **Units and exam dates**.
+- The codes, the grammar topics and the four subtopics of each text or film are the app's own, as in German. The flashcards on the Geography and History topics cover method and vocabulary only.
+- 30 papers, 472 questions. The papers of 2026 are locked. Five papers have no examiner report: both of June 2021, Unit 2 of January 2023, and Unit 4 of January 2022 and January 2023.
+- Question topics were matched by hand from the texts and essay titles. A teacher has not checked them.
+- Three papers of 2019 are scans without text. Their pages and topics were entered by hand.

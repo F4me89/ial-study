@@ -117,7 +117,7 @@ describe("curriculum data", () => {
   });
 
   it("lists the subjects in order", () => {
-    expect(SUBJECTS.map((s) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology", "chemistry", "physics", "english-literature", "german"]);
+    expect(SUBJECTS.map((s) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology", "chemistry", "physics", "english-literature", "german", "french"]);
   });
 
   it("has every Biology specification point and all 18 core practicals", () => {
