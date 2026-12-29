@@ -11,7 +11,7 @@ interface Added {
   topic: string;
   point: string | RegExp;
   /** The title of the topic's cheat sheet. */
-  sheet?: string;
+  sheet: string;
   minutes: number;
   /** The set texts or options to pick in each unit: the list's label and the choice. */
   options?: [string, string][];
@@ -46,6 +46,7 @@ const ADDED: Added[] = [
     unit: "WGE03",
     topic: "WGE03:3.6.2",
     point: "Economic water scarcity, level of development and the local price of water.",
+    sheet: "Water insecurity",
     minutes: 120,
     options: [
       ["Unit 3 section B topic", "Water Conflicts"],
@@ -94,12 +95,10 @@ for (const s of ADDED) {
     for (const u of s.units) await expect(page.getByText(u, { exact: true }).first()).toBeVisible();
     await page.goto(`/topics/${encodeURIComponent(s.topic)}`);
     await expect(page.getByRole("tab", { name: "Cheat sheet" })).toHaveAttribute("aria-selected", "true");
-    if (s.sheet) {
-      await expect(page.getByRole("heading", { name: s.sheet, exact: true })).toBeVisible();
-      await expect(page.locator(".cheat-sheet")).toBeVisible();
-      expect(await page.locator(".cheat-sheet").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      await page.getByRole("button", { name: /^Specification points/ }).click();
-    }
+    await expect(page.getByRole("heading", { name: s.sheet, exact: true })).toBeVisible();
+    await expect(page.locator(".cheat-sheet")).toBeVisible();
+    expect(await page.locator(".cheat-sheet").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByRole("button", { name: /^Specification points/ }).click();
     await expect(page.getByText(s.point).first()).toBeVisible();
 
     // Flashcards.

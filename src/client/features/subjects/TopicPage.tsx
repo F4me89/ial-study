@@ -103,7 +103,7 @@ export function TopicPage() {
 
 /** What to know, with the lesson, notes and old chats folded away underneath. */
 function SheetTab({ d, onPractise }: { d: TopicDetail; onPractise: () => void }) {
-  const sheets = useSheets(d.unit.id, d.topic.code);
+  const sheets = useSheets(d.unit.id, d.topic.code, d.children.map((c) => c.code));
   if (!sheets) return <PageLoading />;
   return (
     <div className="space-y-4">

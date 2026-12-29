@@ -26,10 +26,10 @@ describe.each(files)("cheat sheets in %s", (file) => {
   const unitId = file.replace(".md", "");
   const text = readFileSync(join(DIR, file), "utf8");
   const sheets = parseSheets(unitId, text);
-  const topics = flattenUnitTopics(ALL_UNITS.find((u) => u.id === unitId)!).map((t) => t.code);
+  const topics = flattenUnitTopics(ALL_UNITS.find((u) => u.id === unitId)!);
 
   it("cover every topic of the unit once", () => {
-    const leaves = topics.filter((c) => !topics.some((o) => o.startsWith(`${c}.`)));
+    const leaves = topics.filter((t) => !topics.some((o) => o.parentId === t.id)).map((t) => t.code);
     expect(sheets.flatMap((s) => s.covers).sort()).toEqual(leaves.sort());
   });
 
@@ -61,4 +61,6 @@ it("finds the sheet for a topic, and all the sheets for a parent topic", () => {
   expect(sheets[0]).toEqual({ unitId: "X", title: "A", covers: ["1.1", "1.2"], body: "Text", sources: "spec" });
   expect(sheetsFor(sheets, "1.2").map((s) => s.title)).toEqual(["A"]);
   expect(sheetsFor(sheets, "1").map((s) => s.title)).toEqual(["A", "B"]);
+  expect(sheetsFor(sheets, "B1")).toEqual([]);
+  expect(sheetsFor(sheets, "B1", ["1.3", "10.1"]).map((s) => s.title)).toEqual(["B", "C"]);
 });
