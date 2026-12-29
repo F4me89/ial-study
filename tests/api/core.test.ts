@@ -140,6 +140,7 @@ describe("flashcards", () => {
     const queue = await t.req<any>("GET", "/api/flashcards/queue?kind=due&unitIds=WST01");
     expect(queue.body.cards.length).toBe(1);
     expect(Object.keys(queue.body.cards[0].intervals)).toEqual(["again", "hard", "good", "easy"]);
+    expect(queue.body.cards[0].intervals.again).toBe(60_000);
     const reviewed = await t.req<any>("POST", `/api/flashcards/${card.body.card.id}/review`, { rating: 3 });
     expect(reviewed.body.card.reps).toBe(1);
     expect(reviewed.body.card.state).not.toBe(0);

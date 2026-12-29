@@ -277,7 +277,8 @@ export interface ResourceDetail {
 }
 
 export interface QueueCard extends Flashcard {
-  intervals: Record<"again" | "hard" | "good" | "easy", string>;
+  /** Milliseconds until the card comes back, for each answer. */
+  intervals: Record<"again" | "hard" | "good" | "easy", number>;
 }
 
 export interface ConversationSummary {

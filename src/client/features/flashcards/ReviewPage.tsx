@@ -5,7 +5,7 @@ import { MessageCircleQuestion, Pause, Pencil } from "lucide-react";
 import { api, ApiError, qs } from "../../lib/api";
 import { useSubjectId, useUnitLookup } from "../../lib/queries";
 import { useScreenContext, useUi } from "../../lib/store";
-import { pct, plural } from "../../lib/format";
+import { pct, plural, until } from "../../lib/format";
 import type { Flashcard, QueueCard } from "../../lib/types";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Markdown } from "../../components/Markdown";
@@ -265,7 +265,7 @@ export function ReviewPage() {
                     className={`touch-target flex flex-col items-center rounded-2xl px-2 py-2.5 text-sm font-semibold shadow-sm transition disabled:opacity-50 ${r.className}`}
                   >
                     <span>{r.label}</span>
-                    <span className="text-xs font-normal opacity-90">{card.intervals[r.key]}</span>
+                    <span className="text-xs font-normal opacity-90">{until(card.intervals[r.key], 0)}</span>
                     <span className="hidden text-[11px] font-normal opacity-80 sm:block">
                       {r.hint} · <span className="font-mono">{r.rating}</span>
                     </span>

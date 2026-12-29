@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { createEmptyCard, fsrs, Rating, State, type Card, type Grade } from "ts-fsrs";
 import type { Db } from "../db/client";
-import { flashcardReviews, flashcards, topics, units } from "../db/schema";
+import { flashcardReviews, flashcards, topicProgress, topics, units } from "../db/schema";
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { logEvent } from "./events";
+import { rememberDeletedCard } from "./builtInCards";
 import { getSetting } from "./settings";
 import { requireSubject, subjectUnitIds } from "./subjectScope";
 import type { FlashcardSource } from "@shared/constants";
@@ -171,8 +172,10 @@ export function updateCard(db: Db, id: string, patch: { front?: string; back?: s
 }
 
 export function deleteCard(db: Db, id: string) {
-  const r = db.delete(flashcards).where(eq(flashcards.id, id)).run();
-  if (!r.changes) throw notFound("Flashcard");
+  const card = db.select({ source: flashcards.source }).from(flashcards).where(eq(flashcards.id, id)).get();
+  if (!card) throw notFound("Flashcard");
+  db.delete(flashcards).where(eq(flashcards.id, id)).run();
+  if (card.source === "built_in") rememberDeletedCard(db, id);
 }
 
 type CardRow = typeof flashcards.$inferSelect;
@@ -209,12 +212,12 @@ function fromFsrs(c: Card) {
 
 export const RATINGS = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy } as const;
 
-/** Next due time for each possible answer, shown on the rating buttons. */
+/** How long until the card comes back for each possible answer, in milliseconds. Shown on the rating buttons. */
 export function previewIntervals(db: Db, card: CardRow, now = new Date()) {
   const preview = scheduler(db).repeat(toFsrs(card), now);
-  const out: Record<string, string> = {};
+  const out: Record<string, number> = {};
   for (const [name, grade] of Object.entries(RATINGS)) {
-    out[name] = preview[grade as Grade].card.due.toISOString();
+    out[name] = preview[grade as Grade].card.due.getTime() - now.getTime();
   }
   return out;
 }
@@ -296,6 +299,26 @@ function startOfToday(now: Date) {
   return d;
 }
 
+/**
+ * History has built-in cards for every option. Only the chosen option's cards are shown, and none
+ * until an option is chosen. Cards the student made always count.
+ */
+const inChosenOption = sql`(${flashcards.source} <> 'built_in' or not exists (
+  select 1 from ${topics} t join ${units} u on u.id = t.unit_id
+  where t.id = ${flashcards.topicId} and t.option_code is not null and t.option_code is not u.selected_option))`;
+
+/** How many new cards may still be brought in today. The allowance is per subject. */
+function newAllowance(db: Db, subjectId: string, now: Date) {
+  const perDay = Number(getSetting(db, "flashcards.newPerDay", FLASHCARD_DEFAULTS.newPerDay));
+  const today = db
+    .select({ n: sql<number>`count(*)` })
+    .from(flashcardReviews)
+    .innerJoin(flashcards, eq(flashcards.id, flashcardReviews.cardId))
+    .where(and(eq(flashcardReviews.stateBefore, State.New), gte(flashcardReviews.reviewedAt, startOfToday(now)), inArray(flashcards.unitId, subjectUnitIds(db, subjectId))))
+    .get()!.n;
+  return Math.max(0, perDay - today);
+}
+
 export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
   const now = opts.now ?? new Date();
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
@@ -307,7 +330,8 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
   const base = and(
     eq(flashcards.suspended, false),
     inArray(flashcards.unitId, scopeUnits),
-    topicScope ? inArray(flashcards.topicId, topicScope) : undefined,
+    // Asking for a topic by name shows its cards, whichever option it belongs to.
+    topicScope ? inArray(flashcards.topicId, topicScope) : inChosenOption,
   );
 
   switch (opts.kind) {
@@ -319,17 +343,26 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
         .orderBy(asc(flashcards.due))
         .limit(limit)
         .all();
-      const newPerDay = Number(getSetting(db, "flashcards.newPerDay", FLASHCARD_DEFAULTS.newPerDay));
-      const introducedToday = db
-        .select({ n: sql<number>`count(*)` })
-        .from(flashcardReviews)
-        .innerJoin(flashcards, eq(flashcards.id, flashcardReviews.cardId))
-        // The daily allowance of new cards is per subject.
-        .where(and(eq(flashcardReviews.stateBefore, State.New), gte(flashcardReviews.reviewedAt, startOfToday(now)), inArray(flashcards.unitId, subjectUnitIds(db, subjectId))))
-        .get()!.n;
-      const newRoom = Math.max(0, Math.min(limit - learned.length, newPerDay - introducedToday));
+      const newRoom = Math.min(limit - learned.length, newAllowance(db, subjectId, now));
+      // New cards: the student's own first, then built-in cards on topics already started, then the
+      // unit with the nearest exam, then the order of the specification.
+      const today = now.toISOString().slice(0, 10);
       const fresh = newRoom
-        ? db.select().from(flashcards).where(and(base, eq(flashcards.state, State.New))).orderBy(asc(flashcards.createdAt)).limit(newRoom).all()
+        ? db
+            .select({ card: flashcards })
+            .from(flashcards)
+            .innerJoin(units, eq(units.id, flashcards.unitId))
+            .leftJoin(topicProgress, eq(topicProgress.topicId, flashcards.topicId))
+            .where(and(base, eq(flashcards.state, State.New)))
+            .orderBy(
+              sql`${flashcards.source} = 'built_in'`,
+              sql`coalesce(${topicProgress.state}, 'not_started') = 'not_started'`,
+              sql`case when ${units.examDate} >= ${today} then ${units.examDate} else '9999' end`,
+              asc(flashcards.createdAt),
+            )
+            .limit(newRoom)
+            .all()
+            .map((r) => r.card)
         : [];
       return [...learned, ...fresh];
     }
@@ -337,12 +370,18 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
     case "unit":
     case "subject":
     case "all": {
-      // Review everything in scope, most overdue first, then cards not yet due.
+      // Review everything in scope: cards due, most overdue first, then new cards with the student's
+      // own before the built-in ones, then cards not yet due.
+      const at = now.getTime();
       return db
         .select()
         .from(flashcards)
         .where(base)
-        .orderBy(sql`case when ${flashcards.due} <= ${now.getTime()} then 0 else 1 end`, asc(flashcards.due))
+        .orderBy(
+          sql`case when ${flashcards.due} > ${at} then 2 when ${flashcards.state} = ${State.New} then 1 else 0 end`,
+          sql`${flashcards.state} = ${State.New} and ${flashcards.source} = 'built_in'`,
+          asc(flashcards.due),
+        )
         .limit(limit)
         .all();
     }
@@ -377,7 +416,7 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
 
 export function flashcardStats(db: Db, subjectId: string, now = new Date()) {
   const scope = includedUnitIds(db, subjectId);
-  const mine = inArray(flashcards.unitId, scope.length ? scope : [""]);
+  const mine = and(inArray(flashcards.unitId, scope.length ? scope : [""]), inChosenOption);
   const byState = db
     .select({ state: flashcards.state, n: sql<number>`count(*)` })
     .from(flashcards)
@@ -421,6 +460,8 @@ export function flashcardStats(db: Db, subjectId: string, now = new Date()) {
   return {
     total: byState.reduce((s, r) => s + r.n, 0),
     new: count(State.New),
+    /** New cards the daily review would bring in now. */
+    newToday: Math.min(count(State.New), newAllowance(db, subjectId, now)),
     learning: count(State.Learning) + count(State.Relearning),
     review: count(State.Review),
     suspended,
@@ -501,6 +542,7 @@ export function cardsInScope(db: Db, filter: { subjectId?: string; unitId?: stri
   const topicScope = filter.topicId ? expandTopicIds(db, [filter.topicId]) : null;
   const where = and(
     filter.unitId ? eq(flashcards.unitId, filter.unitId) : inArray(flashcards.unitId, subjectUnitIds(db, requireSubject(db, filter))),
+    topicScope ? undefined : inChosenOption,
     topicScope ? inArray(flashcards.topicId, topicScope) : undefined,
     filter.source ? eq(flashcards.source, filter.source) : undefined,
     filter.search ? or(sql`${flashcards.front} like ${"%" + filter.search + "%"}`, sql`${flashcards.back} like ${"%" + filter.search + "%"}`) : undefined,
@@ -509,7 +551,8 @@ export function cardsInScope(db: Db, filter: { subjectId?: string; unitId?: stri
     .select()
     .from(flashcards)
     .where(where)
-    .orderBy(desc(flashcards.createdAt))
+    // The student's own cards first, newest first. Built-in cards follow in specification order.
+    .orderBy(sql`${flashcards.source} = 'built_in'`, sql`case when ${flashcards.source} = 'built_in' then ${flashcards.createdAt} else -${flashcards.createdAt} end`)
     .limit(Math.min(filter.limit ?? 100, 500))
     .offset(filter.offset ?? 0)
     .all();

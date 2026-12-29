@@ -92,10 +92,11 @@ export function HomePage() {
   const [first, ...more] = open;
   const waiting = d.pendingAttempts;
   const cards = d.flashcards.dueNow;
+  const newCards = d.flashcards.newToday;
   const topic = d.suggestedTopic;
   const exam = d.upcomingExams[0];
   // One main button: carry on if something is open, then the cards due, then the next topic.
-  const main = first ? "continue" : cards > 0 ? "cards" : "topic";
+  const main = first ? "continue" : cards + newCards > 0 ? "cards" : "topic";
 
   const go = (u: Unfinished) => {
     if (u.sessionId) setSessionId(u.sessionId);
@@ -183,9 +184,9 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-3">
             <Layers className="size-6 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden />
             <div className="min-w-0 flex-1 basis-56">
-              <div className="font-medium">{cards > 0 ? `${plural(cards, "card")} due` : "No cards due"}</div>
+              <div className="font-medium">{cards > 0 ? `${plural(cards, "card")} due` : newCards > 0 ? `${plural(newCards, "new card")} to learn` : "No cards due"}</div>
               <div className="text-sm text-slate-500 dark:text-slate-400">
-                {d.flashcards.new > 0 ? `${d.flashcards.new} new. ` : ""}
+                {cards > 0 && newCards > 0 ? `${plural(newCards, "new card")} to learn. ` : ""}
                 {d.flashcards.reviewedToday > 0 ? `${d.flashcards.reviewedToday} reviewed today.` : "None reviewed today."}
               </div>
             </div>

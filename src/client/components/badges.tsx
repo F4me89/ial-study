@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { BadgeCheck, BookOpen, PenLine, Sparkles, UserRound } from "lucide-react";
+import { BadgeCheck, BookOpen, Layers, PenLine, Sparkles, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { MASTERY_LABELS, type MasteryState } from "@shared/constants";
 
@@ -41,6 +41,13 @@ export function SourceBadge({ source, className }: { source: string; className?:
         <Badge className={clsx("bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300", className)} title="Written or uploaded by you">
           <UserRound className="size-3.5" aria-hidden />
           {source === "manual" ? "Written by you" : "Your material"}
+        </Badge>
+      );
+    case "built_in":
+      return (
+        <Badge className={clsx("bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200", className)} title="Comes with the app. Written from the cheat sheets, not Pearson material.">
+          <Layers className="size-3.5" aria-hidden />
+          Built in
         </Badge>
       );
     case "explanation":
