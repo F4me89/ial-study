@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { useUi } from "./store";
+import { DEFAULT_SUBJECTS } from "@shared/subjects";
 import type { AiStatus, Curriculum, CurriculumUnit, Settings } from "./types";
 
 // Shared queries. Pages use useQuery directly for their own data.
@@ -19,6 +20,15 @@ export function useSubject() {
   const id = useSubjectId();
   const q = useCurriculum();
   return { ...q, subject: q.data?.subjects.find((s) => s.id === id) ?? null };
+}
+
+/** The subjects the student wants to see. The one in use is always among them. */
+export function useVisibleSubjects() {
+  const q = useCurriculum();
+  const settings = useSettings();
+  const current = useSubjectId();
+  const shown = settings.data?.["study.visibleSubjects"] ?? DEFAULT_SUBJECTS;
+  return { ...q, isLoading: q.isLoading || settings.isLoading, subjects: q.data?.subjects.filter((s) => shown.includes(s.id) || s.id === current) ?? [] };
 }
 
 /** Units of the chosen subject that the student takes (included or optional), in curriculum order. */

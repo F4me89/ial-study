@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { subjectConfig } from "@shared/subjects";
 import type { Db } from "../db/client";
 import { attempts, learningEvents, learningSessions, markings, mistakes, questions, subjects, topicProgress, topics, units } from "../db/schema";
 import { MASTERY_LABELS, MISTAKE_LABELS, type MasteryState, type MistakeCategory } from "@shared/constants";
@@ -90,8 +91,10 @@ export function repeatedMistakes(db: Db, subjectId: string, now = new Date(), mi
   });
 }
 
-/** Marked History answers worth 20 marks or more (essays and extended source answers), oldest first. */
-export function essayTrend(db: Db, limit = 12) {
+/** Marked long answers of one subject (essays and extended source answers), oldest first. Subjects without essays have none. */
+export function essayTrend(db: Db, subjectId: string, limit = 12) {
+  const minMarks = subjectConfig(subjectId)?.essayMarks;
+  if (!minMarks) return [];
   const rows = db
     .select({
       attemptId: attempts.id,
@@ -105,7 +108,7 @@ export function essayTrend(db: Db, limit = 12) {
     .from(attempts)
     .innerJoin(questions, eq(questions.id, attempts.questionId))
     .innerJoin(units, eq(units.id, questions.unitId))
-    .where(and(eq(units.subjectId, "history"), eq(attempts.status, "marked"), gte(questions.marks, 20)))
+    .where(and(eq(units.subjectId, subjectId), eq(attempts.status, "marked"), gte(questions.marks, minMarks)))
     .orderBy(desc(attempts.submittedAt))
     .limit(limit)
     .all();
@@ -227,7 +230,7 @@ export function suggestedTopic(db: Db, subjectId: string, now = new Date()): Sug
     (a, b) => exam(a).localeCompare(exam(b)) || (lastStudied.get(b.id) ?? 0) - (lastStudied.get(a.id) ?? 0) || a.sortOrder - b.sortOrder,
   );
   for (const u of ordered) {
-    // Until a History option is chosen there is no telling which topics are the student's.
+    // Until the unit's options are chosen there is no telling which topics are the student's.
     if (unitSummary(db, u.id).optionNotSelected) continue;
     const done = new Set(
       db
@@ -295,7 +298,7 @@ export function learningProfile(db: Db, subjectId: string, now = new Date()): Le
     })),
     weakTopics: weakTopics(db, { subjectId, limit: 10 }),
     repeatedMistakes: repeatedMistakes(db, subjectId, now),
-    essayTrend: subjectId === "history" ? essayTrend(db) : [],
+    essayTrend: essayTrend(db, subjectId),
     flashcards: flashcardStats(db, subjectId, now),
     recommendations: recommendations(db, subjectId, now),
     totals: { markedAttempts: totals.n, averageScore: totals.n ? totals.avg : null, studyDaysLast30: studyDays.n },
@@ -343,7 +346,7 @@ export function profileDigest(db: Db, subjectId: string, now = new Date()): stri
     }
   }
   if (p.essayTrend.length) {
-    lines.push("", "History extended answers, oldest to newest:");
+    lines.push("", `${subject} extended answers, oldest to newest:`);
     lines.push(p.essayTrend.map((e) => `${e.at?.toISOString().slice(0, 10)} ${e.marksAwarded}/${e.marksAvailable}`).join(", "));
   }
   const f = p.flashcards;

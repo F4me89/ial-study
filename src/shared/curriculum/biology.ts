@@ -1,3 +1,4 @@
+import { biology as config } from "../subjects/biology";
 import type { SubtopicDef, SubjectDef, TopicDef, UnitDef } from "./types";
 
 // Pearson Edexcel International Advanced Level in Biology (YBI11), International Advanced
@@ -611,19 +612,4 @@ export const Biology6: UnitDef = {
   topics: [planning6, cpTopic("CP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])],
 };
 
-export const biology: SubjectDef = {
-  id: "biology",
-  name: "Biology",
-  qualification: "Pearson Edexcel International Advanced Level in Biology",
-  qualificationCode: "YBI11",
-  asCode: "XBI11",
-  specification: "International Advanced Level Biology, Issue 2 (February 2021), first teaching September 2018",
-  specificationUrl: "https://qualifications.pearson.com/en/qualifications/edexcel-international-advanced-levels/biology-2018.html",
-  structure: [
-    "Six externally examined units. International AS: Units 1, 2 and 3. International A Level: Units 1 to 6.",
-    "Units 1 and 2: 1 hour 30 minutes, 80 marks. Units 4 and 5: 1 hour 45 minutes, 90 marks. Units 3 and 6 are practical skills papers: 1 hour 20 minutes, 50 marks.",
-    "All units are available in January, June and October. Calculators are allowed.",
-    "18 core practicals are the minimum practical work; Units 3 and 6 assess them.",
-  ],
-  units: [Biology1, Biology2, Biology3, Biology4, Biology5, Biology6],
-};
+export const biology: SubjectDef = { ...config, units: [Biology1, Biology2, Biology3, Biology4, Biology5, Biology6] };

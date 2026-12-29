@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { AppContext } from "../app";
 import { badRequest, body, query } from "../lib/http";
 import { settings } from "../db/schema";
-import { SUBJECTS } from "@shared/curriculum";
+import { SUBJECT_CONFIGS } from "@shared/subjects";
 import { aiCosts } from "../services/aiCosts";
 import { USER_SETTING_KEYS, setSetting } from "../services/settings";
+
+const subjectIds = z.enum(SUBJECT_CONFIGS.map((s) => s.id) as [string, ...string[]]);
 
 const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> = {
   "flashcards.retention": z.number().min(0.75).max(0.97),
@@ -15,7 +17,8 @@ const settingValidators: Record<(typeof USER_SETTING_KEYS)[number], z.ZodType> =
   "ink.defaultColor": z.string().regex(/^#[0-9a-fA-F]{6}$/),
   "ink.defaultWidth": z.number().min(0.5).max(12),
   "display.theme": z.enum(["light", "dark", "system"]),
-  "study.subject": z.enum(SUBJECTS.map((s) => s.id) as [string, ...string[]]),
+  "study.subject": subjectIds,
+  "study.visibleSubjects": z.array(subjectIds).min(1).max(SUBJECT_CONFIGS.length),
 };
 
 export function registerSystemRoutes(app: FastifyInstance, { db, ai }: AppContext) {

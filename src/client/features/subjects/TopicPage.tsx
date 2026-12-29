@@ -194,7 +194,7 @@ function Lesson({ d }: { d: TopicDetail }) {
   }, [d.lesson, d.topic.id, d.unit.id, enc, qc, sessionId]);
 
   if (d.topic.kind === "option") {
-    return <p className="text-sm text-slate-600">This is a History option. Open one of its key topics for lessons.</p>;
+    return <p className="text-sm text-slate-600">This is an option. Open one of its topics for lessons.</p>;
   }
 
   if (!d.lesson) {

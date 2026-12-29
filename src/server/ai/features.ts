@@ -24,6 +24,7 @@ import {
   TranscriptionSchema,
   type LessonOutput,
 } from "./prompts/tasks";
+import { getSubject } from "@shared/curriculum";
 import { subjectMarkingGuidance, unitContext } from "./prompts/common";
 import { extractPdfPages, type FileStorage } from "../services/storage";
 import { createCards, type NewCardInput } from "../services/flashcards";
@@ -358,6 +359,7 @@ export async function generateQuestions(
   const prompt = [
     unitContext(unit.id, { topicCodes: topicRows.map((t) => t.code), selectedOption: unit.selectedOption }),
     "",
+    `Question style: ${getSubject(unit.subjectId)?.questionStyle ?? ""}`,
     `Write ${count} new practice question${count === 1 ? "" : "s"} on: ${focus}.`,
     input.difficulty ? `Target difficulty: ${input.difficulty} on a 1 to 5 scale.` : "Mix difficulties, mostly examination standard.",
     input.style ? `Student's request: ${input.style}` : "",
@@ -411,6 +413,7 @@ export async function generateLesson(db: Db, ai: AiService, topicId: string, opt
     topic.formulas.length ? `Formulas listed for this topic: ${topic.formulas.map((f) => `$${f}$`).join(", ")}` : "",
     topic.themes.length ? `Themes: ${topic.themes.join("; ")}` : "",
     topic.toConfirm ? "Note: this topic's details are still to be confirmed against the official specification. Mention that briefly in the overview." : "",
+    getSubject(unit.subjectId)?.lessonStyle ? `Lesson style: ${getSubject(unit.subjectId)!.lessonStyle}` : "",
     opts.request ? `The student asked for: ${opts.request}` : "",
   ]
     .filter(Boolean)

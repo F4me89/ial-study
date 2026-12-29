@@ -28,4 +28,6 @@ export const USER_SETTING_KEYS = [
   "display.theme",
   /** The subject the app is showing. */
   "study.subject",
+  /** The subjects the student can switch between. Left out until the student changes it. */
+  "study.visibleSubjects",
 ] as const;

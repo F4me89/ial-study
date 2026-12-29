@@ -13,7 +13,7 @@ import type { AiCosts } from "../../server/services/aiCosts";
 import type { MarkingOutput, LessonOutput } from "../../server/ai/prompts/tasks";
 import type { SendResult } from "../../server/ai/tutor";
 import type { MasteryState, SelfMark } from "@shared/constants";
-import type { AssessmentDef } from "@shared/curriculum/types";
+import type { AssessmentDef, OptionGroupDef } from "@shared/curriculum/types";
 
 export type Jsonify<T> = T extends Date
   ? string
@@ -65,6 +65,9 @@ export type UnitAssessment = AssessmentDef;
 export interface UnitOption {
   code: string;
   title: string;
+  /** The choice it belongs to, "" when the unit has only one. */
+  group: string;
+  heading: string | null;
   verification: string;
 }
 
@@ -73,6 +76,7 @@ export interface CurriculumUnit extends UnitRow {
   verificationNote: string | null;
   assessment?: UnitAssessment;
   options: UnitOption[];
+  optionGroups: OptionGroupDef[];
   progress: UnitProgressSummary;
 }
 
@@ -336,4 +340,5 @@ export type Settings = Partial<{
   "ink.defaultWidth": number;
   "display.theme": "light" | "dark" | "system";
   "study.subject": string;
+  "study.visibleSubjects": string[];
 }>;

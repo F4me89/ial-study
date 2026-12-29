@@ -2,7 +2,9 @@
 // Content is written from the Pearson Edexcel IAL specifications. Wording of spec points is
 // paraphrased, not copied, and every unit records how far it has been verified.
 
-export type SubjectId = "mathematics" | "further-mathematics" | "history" | "business" | "biology";
+import type { SubjectConfig, SubjectId } from "../subjects/types";
+
+export type { SubjectId };
 
 export type Level = "AS" | "A2";
 
@@ -52,11 +54,24 @@ export interface AssessmentDef {
   assessmentObjectives?: string[];
 }
 
-/** A History option (for example WHI01 option 1C). Options hold their own key topics. */
+/** One choice the student makes in a unit, for example the prose text or the period to study. */
+export interface OptionGroupDef {
+  code: string;
+  /** What is chosen: "Prose text", "Option". */
+  label: string;
+  /** How many of the group's options the student studies. */
+  pick: number;
+}
+
+/** An option (for example WHI01 option 1C, or a set text). Options hold their own key topics. */
 export interface OptionDef {
-  /** Pearson option code inside the unit, e.g. "1C". */
+  /** Pearson option code inside the unit, e.g. "1C". Set texts have codes made by this app. */
   code: string;
   title: string;
+  /** Code of its group, when the unit has option groups. */
+  group?: string;
+  /** Heading it is listed under when choosing, for example a theme of set texts. */
+  heading?: string;
   /** Key topics (empty until verified). */
   topics: TopicDef[];
   /** Themes that run across the key topics (thematic and breadth studies). */
@@ -80,6 +95,8 @@ export interface UnitDef {
   assessment: AssessmentDef;
   topics: TopicDef[];
   options?: OptionDef[];
+  /** Left out when the student chooses one of all the options. */
+  optionGroups?: OptionGroupDef[];
   /** Units whose content is assumed knowledge. */
   assumes?: string[];
   verification: Verification;
@@ -88,14 +105,6 @@ export interface UnitDef {
   teachingNotes: string[];
 }
 
-export interface SubjectDef {
-  id: SubjectId;
-  name: string;
-  qualification: string;
-  qualificationCode: string;
-  asCode?: string;
-  specification: string;
-  specificationUrl: string;
-  structure: string[];
+export interface SubjectDef extends SubjectConfig {
   units: UnitDef[];
 }

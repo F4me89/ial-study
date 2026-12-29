@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { BadgeCheck, BookOpen, Layers, PenLine, Sparkles, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { MASTERY_LABELS, type MasteryState } from "@shared/constants";
+import { subjectConfig } from "@shared/subjects";
 
 export function Badge({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
   return (
@@ -107,22 +108,14 @@ export function LevelBadge({ level }: { level: string }) {
   return <Badge className={level === "A2" ? "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900" : "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100"}>{level}</Badge>;
 }
 
-export const SUBJECT_COLORS: Record<string, { dot: string; text: string; soft: string }> = {
-  mathematics: { dot: "bg-blue-600", text: "text-blue-700 dark:text-blue-300", soft: "bg-blue-50 dark:bg-blue-950/40" },
-  "further-mathematics": { dot: "bg-violet-600", text: "text-violet-700 dark:text-violet-300", soft: "bg-violet-50 dark:bg-violet-950/40" },
-  history: { dot: "bg-amber-600", text: "text-amber-700 dark:text-amber-300", soft: "bg-amber-50 dark:bg-amber-950/40" },
-  business: { dot: "bg-emerald-600", text: "text-emerald-700 dark:text-emerald-300", soft: "bg-emerald-50 dark:bg-emerald-950/40" },
-  biology: { dot: "bg-rose-600", text: "text-rose-700 dark:text-rose-300", soft: "bg-rose-50 dark:bg-rose-950/40" },
-};
-
 export function SubjectDot({ subjectId, className }: { subjectId: string | null | undefined; className?: string }) {
-  return <span aria-hidden className={clsx("inline-block size-2.5 shrink-0 rounded-full", SUBJECT_COLORS[subjectId ?? ""]?.dot ?? "bg-slate-400", className)} />;
+  return <span aria-hidden className={clsx("inline-block size-2.5 shrink-0 rounded-full", subjectConfig(subjectId)?.colour.dot ?? "bg-slate-400", className)} />;
 }
 
 /** "S1 · WST01" style unit label with the subject colour. */
 export function UnitTag({ shortCode, unitId, subjectId, className }: { shortCode: string; unitId?: string; subjectId?: string | null; className?: string }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1.5 text-xs font-semibold", SUBJECT_COLORS[subjectId ?? ""]?.text ?? "text-slate-700", className)}>
+    <span className={clsx("inline-flex items-center gap-1.5 text-xs font-semibold", subjectConfig(subjectId)?.colour.text ?? "text-slate-700", className)}>
       <SubjectDot subjectId={subjectId} className="size-2" />
       {shortCode}
       {unitId && <span className="font-normal text-slate-500 dark:text-slate-400">{unitId}</span>}

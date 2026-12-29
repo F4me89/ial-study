@@ -1,3 +1,4 @@
+import { furtherMathematics as config } from "../subjects/further-mathematics";
 import type { SubjectDef, UnitDef } from "./types";
 
 // Pearson Edexcel International Advanced Level in Further Mathematics (YFM01), specification
@@ -1082,20 +1083,4 @@ export const D1: UnitDef = {
   ],
 };
 
-export const furtherMathematics: SubjectDef = {
-  id: "further-mathematics",
-  name: "Further Mathematics",
-  qualification: "Pearson Edexcel International Advanced Level in Further Mathematics",
-  qualificationCode: "YFM01",
-  asCode: "XFM01",
-  specification: "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics (first teaching September 2018)",
-  specificationUrl:
-    "https://qualifications.pearson.com/en/qualifications/edexcel-international-advanced-levels/mathematics-2018.html",
-  structure: [
-    "Six units. FP1 is compulsory, plus FP2 or FP3, plus four further units from FP2, FP3, M1–M3, S1–S3 and D1.",
-    "Units counted for Mathematics (here S1 and M1) cannot be counted again.",
-    "Configured applied units: S2, M2 and D1.",
-    "The sixth unit is FP2, FP3, M3 or S3. FP2 and FP3 start as Maybe until you confirm them on the Subjects page. M3 and S3 are not in this app.",
-  ],
-  units: [FP1, FP2, FP3, S2, M2, D1],
-};
+export const furtherMathematics: SubjectDef = { ...config, units: [FP1, FP2, FP3, S2, M2, D1] };

@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown";
 import { Button, Card, ConfirmButton, Disclosure, EmptyState, ErrorNote, Field, IconButton, Input, Modal, Notice, PageHeader, PageLoading, Select, Stat, Textarea } from "../../components/ui";
 import { CardEditor } from "./CardEditor";
 import { TopicSelect } from "../questions/QuestionEditor";
+import { subjectConfig } from "@shared/subjects";
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"];
 const SOURCE_LABELS: Record<string, string> = { built_in: "Built in", manual: "Written by you", ai_generated: "AI-generated", mistake: "From a mistake", formula: "Formula", tutor: "From a tutor chat" };
@@ -32,10 +33,9 @@ export function FlashcardsPage() {
 
   const stats = useQuery({ queryKey: ["flashcard-stats", subjectId], queryFn: () => api.get<FlashcardStats>(`/api/flashcards/stats${qs({ subjectId })}`) });
   const s = stats.data;
-  // History has cards for every option, and shows the chosen one's.
-  const noOption = units.filter((u) => u.options.length > 0 && !u.selectedOption);
-  // Only the Mathematics units list formulas.
-  const mathsUnits = subjectId === "mathematics" || subjectId === "further-mathematics";
+  // Units with options have cards for every option, and show the chosen ones'.
+  const noOption = units.filter((u) => u.progress.optionNotSelected);
+  const formulaUnits = subjectConfig(subjectId)?.formulaCards;
 
   const review = (params: Record<string, string | string[] | undefined>) => navigate(`/flashcards/review${qs({ subjectId, ...params })}`);
 
@@ -75,7 +75,7 @@ export function FlashcardsPage() {
         <Notice tone="warning" className="mb-4">
           Built-in cards for {noOption.map((u) => u.shortCode).join(", ")} appear once you{" "}
           <Link to="/topics" className="font-medium underline">
-            choose the option you study
+            choose {subjectConfig(subjectId)?.optionsPhrase ?? "the option you study"}
           </Link>
           .
         </Notice>
@@ -91,12 +91,12 @@ export function FlashcardsPage() {
             <Mode icon={<Play className="size-5" />} title="Everything" text={`All of ${subject?.name ?? "this subject"}, most overdue first, up to 100 cards at a time.`} onClick={() => review({ kind: "subject" })} />
           </div>
         </Disclosure>
-        <Disclosure title="Make cards for me" hint={mathsUnits ? "From your notes or from formulas" : "From your notes"}>
+        <Disclosure title="Make cards for me" hint={formulaUnits ? "From your notes or from formulas" : "From your notes"}>
           <div className="flex flex-wrap gap-2">
             <Button icon={<Sparkles className="size-4" />} disabled={!ai.ready} onClick={() => setFromText(true)}>
               Cards from your notes
             </Button>
-            {mathsUnits && (
+            {formulaUnits && (
               <Button icon={<Sigma className="size-4" />} onClick={() => setFormula(true)}>
                 Formula cards
               </Button>
@@ -483,7 +483,7 @@ function FromTextDialog({ open, onClose }: { open: boolean; onClose: () => void 
 function FormulaDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const { units } = useStudyUnits();
-  const withFormulas = units.filter((u) => u.subjectId === "mathematics" || u.subjectId === "further-mathematics");
+  const withFormulas = units.filter((u) => subjectConfig(u.subjectId)?.formulaCards);
   const [unitId, setUnitId] = useState("");
   useEffect(() => {
     if (open) {

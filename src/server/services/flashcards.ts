@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { createEmptyCard, fsrs, Rating, State, type Card, type Grade } from "ts-fsrs";
 import type { Db } from "../db/client";
 import { flashcardReviews, flashcards, topicProgress, topics, units } from "../db/schema";
@@ -8,6 +8,7 @@ import { logEvent } from "./events";
 import { rememberDeletedCard } from "./builtInCards";
 import { getSetting } from "./settings";
 import { requireSubject, subjectUnitIds } from "./subjectScope";
+import { optionKeys } from "./topicTree";
 import type { FlashcardSource } from "@shared/constants";
 
 // Spaced repetition with FSRS (ts-fsrs). Cards belong to one unit and optionally one topic of
@@ -300,12 +301,14 @@ function startOfToday(now: Date) {
 }
 
 /**
- * History has built-in cards for every option. Only the chosen option's cards are shown, and none
- * until an option is chosen. Cards the student made always count.
+ * Units with options have built-in cards for every option. Only the chosen options' cards are shown,
+ * and none of them until one is chosen. Cards the student made always count.
  */
-const inChosenOption = sql`(${flashcards.source} <> 'built_in' or not exists (
-  select 1 from ${topics} t join ${units} u on u.id = t.unit_id
-  where t.id = ${flashcards.topicId} and t.option_code is not null and t.option_code is not u.selected_option))`;
+function inChosenOption(db: Db): SQL {
+  const chosen = sql.join(["", ...optionKeys(db, "chosen")].map((k) => sql`${k}`), sql`, `);
+  return sql`(${flashcards.source} <> 'built_in' or not exists (
+    select 1 from ${topics} t where t.id = ${flashcards.topicId} and t.option_code is not null and t.unit_id || '|' || t.option_code not in (${chosen})))`;
+}
 
 /** How many new cards may still be brought in today. The allowance is per subject. */
 function newAllowance(db: Db, subjectId: string, now: Date) {
@@ -331,7 +334,7 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
     eq(flashcards.suspended, false),
     inArray(flashcards.unitId, scopeUnits),
     // Asking for a topic by name shows its cards, whichever option it belongs to.
-    topicScope ? inArray(flashcards.topicId, topicScope) : inChosenOption,
+    topicScope ? inArray(flashcards.topicId, topicScope) : inChosenOption(db),
   );
 
   switch (opts.kind) {
@@ -416,7 +419,7 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
 
 export function flashcardStats(db: Db, subjectId: string, now = new Date()) {
   const scope = includedUnitIds(db, subjectId);
-  const mine = and(inArray(flashcards.unitId, scope.length ? scope : [""]), inChosenOption);
+  const mine = and(inArray(flashcards.unitId, scope.length ? scope : [""]), inChosenOption(db));
   const byState = db
     .select({ state: flashcards.state, n: sql<number>`count(*)` })
     .from(flashcards)
@@ -542,7 +545,7 @@ export function cardsInScope(db: Db, filter: { subjectId?: string; unitId?: stri
   const topicScope = filter.topicId ? expandTopicIds(db, [filter.topicId]) : null;
   const where = and(
     filter.unitId ? eq(flashcards.unitId, filter.unitId) : inArray(flashcards.unitId, subjectUnitIds(db, requireSubject(db, filter))),
-    topicScope ? undefined : inChosenOption,
+    topicScope ? undefined : inChosenOption(db),
     topicScope ? inArray(flashcards.topicId, topicScope) : undefined,
     filter.source ? eq(flashcards.source, filter.source) : undefined,
     filter.search ? or(sql`${flashcards.front} like ${"%" + filter.search + "%"}`, sql`${flashcards.back} like ${"%" + filter.search + "%"}`) : undefined,

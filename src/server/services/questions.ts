@@ -4,6 +4,7 @@ import { attempts, examinerTips, files, questions, resources, topics, units, wor
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
+import { optionKeys } from "./topicTree";
 import type { QuestionSource } from "@shared/constants";
 import { madBookletFromKey, madBookletName } from "@shared/madasmaths";
 
@@ -26,7 +27,7 @@ export interface QuestionFilter {
   search?: string;
   status?: QuestionStatusFilter;
   includeArchived?: boolean;
-  /** Include History questions from options the student has not chosen. */
+  /** Include questions from options the student has not chosen. */
   allOptions?: boolean;
   /** "year": newest first, then fewest marks. "marks": most marks first. Without it: paper by paper. */
   sort?: "year" | "marks";
@@ -38,11 +39,17 @@ const latestScore = sql<number | null>`(select a.score from attempts a where a.q
 const attemptCount = sql<number>`(select count(*) from attempts a where a.question_id = ${questions.id} and a.status in ('submitted', 'marked'))`;
 
 /**
- * History questions belong to one option (1A to 1D). Once the student has chosen an option for a
- * unit, questions from the others are left out. The option comes from the question's topic, or
- * from the paper code (WHI01/1D) when the question has no topic. Needs units, topics and resources joined.
+ * Leaves out questions that belong only to options the student did not choose. A question's options
+ * come from its topics (a question can cover two set texts), or from the paper code (WHI01/1D) when
+ * it has no topic. Needs units, topics and resources joined.
  */
-const inChosenOption = sql`(${units.selectedOption} is null or ${units.subjectId} <> 'history' or coalesce(${topics.optionCode}, case when ${resources.paperCode} like ${questions.unitId} || '/1%' then substr(${resources.paperCode}, length(${questions.unitId}) + 2) end, ${units.selectedOption}) = ${units.selectedOption})`;
+function inChosenOption(db: Db): SQL | undefined {
+  const hidden = optionKeys(db, "hidden");
+  if (!hidden.length) return undefined;
+  const list = sql.join(hidden.map((k) => sql`${k}`), sql`, `);
+  return sql`(coalesce(${questions.unitId} || '|' || coalesce(${topics.optionCode}, substr(${resources.paperCode}, length(${questions.unitId}) + 2)), '') not in (${list})
+    or exists (select 1 from json_each(${questions.extraTopicIds}) j join ${topics} x on x.id = j.value where x.option_code is not null and ${questions.unitId} || '|' || x.option_code not in (${list})))`;
+}
 
 /** Questions filed under any of these topics, as their main topic or as one of the others they cover. */
 const onTopics = (scope: string[]) =>
@@ -78,7 +85,7 @@ export function listQuestions(db: Db, f: QuestionFilter) {
     const like = `%${f.search.replace(/[%_]/g, "")}%`;
     conds.push(or(sql`${questions.title} like ${like}`, sql`${questions.contentMd} like ${like}`, sql`${questions.questionNumber} = ${f.search}`));
   }
-  if (!f.allOptions) conds.push(inChosenOption);
+  if (!f.allOptions) conds.push(inChosenOption(db));
   if (f.status === "unattempted") conds.push(sql`${attemptCount} = 0`);
   if (f.status === "attempted") conds.push(sql`${attemptCount} > 0`);
   if (f.status === "incorrect") conds.push(sql`${latestScore} < 0.999`);
@@ -295,7 +302,7 @@ export function pickQuestions(db: Db, opts: { unitIds: string[]; topicIds?: stri
     .where(
       and(
         eq(questions.archived, false),
-        inChosenOption,
+        inChosenOption(db),
         inArray(questions.unitId, opts.unitIds),
         scope ? onTopics(scope) : undefined,
         ne(questions.source, "madasmaths"),

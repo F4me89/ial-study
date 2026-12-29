@@ -6,7 +6,7 @@ import { biology } from "./biology";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
-export { HISTORY_FORBIDDEN_COMBINATIONS } from "./history";
+export * from "./options";
 
 export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology];
 
@@ -38,7 +38,7 @@ export interface FlatTopic {
   depth: number;
   sortOrder: number;
   toConfirm: boolean;
-  /** History option code ("1C") for topics inside an option. */
+  /** Option code ("1C") for topics inside an option. */
   optionCode: string | null;
   kind: "topic" | "subtopic" | "option";
   note: string | null;
@@ -95,7 +95,7 @@ function flattenTopicList(
   });
 }
 
-/** Flattens a unit's topics (and History options) into database rows with stable IDs. */
+/** Flattens a unit's topics (and options) into database rows with stable IDs. */
 export function flattenUnitTopics(unit: UnitDef): FlatTopic[] {
   const out: FlatTopic[] = [];
   if (unit.options?.length) {
@@ -146,5 +146,3 @@ export function assertCurriculumIntegrity(): void {
     }
   }
 }
-
-export const SUBJECT_ORDER: SubjectId[] = ["mathematics", "further-mathematics", "history", "business", "biology"];

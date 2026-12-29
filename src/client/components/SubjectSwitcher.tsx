@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Check, ChevronDown } from "lucide-react";
 import { api } from "../lib/api";
-import { useCurriculum, useSubject } from "../lib/queries";
+import { useSubject, useVisibleSubjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import type { CurriculumSubject } from "../lib/types";
 import { SubjectDot } from "./badges";
@@ -27,7 +27,7 @@ const takenUnits = (s: CurriculumSubject) => s.units.filter((u) => u.status !== 
 /** The subject in use, with a menu to change it. */
 export function SubjectSwitcher({ compact }: { compact?: boolean }) {
   const { subject } = useSubject();
-  const subjects = useCurriculum().data?.subjects ?? [];
+  const { subjects } = useVisibleSubjects();
   const choose = useChooseSubject();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +61,7 @@ export function SubjectSwitcher({ compact }: { compact?: boolean }) {
         <ChevronDown className="size-4 shrink-0 text-slate-400" aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label="Subjects" className="absolute left-0 top-full z-50 mt-1 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div role="menu" aria-label="Subjects" className="absolute left-0 top-full z-50 mt-1 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           {subjects.map((s) => (
             <button
               key={s.id}
@@ -87,7 +87,7 @@ export function SubjectSwitcher({ compact }: { compact?: boolean }) {
 
 /** Shown once, before a subject has been chosen. */
 export function ChooseSubject() {
-  const q = useCurriculum();
+  const q = useVisibleSubjects();
   const choose = useChooseSubject();
   if (q.isLoading) return <PageLoading />;
   return (
@@ -96,7 +96,7 @@ export function ChooseSubject() {
       <p className="mt-1 mb-6 text-sm text-slate-600 dark:text-slate-400">The app shows one subject at a time. You can change it whenever you like from the subject button.</p>
       <ErrorNote error={q.error} retry={() => void q.refetch()} />
       <div className="grid gap-3 sm:grid-cols-2">
-        {q.data?.subjects.map((s) => (
+        {q.subjects.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -111,6 +111,13 @@ export function ChooseSubject() {
           </button>
         ))}
       </div>
+      <p className="mt-6 text-sm text-slate-600 dark:text-slate-400">
+        A subject missing? Choose which ones to show in{" "}
+        <Link to="/settings" className="text-indigo-700 underline dark:text-indigo-300">
+          Settings
+        </Link>
+        .
+      </p>
     </div>
   );
 }

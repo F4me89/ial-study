@@ -153,9 +153,9 @@ function Rows({ list, official = false }: { list: QuestionList; official?: boole
   );
 }
 
-/** Tells apart two papers of one sitting: a regional paper, or a History option. */
+/** Tells apart two papers of one sitting: a regional paper, or an option with its own paper. */
 function variantOf(paperCode: string | null, title: string | null): string {
-  const option = /^WHI\d\d\/(\d[A-D])$/.exec(paperCode ?? "")?.[1];
+  const option = /\/(\d[A-Z])$/.exec(paperCode ?? "")?.[1];
   return `${option ? ` · Paper ${option}` : ""}${title?.includes("(regional)") ? " · Regional paper" : ""}`;
 }
 

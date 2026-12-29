@@ -138,7 +138,7 @@ export const GeneratedQuestionsSchema = z.object({
       commandWord: z.string().describe("Main command word, such as Find, Show that, Explain, Assess. Empty if none."),
       contentMd: z.string().describe("The full question in Markdown and LaTeX, with part labels (a), (b) and marks in brackets, for example [3]."),
       parts: z.array(z.object({ label: z.string(), marks: z.number() })),
-      markSchemeMd: z.string().describe("Edexcel-style mark scheme: M, A and B marks for mathematics; indicative content and levels for History and Business; numbered marking points for Biology."),
+      markSchemeMd: z.string().describe("Edexcel-style mark scheme, in the form the subject uses."),
       solutionMd: z.string().describe("Complete worked solution or model answer."),
     }),
   ),
@@ -151,7 +151,7 @@ Rules:
 - Every question is original. Do not reproduce or closely paraphrase real Pearson questions.
 - Use only content from the named unit and the units it assumes. Do not use methods from later units (for example no Poisson distribution in S1, no calculus with variable acceleration in M1).
 - Use realistic contexts, numbers that work out cleanly when the examination would expect it, and mark allocations that match the work required.
-- Mathematics questions show marks per part. History and Business questions use the command words, source or extract formats and mark tariffs of the unit. Biology questions show marks per part, use IAL command words, often set the biology in an unfamiliar context or give data to interpret, and have a mark scheme of separate marking points.
+- Follow the subject's question style given with the unit.
 - The mark scheme must be complete and correct: check every answer by working it out.
 - These questions will be labelled "AI-generated" in the app.
 
@@ -189,8 +189,7 @@ Rules:
 - Build up from the prerequisites. Explain why each method works, not only how.
 - Worked examples go from routine to examination standard and show every step with its reason.
 - Check questions test understanding; they are answered by the student before the answers are shown.
-- History: cover the key developments, causes and consequences, debates, and the concepts the unit assesses (for example change and continuity, significance, source evaluation or interpretations). Use accurate dates, names and figures; if you are unsure of a detail, leave it out.
-- Business: define terms precisely, use realistic business examples, and show how the topic is applied, analysed and evaluated in examination answers.
+- Follow the subject's lesson style when one is given with the unit.
 - This lesson is AI-generated learning material and will be labelled as such.
 
 ${QUALIFICATION_RULES}
