@@ -1,0 +1,105 @@
+import { api, expect, inkSurface, expectStrokes, pencil, scrollToTop, test, usePearsonStandIns, wave } from "./helpers";
+
+// Each subject added after the first five, used the way a student would: shown in Settings, then
+// its topics, flashcards, practice, a timed paper and progress. Nothing here asks the AI.
+
+interface Added {
+  name: string;
+  units: string[];
+  /** The unit and topic to use, a phrase from the topic's specification points, and the time of its paper. */
+  unit: string;
+  topic: string;
+  point: string | RegExp;
+  minutes: number;
+}
+
+const ADDED: Added[] = [
+  { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", minutes: 105 },
+];
+
+for (const s of ADDED) {
+  test(`${s.name} works from Settings to progress`, async ({ page }) => {
+    test.slow();
+    await usePearsonStandIns(page);
+
+    // Hidden at first: the switcher does not offer it until it is turned on.
+    await page.goto("/settings");
+    const switcher = page.getByRole("button", { name: /^Subject: / });
+    await switcher.click();
+    await expect(page.getByRole("menuitemradio", { name: "History" })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: s.name, exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("switch", { name: `Show ${s.name}` }).click();
+    await switcher.click();
+    await page.getByRole("menuitemradio", { name: s.name, exact: true }).click();
+    await expect(switcher).toHaveAccessibleName(`Subject: ${s.name}. Change subject`);
+
+    // Topics and the topic page. There is no cheat sheet yet, so its place shows the specification.
+    await page.goto("/topics");
+    for (const u of s.units) await expect(page.getByText(u, { exact: true }).first()).toBeVisible();
+    await page.goto(`/topics/${encodeURIComponent(s.topic)}`);
+    await expect(page.getByRole("tab", { name: "Cheat sheet" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText(s.point).first()).toBeVisible();
+
+    // Flashcards.
+    await page.getByRole("tab", { name: /^Flashcards/ }).click();
+    await page.getByRole("link", { name: "Review this topic" }).click();
+    await page.getByRole("button", { name: /Show answer/ }).click();
+    await page.getByRole("button", { name: /^Easy/ }).click();
+    const { cards } = await api(page, "GET", `/api/flashcards?topicId=${encodeURIComponent(s.topic)}`);
+    if (cards.length > 1) await expect(page.getByText(new RegExp(`^${cards.length - 1} cards? left · 1 reviewed$`))).toBeVisible();
+
+    // Practice with Pearson's questions on the topic.
+    await page.goto(`/topics/${encodeURIComponent(s.topic)}?tab=questions`);
+    await page.getByRole("button", { name: "Practise this topic" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Open in workspace" }).click();
+    await page.waitForURL(/\/workspace\/[^/]+$/);
+    const practice = await api(page, "GET", `/api/documents/${page.url().split("/workspace/")[1]}`);
+    expect(practice.questions.length).toBeGreaterThan(0);
+    for (const q of practice.questions) expect([q.source, q.unitId]).toEqual(["official", s.unit]);
+
+    // A timed paper, answered by hand and handed in.
+    await page.goto(`/papers?unit=${s.unit}`);
+    await expect(page.getByRole("radio")).toHaveText(s.units);
+    const resources = await api<any[]>(page, "GET", `/api/resources?unitId=${s.unit}`);
+    const paper = resources.find((r) => r.kind === "question_paper" && r.markSchemeId && r.examinerReportId)!;
+    await page.getByRole("link", { name: paper.title }).first().click();
+    await expect(page.getByText("Official, from Pearson")).toBeVisible();
+    await page.getByRole("button", { name: `Timed, ${s.minutes} minutes` }).click();
+    await page.waitForURL(/\/workspace\/[^/]+$/);
+    await expect(page.getByText("Timed examination").first()).toBeVisible();
+    const paperDoc = await api(page, "GET", `/api/documents/${page.url().split("/workspace/")[1]}`);
+    const first = paperDoc.questions[0];
+    const surface = inkSurface(page, `Page ${first.pageStart}`);
+    const box = await scrollToTop(surface);
+    const pen = await pencil(page);
+    await pen.stroke(wave(box.x + 70, box.y + 200));
+    await expectStrokes(surface, 1);
+    await page.getByRole("button", { name: "Finish paper" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Submit \d+ answers? and finish$/ }).click();
+    await expect(page.getByText("Submitted under exam conditions, with no help from the tutor.")).toBeVisible({ timeout: 30_000 });
+
+    // Progress and home speak about this subject only.
+    await page.goto("/progress");
+    await expect(page.getByRole("heading", { name: "Progress", level: 1 })).toBeVisible();
+    const id = await page.evaluate(() => localStorage.getItem("ui.subjectId"));
+    const progress = await api<any[]>(page, "GET", `/api/progress?subjectId=${id}`);
+    expect(new Set(progress.map((u) => u.shortCode ?? u.unitId)).size).toBe(s.units.length);
+    await page.goto("/");
+    await expect(switcher).toHaveAccessibleName(`Subject: ${s.name}. Change subject`);
+    await expect(page.getByText("Pure Mathematics")).toHaveCount(0);
+
+    // Leave the shared account of the server build as it was.
+    await api(page, "PATCH", "/api/settings", { "study.visibleSubjects": ["mathematics", "further-mathematics", "history", "business", "biology"], "study.subject": "mathematics" });
+  });
+}
+
+test("every subject has its own colour in Settings", async ({ page }) => {
+  await page.goto("/settings");
+  const rows = page.locator("li").filter({ has: page.getByRole("switch", { name: /^Show / }) });
+  await expect(rows.first()).toBeVisible();
+  const colours = await rows.evaluateAll((all) => all.map((li) => getComputedStyle(li.querySelector("span")!).backgroundColor));
+  expect(colours.length).toBeGreaterThan(5);
+  expect(colours).not.toContain("rgba(0, 0, 0, 0)");
+  expect(new Set(colours).size).toBe(colours.length);
+});

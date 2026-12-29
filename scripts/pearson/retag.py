@@ -60,6 +60,7 @@ def flat(t):
 # Maths loses its notation in PDF text, so there the report counts most. Elsewhere the question does.
 MATHS = {"q": 1.0, "er": 1.2, "ms": 0.3}
 WORDS = {"q": 1.0, "er": 0.4, "ms": 0.25}
+MATHS_UNITS = ("WMA", "WFM", "WST", "WME", "WDM")
 
 
 def scores(tdocs, unit, texts):
@@ -68,7 +69,7 @@ def scores(tdocs, unit, texts):
     for kind, raw in texts.items():
         if not raw:
             continue
-        w = (WORDS if unit[:3] in ("WBI", "WBS") else MATHS)[kind]
+        w = (MATHS if unit[:3] in MATHS_UNITS else WORDS)[kind]
         for tid, sc in cosine(tdocs, unit, raw).items():
             total[tid] += w * COS * sc
         t = flat(raw)

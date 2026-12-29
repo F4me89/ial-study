@@ -8,7 +8,7 @@ export type { SubjectId };
 
 export type Level = "AS" | "A2";
 
-export type UnitKind = "pure" | "statistics" | "mechanics" | "decision" | "history" | "business" | "biology" | "practical";
+export type UnitKind = "pure" | "statistics" | "mechanics" | "decision" | "history" | "business" | "biology" | "chemistry" | "physics" | "practical" | "literature" | "language" | "geography";
 
 /**
  * structure-verified: unit name, code, level and assessment checked against Pearson documents;

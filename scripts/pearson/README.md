@@ -22,6 +22,14 @@ python3 $S/build_catalogue.py final.json sittings.json text path/to/ial-learning
 python3 $S/retag.py path/to/ial-learning-platform/src/shared/pearson/catalogue.json topics.json text $S/fixes.json
 ```
 
+To add one subject and leave the rest of the catalogue as it is, list its units in `units.py`, write
+their cues in `cues.py`, and run the steps for that subject only. The last two are replaced by:
+
+```sh
+python3 $S/collect.py records.json Chemistry          # the subject's name in Pearson's index
+python3 $S/add_subject.py path/to/ial-learning-platform/src/shared/pearson/catalogue.json final.json sittings.json text topics.json $S/fixes.json
+```
+
 `fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
 PDF after reading it. Do not commit that folder.
 

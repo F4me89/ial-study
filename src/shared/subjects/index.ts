@@ -1,5 +1,6 @@
 import { biology } from "./biology";
 import { business } from "./business";
+import { chemistry } from "./chemistry";
 import { furtherMathematics } from "./further-mathematics";
 import { history } from "./history";
 import { mathematics } from "./mathematics";
@@ -8,7 +9,7 @@ import type { SubjectConfig } from "./types";
 export type { SubjectConfig, SubjectId, UnitChoice } from "./types";
 
 /** In the order the app lists them. */
-export const SUBJECT_CONFIGS: SubjectConfig[] = [mathematics, furtherMathematics, history, business, biology];
+export const SUBJECT_CONFIGS: SubjectConfig[] = [mathematics, furtherMathematics, history, business, biology, chemistry];
 
 export const subjectConfig = (id: string | null | undefined) => SUBJECT_CONFIGS.find((s) => s.id === id);
 

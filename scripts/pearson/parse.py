@@ -26,7 +26,53 @@ def content_lines(text):
 
 
 def starts_question(line, n):
-    return re.match(rf"^\s{{0,10}}{n}\s*\.?(\s|$|\()", line) is not None
+    # A star marks a question with extra marks for the structure of the answer.
+    return re.match(rf"^\s{{0,10}}\*?\s*{n}\s*\.?(\s|$|\()", line) is not None
+
+
+def add_missing(events):
+    """Adds the total of a question that has none of its own: the only question of a section, or one
+    whose total is not text in the PDF. The section total gives its marks. An added total carries
+    the page the question ends on; its offset is that of the event it stands in front of."""
+    out, section = [], []
+    last = 0
+    for e in events:
+        if e[2] == "q":
+            section.append(e)
+            out.append(e)
+            continue
+        if e[2] == "section":
+            numbers = [q[3] for q in section]
+            left = e[4] - sum(q[4] for q in section)
+            if None not in numbers and left > 0:
+                if not section:
+                    out.append((e[0], e[1], "q", last + 1, left, e[1]))
+                    section = [out[-1]]
+                else:
+                    gaps = [n for n in range(last + 1, numbers[-1]) if n not in numbers]
+                    if len(gaps) == 1:
+                        i = next(i for i, q in enumerate(out) if q[2] == "q" and q[3] > gaps[0])
+                        out.insert(i, ("before", 0, "q", gaps[0], left, 0))
+            if section and section[-1][3]:
+                last = section[-1][3]
+            section = []
+        elif e[2] == "paper":
+            section, last = [], 0
+        out.append(e)
+    return out
+
+
+def place_missing(pages, events):
+    """Gives a question without a printed total its last page: the one before the next question starts."""
+    out = []
+    for i, e in enumerate(events):
+        if e[0] == "before":
+            prev, nxt = events[i - 1], events[i + 1]
+            page = next((p for p in range(prev[0] + 1, nxt[0] + 1) if any(starts_question(l, nxt[3]) for l in content_lines(pages[p - 1]))), nxt[0])
+            page = max(prev[0], page - 1)
+            e = (page, len(pages[page - 1]), *e[2:5], len(pages[page - 1]))
+        out.append(e)
+    return out
 
 
 def answer_line_pages(pages, a, b):
@@ -72,6 +118,7 @@ def parse_qp(pages):
             events.append((i, m.start(), "paper" if m.group(1).upper() == "PAPER" else "section", None, int(m.group(2)), m.end()))
     events.sort()
     papers = [(e[0], e[2], e[4]) for e in events if e[2] != "q"]
+    events = place_missing(pages, add_missing(events))
     runs, cur, last_n = [], [], 0
     for (page, off, kind, n, marks, end) in events:
         if kind == "paper":
