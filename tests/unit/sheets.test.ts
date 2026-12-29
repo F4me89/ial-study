@@ -46,11 +46,12 @@ describe.each(files)("cheat sheets in %s", (file) => {
 
   it("are about a page each, with formulas that render", () => {
     for (const s of sheets) {
+      const maths = s.body.replace(/\\\$/g, ""); // "\$5" is money, not a formula
       const words = s.body.split(/\s+/).length;
       expect(words, `${s.title}: ${words} words`).toBeLessThan(620);
       expect(words, s.title).toBeGreaterThan(80);
-      for (const m of s.body.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g)) expect(() => katex.renderToString(m[1] ?? m[2], { throwOnError: true, strict: "ignore" }), `${s.title}: ${m[0]}`).not.toThrow();
-      expect((s.body.match(/(?<!\\)\$/g) ?? []).length % 2, `${s.title}: unpaired $`).toBe(0);
+      for (const m of maths.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g)) expect(() => katex.renderToString(m[1] ?? m[2], { throwOnError: true, strict: "ignore" }), `${s.title}: ${m[0]}`).not.toThrow();
+      expect((maths.match(/\$/g) ?? []).length % 2, `${s.title}: unpaired $`).toBe(0);
     }
   });
 });
