@@ -11,7 +11,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | 3. Simpler design | done |
 | 4. Cheaper AI | done |
 | 5. Topical questions | done |
-| 6. Cheat sheets | in progress (see the list below) |
+| 6. Cheat sheets | done |
 
 ## Done
 
@@ -103,7 +103,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
 
 ## Decisions
-- I could not see which History options you take, so I did History last and wrote sheets for all four options of each unit. Pick your options in Topics and the app hides the rest.
+- I could not see which History options you take, so I did History last and wrote sheets for all four options of each unit. Pick your options under Topics, with "Units and exam dates". The other options stay in the list, greyed out and marked "not your option".
 - History dates that Pearson's own text does not give were checked with a web search. Those I could not confirm are left out.
 - Tutor messages about a question you already handed in no longer count as help on the questions still open.
 - A question set (not a paper) leaves the "Continue" list once every question in it is submitted.
@@ -140,6 +140,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - 80 S2 questions got fuller tags, found by rules on the question and mark scheme text and then checked by reading the doubtful ones. One-tailed and two-tailed tests had no questions before.
 - 51 FP3 questions got corrected tags. Transformations, inverse transformations and the transpose had no questions before.
 - 43 FP2 questions got corrected tags. The old tags put a fifth-roots question under separable equations, and had almost nothing under substitutions and series solutions.
+- 28 more questions got extra tags, so 15 more small specification points now have questions. Eight points still show none. All eight are core practicals in Biology Units 1, 4, 5 and 6 (1.3, 1.14, 5.14, 7.7, 7.8 and CP 3, 5 and 7). A search of the question papers found nothing on them. Some of the same practicals have questions under Unit 3.
+- Tables on a cheat sheet with up to three columns fit one column of the page. Wider tables run across the whole sheet.
 - Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
 ## Problems
