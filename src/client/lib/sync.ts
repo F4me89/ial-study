@@ -50,9 +50,13 @@ function online() {
   return LOCAL || typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
+/** Changes in this device's storage at the last count, for when the storage does not answer. */
+let stored = 0;
+
 async function refreshCount() {
-  const n = (await queueCount()) + memoryQueue.length;
-  useSync.setState({ pending: n });
+  stored = await queueCount().catch(() => stored);
+  const n = stored + memoryQueue.length;
+  useSync.setState({ pending: n, ...(memoryQueue.length ? {} : { memoryOnly: false }) });
   return n;
 }
 
@@ -79,7 +83,9 @@ export async function enqueue(documentId: string, ops: SyncOp[], changes: { stro
     for (const op of ops) memoryQueue.push({ seq: memorySeq--, documentId, op, queuedAt: Date.now() });
     useSync.setState({
       memoryOnly: true,
-      error: "This device could not store your changes (storage full or unavailable). They are being sent straight to the server. Keep this page open until it shows Saved.",
+      error: LOCAL
+        ? "This iPad could not store your last changes (storage full or unavailable). Keep the app open until it shows Saved."
+        : "This device could not store your changes (storage full or unavailable). They are being sent straight to the server. Keep this page open until it shows Saved.",
     });
   } finally {
     writing.delete(write);
@@ -111,7 +117,11 @@ function scheduleRetry() {
 }
 
 async function nextBatch(): Promise<QueuedOp[]> {
-  const fromDb = await readQueue(BATCH_OPS);
+  const fromDb = await readQueue(BATCH_OPS).catch((err) => {
+    // Changes that exist only in memory are sent even when the storage does not answer.
+    if (memoryQueue.length) return [];
+    throw err;
+  });
   const all = [...memoryQueue.slice(0, BATCH_OPS), ...fromDb].slice(0, BATCH_OPS);
   const out: QueuedOp[] = [];
   let bytes = 0;
@@ -157,6 +167,7 @@ async function runFlush() {
       if (res.rejected.length) {
         useSync.setState({ error: `Some changes could not be saved: ${[...new Set(res.rejected.map((r) => r.reason))].join("; ")}.` });
       }
+      if (failures && LOCAL && !res.rejected.length) useSync.setState({ error: null }); // it works again
       failures = 0;
       useSync.setState({ lastSavedAt: Date.now() });
     } catch (err) {
@@ -181,6 +192,7 @@ async function runFlush() {
         continue;
       }
       failures++;
+      if (err instanceof ApiError && err.code === "storage") useSync.setState({ error: err.message });
       if (err instanceof ApiError && err.status === 401) {
         useSync.setState({ error: "You are signed out. Sign in again: your changes are kept on this device and will be sent then." });
       }

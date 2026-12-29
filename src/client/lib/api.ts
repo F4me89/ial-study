@@ -1,6 +1,8 @@
 // Thin wrapper around fetch for the app's own API. Every state-changing request carries the
 // x-ial-client header, which the server requires (a cross-site form cannot set it).
 
+import { LOCAL } from "./mode";
+
 export const CLIENT_HEADER = "x-ial-client";
 
 export class ApiError extends Error {
@@ -17,6 +19,11 @@ export class ApiError extends Error {
   get isNetwork() {
     return this.status === 0;
   }
+}
+
+/** The iPad-only version has no server to reach, so there the problem is in the app itself. */
+function unanswered(err: unknown, message: string) {
+  return new ApiError(0, LOCAL ? `The app could not do this (${err instanceof Error ? err.message : String(err)}). Close the app, open it again and retry.` : message, "network");
 }
 
 let unauthorizedHandler: (() => void) | null = null;
@@ -40,7 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     res = await fetch(path, { method, headers, body: payload, credentials: "same-origin", signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError(0, "Cannot reach the server. Check your connection; your work on this device is kept.", "network");
+    throw unanswered(err, "Cannot reach the server. Check your connection; your work on this device is kept.");
   }
   if (res.status === 401 && !path.startsWith("/api/auth/")) unauthorizedHandler?.();
   const text = await res.text();
@@ -112,7 +119,7 @@ export async function postSse(path: string, body: unknown, handlers: SseHandlers
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError(0, "Cannot reach the server. Check your connection.", "network");
+    throw unanswered(err, "Cannot reach the server. Check your connection.");
   }
   if (res.status === 401) unauthorizedHandler?.();
   const type = res.headers.get("content-type") ?? "";

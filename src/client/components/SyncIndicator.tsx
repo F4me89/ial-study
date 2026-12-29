@@ -61,7 +61,7 @@ export function SyncIndicator({ compact }: { compact?: boolean }) {
           <p className={clsx("font-semibold", tone)}>{LABELS[shown]}</p>
           <p className="mt-1 text-slate-600 dark:text-slate-300">
             {shown === "saved" && (LOCAL ? (lastSavedAt ? `Everything is saved on this iPad. Last saved ${relative(lastSavedAt)}.` : "Everything is saved on this iPad.") : lastSavedAt ? `Everything is on the server. Last saved ${relative(lastSavedAt)}.` : "Everything is on the server.")}
-            {shown === "saving" && LOCAL ? `Saving ${pending} change${pending === 1 ? "" : "s"}.` : `Sending ${pending} change${pending === 1 ? "" : "s"} to the server.`}
+            {shown === "saving" && (LOCAL ? `Saving ${pending} change${pending === 1 ? "" : "s"}.` : `Sending ${pending} change${pending === 1 ? "" : "s"} to the server.`)}
             {shown === "offline" && `No connection. ${pending} change${pending === 1 ? " is" : "s are"} stored on this device and will be sent when you are back online.`}
             {shown === "waiting" && `${pending} change${pending === 1 ? " is" : "s are"} stored on this device and will be sent shortly.`}
             {shown === "failed" && (pending ? `${pending} change${pending === 1 ? " is" : "s are"} stored on this device. ${LOCAL ? "Saving them failed" : "The server did not accept them yet"}; retrying automatically.` : "A problem needs your attention.")}

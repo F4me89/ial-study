@@ -108,6 +108,25 @@ describe("iPad-only server", () => {
     again.close();
   });
 
+  it("says so when the iPad did not store a change, and stores it later", async () => {
+    const persistence = memoryPersistence();
+    const server = await startLocalServer({ persistence, kv: memoryKv(), fontLoader, catalogue: false });
+    const works = persistence.saveDb;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    persistence.saveDb = async () => Promise.reject(new DOMException("full", "QuotaExceededError"));
+    const full = await call(server, "PATCH", "/api/units/WFM02", { status: "included" });
+    expect(full.status).toBe(507);
+    expect(await full.json()).toMatchObject({ code: "storage", error: expect.stringContaining("storage is full") });
+    persistence.saveDb = async () => Promise.reject(new DOMException("server lost", "UnknownError"));
+    expect(await (await call(server, "PATCH", "/api/units/WFM02", { status: "included" })).json()).toMatchObject({ error: expect.stringContaining("UnknownError: server lost") });
+    persistence.saveDb = works;
+    const before = persistence.saves;
+    expect((await call(server, "PATCH", "/api/units/WFM02", { status: "included" })).status).toBe(200);
+    expect(persistence.saves).toBe(before + 1);
+    quiet.mockRestore();
+    server.close();
+  });
+
   it("keeps the API key on the device, out of the database, and checks its form", async () => {
     const kv = memoryKv();
     const server = await startLocalServer({ persistence: memoryPersistence(), kv, fontLoader, catalogue: false });

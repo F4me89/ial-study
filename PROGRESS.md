@@ -1,5 +1,11 @@
 # Progress
 
+## Fix: "Cannot reach the server" while working
+
+- **What happened.** iPadOS can cut the app's connection to its own storage while the app stays open. After that every save failed until a restart, and the tutor said "Cannot reach the server".
+- **What changed.** The app now opens a new connection and saves again by itself. If the iPad really cannot store something, the message gives the reason, for example that the storage is full.
+- **What I could not check.** I cut the connection in a test browser. I cannot make a real iPad do it, so I know the fix works for this cause, not that it was the only cause.
+
 ## Built-in flashcards
 
 ### What is there
