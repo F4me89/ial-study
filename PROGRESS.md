@@ -91,6 +91,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Further Maths FP3 (WFM03) | done, 16 sheets |
 | Further Maths S2 (WST02) | done, 11 sheets |
 | Further Maths M2 (WME02) | done, 10 sheets |
+| Further Maths D1 (WDM11) | done, 12 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
@@ -127,6 +128,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - While writing the Business Unit 3 and 4 sheets, every question was read again. Question 1 has four or five parts on different topics but had at most three tags, so 30 questions got new tags. Each part can now be found from its own topic.
 - One Business Unit 3 question (June 2021 Q2, Jamie's Italian) is about cash-flow forecasting, which is a Unit 2 topic. It stays under "Quantitative sales forecasting" because Unit 3 has nothing closer.
 - 13 FP1 matrix questions got new tags, so "Combined transformations" and "Inverse transformations" now have questions.
+- 35 D1 questions got corrected tags. The travelling salesman topic had almost no questions before.
 - 74 M2 questions got corrected tags. Many centre of mass and collision questions had a missing or wrong second topic.
 - Section headings on the sheets are in capitals. That turned the maths letter a into A, so maths in headings now keeps its own case.
 - 80 S2 questions got fuller tags, found by rules on the question and mark scheme text and then checked by reading the doubtful ones. One-tailed and two-tailed tests had no questions before.
