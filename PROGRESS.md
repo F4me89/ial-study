@@ -93,6 +93,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Further Maths M2 (WME02) | done, 10 sheets |
 | Further Maths D1 (WDM11) | done, 12 sheets |
 | History Unit 1 (WHI01), all four options | done, 16 sheets |
+| History Unit 2 (WHI02), all four options | done, 16 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
@@ -100,6 +101,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - iPad version: when a save to the device failed (storage full, for example), the app marked it as saved and did not try again. It now tries again.
 
 ## Decisions
+- I could not see which History options you take, so I did History last and wrote sheets for all four options of each unit. Pick your options in Topics and the app hides the rest.
+- History dates that Pearson's own text does not give were checked with a web search. Those I could not confirm are left out.
 - Tutor messages about a question you already handed in no longer count as help on the questions still open.
 - A question set (not a paper) leaves the "Continue" list once every question in it is submitted.
 - Opening a link or going back to something in another subject switches the app to that subject.
