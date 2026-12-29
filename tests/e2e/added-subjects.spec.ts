@@ -19,7 +19,7 @@ interface Added {
 
 const ADDED: Added[] = [
   { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", sheet: "Buffers", minutes: 105 },
-  { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", minutes: 90 },
+  { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", sheet: "Potential dividers", minutes: 90 },
   {
     name: "English Literature",
     units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4"],
