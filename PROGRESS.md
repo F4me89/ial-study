@@ -84,6 +84,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | M1 (WME01) | done, 10 sheets |
 | Business Unit 1 (WBS11) | done, 18 sheets |
 | Business Unit 2 (WBS12) | done, 20 sheets |
+| Business Unit 3 (WBS13) | done, 19 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
