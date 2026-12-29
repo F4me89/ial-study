@@ -6,16 +6,21 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 
 ### What is there
 - Chemistry, Physics, English Literature, German, French and Geography. Each has its units and topics from Pearson's specification, past papers with mark schemes, flashcards, practice, timed papers and progress.
-- 418 papers, 5,574 questions and 3,591 flashcards are new. The app now has 11 subjects.
+- 418 papers, 5,574 questions, 3,591 flashcards and 532 cheat sheets are new. The app now has 11 subjects.
+- **Cheat sheets** cover every specification point of the new subjects.
+- **Topical questions.** Chemistry, Physics and Geography topics link to questions sorted by topic on Save My Exams and Physics & Maths Tutor. The Geography ones are for the UK A level and say so.
 - **You choose the subjects you see** in Settings, under Subjects. At first you see the five you had. Hiding a subject deletes nothing.
 - **You choose your set texts and options** on the Topics page, under "Units and exam dates". Nothing is chosen for you.
 - Each subject has one file with its name, colour and marking rules (`src/shared/subjects`) and one with its topics (`src/shared/curriculum`).
 
 ### What is not there
 - English Language, because you asked for English Literature only.
-- The text of the cheat sheets for the new subjects. The tab shows the points of the specification until then.
 - Speaking and listening in German and French, and the pre-release material for Geography Unit 4.
-- Links to topical questions on other sites. I could not open those sites to check them.
+- Links to topical questions for English Literature, German and French. I found no page that is surely free and sorts them by topic or text.
+
+### Fix: options in Geography
+- The page of a Geography option, and a study session on one, guessed its topics from their codes. So "Human Health and Disease" would have shown the sheets of all four options of Unit 4. Both now use the option's own topics.
+- A study session on a History option now lists the option's topics. Before, it said "No topics in scope".
 
 ### Fix: the "Check and mark it" button
 - **What happened.** Handwriting that you hand in waits to be read. The page took "waiting" for "being read". It hid the button that starts the reading, and nothing ever started it.
@@ -23,7 +28,8 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 
 ### What I could not check
 - The real AI was never used. Reading and marking were tested with a stand-in.
-- No teacher has checked the new flashcards or the topic of each question.
+- No teacher has checked the new cheat sheets, flashcards or the topic of each question.
+- The links to other sites. Those sites are blocked here, so I took the addresses from a search index and did not click them.
 - I had no real iPad or Apple Pencil.
 
 ## Fix: "Cannot reach the server" while working

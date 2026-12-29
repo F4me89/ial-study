@@ -6,10 +6,13 @@ topics and paper details come from Pearson's current specifications, paraphrased
 ## All added subjects
 
 - **English Language** is not in the app. You asked for English Literature only.
-- **Cheat sheets.** Every topic has the tab, but there is no sheet text yet. Until there is, the tab shows the points of the specification.
+- **Cheat sheets.** 532 sheets cover every specification point. Claude wrote them from Pearson's specifications, mark schemes and examiner reports, and each one names its sources. No teacher has checked them. The facts about set texts, films, poems and places are Claude's general knowledge: Pearson's documents say little about them, and only some were looked up. Check a quotation or a figure in your own copy or textbook before you use it in an essay.
 - **Flashcards.** They are written from the specification topics. No teacher has checked them.
 - **Topic of a past paper question.** The match is automatic. It is right for most questions, not all. You can change it on the question's page.
-- **Links to topical questions on other sites** are left out. The sites could not be opened from here, so no link could be checked.
+- **Links to topical questions on other sites.** The addresses come from a search index of December 2026. The sites could not be opened from here, so no link was clicked.
+  - Chemistry and Physics: Physics & Maths Tutor by unit (Units 1, 2, 4 and 5) and Save My Exams by topic. Where no page for a topic was found, the link leads to the list of all topics. This is so for redox and titrations (Chemistry 8.1 to 8.10 and 8.20 to 8.23), nuclear binding energy, fission and fusion, e.m.f. (core practical 8), and a few single points.
+  - Geography: no site sorts the International A level questions by topic. The links lead to Save My Exams pages for the UK A level and say so. They cover hazards, globalisation, migration, coasts, regeneration, energy, water, superpowers and tectonics. Climate change, population, urban problems other than regeneration, weather systems, biodiversity, the development gap, food, culture, health and fieldwork have no link.
+  - English Literature, German and French: there are no links. SimpleStudy has pages by topic and text for the UK A levels, but I could not confirm that they are free. Pearson's own questions are in the app, by topic.
 - **Locked papers.** Pearson keeps the newest papers for teachers. The app lists them as locked, with no link.
 
 ## Chemistry

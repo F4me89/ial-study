@@ -42,7 +42,7 @@ You work in one subject at a time. The button at the top of the screen changes i
 
 - **Home.** What to continue, how many cards are due and one suggested topic. "Plan a study session" opens the session planner.
 - **Topics.** Units, topics and specification points. Each topic has three tabs: Cheat sheet, Questions and Flashcards.
-- **Cheat sheets.** 412 one-page sheets cover every specification point of the first five subjects. In the other subjects the tab shows the specification points until sheets are written. They are files in the app (`src/shared/sheets/`), so opening one costs nothing and works offline. Each one names its sources at the bottom. Claude wrote them from Pearson's specifications, mark schemes and examiner reports. Pearson did not check them.
+- **Cheat sheets.** 944 one-page sheets cover every specification point of all 11 subjects. They are files in the app (`src/shared/sheets/`), so opening one costs nothing and works offline. Each one names its sources at the bottom. Claude wrote them from Pearson's specifications, mark schemes and examiner reports. Pearson did not check them.
 - **Questions on a topic.** Official Pearson questions come first, with the mark scheme for each, sorted by newest year or most marks. AI questions sit below in their own section. "Save topic for offline" keeps the papers and mark schemes on the device.
 - **Lessons.** Full lessons and worked examples written by Claude and labelled as AI-generated.
 - **Question bank.** About 9,400 official questions from Pearson's past papers, each filed under a specification topic and linked to its mark scheme pages, plus questions written by Claude and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.

@@ -38,9 +38,10 @@ export function parseSheets(unitId: string, file: string): CheatSheet[] {
 
 /**
  * The sheets for a topic: the one that covers it, or all of its subtopics' sheets, in order.
- * A Geography option such as B1 has subtopics with codes of their own (3.5.1), so they are passed in.
+ * The subtopics are passed in, because their codes don't always follow from the topic's own: in
+ * Geography the option B1 has the topic 3.5.1, and 4.3.1 is no part of option 4.
  */
 export function sheetsFor(sheets: CheatSheet[], topicCode: string, subtopicCodes: string[] = []): CheatSheet[] {
   const own = sheets.filter((s) => s.covers.includes(topicCode));
-  return own.length ? own : sheets.filter((s) => s.covers.some((c) => c.startsWith(`${topicCode}.`) || subtopicCodes.includes(c)));
+  return own.length ? own : sheets.filter((s) => s.covers.some((c) => subtopicCodes.some((sub) => c === sub || c.startsWith(`${sub}.`))));
 }

@@ -12,14 +12,16 @@ interface Added {
   point: string | RegExp;
   /** The title of the topic's cheat sheet. */
   sheet: string;
+  /** A link to questions on the topic on another site, where one was found. */
+  link?: string;
   minutes: number;
   /** The set texts or options to pick in each unit: the list's label and the choice. */
   options?: [string, string][];
 }
 
 const ADDED: Added[] = [
-  { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", sheet: "Buffers", minutes: 105 },
-  { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", sheet: "Potential dividers", minutes: 90 },
+  { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", sheet: "Buffers", link: "Acid-base equilibria (Save My Exams)", minutes: 105 },
+  { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", sheet: "Potential dividers", link: "Resistance, resistivity and potential dividers (Save My Exams)", minutes: 90 },
   {
     name: "English Literature",
     units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4"],
@@ -47,6 +49,7 @@ const ADDED: Added[] = [
     topic: "WGE03:3.6.2",
     point: "Economic water scarcity, level of development and the local price of water.",
     sheet: "Water insecurity",
+    link: "UK A level: Water insecurity (Save My Exams)",
     minutes: 120,
     options: [
       ["Unit 3 section B topic", "Water Conflicts"],
@@ -111,6 +114,9 @@ for (const s of ADDED) {
 
     // Practice with Pearson's questions on the topic.
     await page.goto(`/topics/${encodeURIComponent(s.topic)}?tab=questions`);
+    await expect(page.getByRole("button", { name: "Practise this topic" })).toBeVisible();
+    if (s.link) await expect(page.getByRole("link", { name: s.link, exact: true })).toHaveAttribute("href", /^https:\/\/www\.savemyexams\.com\//);
+    else await expect(page.getByText("On other sites:")).toHaveCount(0);
     await page.getByRole("button", { name: "Practise this topic" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Open in workspace" }).click();
     await page.waitForURL(/\/workspace\/[^/]+$/);
@@ -157,6 +163,29 @@ for (const s of ADDED) {
     if (s.options) for (const u of progress) await api(page, "PATCH", `/api/units/${u.unitId}`, { selectedOption: null });
   });
 }
+
+test("an option shows its own topics, on its page and in a study session", async ({ page }) => {
+  // The code of an option doesn't lead to the codes of its topics: 4.3.1 belongs to option 1, not to option 4.
+  await page.goto("/topics/WGE04%3A4");
+  await expect(page.getByRole("heading", { name: /Human Health and Disease/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Disease, mortality and healthcare/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Managing health risks/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Tectonic processes/ })).toHaveCount(0);
+  await page.goto("/topics/WGE03%3AB1");
+  await expect(page.getByRole("button", { name: /Energy supply, demand and security|3\.5\.1/ }).first()).toBeVisible();
+
+  // In History the topics of an option have subtopics of their own.
+  for (const [subjectId, unitId, option, shown, hidden] of [
+    ["geography", "WGE03", "B1", "3.5.1", "3.6.1"],
+    ["history", "WHI01", "1A", "1A.1.1", "1B.1.1"],
+  ]) {
+    const session = await api(page, "POST", "/api/sessions", { mode: "learn", subjectId, unitIds: [unitId], topicIds: [`${unitId}:${option}`] });
+    await page.goto(`/sessions/${session.id}`);
+    await expect(page.getByRole("link", { name: ` ${shown} ` })).toBeVisible();
+    await expect(page.getByRole("link", { name: ` ${hidden} ` })).toHaveCount(0);
+    await api(page, "POST", `/api/sessions/${session.id}/end`);
+  }
+});
 
 test("every subject has its own colour in Settings", async ({ page }) => {
   await page.goto("/settings");

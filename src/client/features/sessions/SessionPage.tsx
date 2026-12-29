@@ -8,6 +8,7 @@ import { useScreenContext, useUi } from "../../lib/store";
 import { answerMark, fmtDateTime, relative } from "../../lib/format";
 import type { DocumentBundle, LearningSession, MistakeListItem, Profile, ResourceListItem, SessionActivity, SessionSummary, UnitDetail } from "../../lib/types";
 import { LEARNING_MODE_LABELS, MISTAKE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type MistakeCategory, type WorkspaceMode } from "@shared/constants";
+import { withSubtopics } from "@shared/topicScope";
 import { AiLabel, MasteryChip, ScorePill, UnitTag } from "../../components/badges";
 import { Button, Card, ConfirmButton, EmptyState, ErrorNote, LinkButton, Notice, PageHeader, PageLoading, Stat } from "../../components/ui";
 import { PracticeDialog, type PracticePreset } from "../questions/PracticeDialog";
@@ -249,7 +250,8 @@ function TopicList({ session, filter }: { session: LearningSession; filter: "lea
   const rows = results.flatMap((r) => {
     if (!r.data) return [];
     const topics = r.data.topics.filter((t) => t.inScope && !t.hasChildren && t.kind !== "option");
-    const scoped = selected.size ? topics.filter((t) => selected.has(t.id) || (t.parentId && selected.has(t.parentId))) : topics;
+    const chosen = withSubtopics(r.data.topics, session.topicIds);
+    const scoped = selected.size ? topics.filter((t) => chosen.has(t.id)) : topics;
     return scoped.map((t) => ({ ...t, unit: r.data!.unit }));
   });
   const order = filter === "learn" ? ["studying", "not_started", "studied", "needs_revision", "understood", "applied", "mastered"] : ["needs_revision", "studied", "understood", "applied", "studying", "mastered", "not_started"];
@@ -353,10 +355,13 @@ function MistakeList({ session, onRetry }: { session: LearningSession; onRetry: 
     mutationFn: (id: string) => api.patch(`/api/mistakes/${id}`, { resolved: true }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["mistakes"] }),
   });
-  const scoped = session.topicIds.length ? m.data?.filter((x) => x.topicId && session.topicIds.some((t) => x.topicId === t || x.topicId!.startsWith(`${t}.`))) : m.data;
+  const units = useSessionUnits(session.unitIds);
+  const loading = m.isLoading || units.some((u) => u.isLoading);
+  const chosen = withSubtopics(units.flatMap((u) => u.data?.topics ?? []), session.topicIds);
+  const scoped = loading ? undefined : session.topicIds.length ? m.data?.filter((x) => x.topicId && chosen.has(x.topicId)) : m.data;
   return (
     <Card title="Unresolved mistakes" actions={<Button size="sm" variant="primary" onClick={onRetry}>Retry questions I got wrong</Button>}>
-      {m.isLoading && <PageLoading />}
+      {loading && <PageLoading />}
       {scoped?.length === 0 && <p className="text-sm text-slate-500">No unresolved mistakes here. Mistakes come from marked answers.</p>}
       <ul className="space-y-2">
         {scoped?.map((x) => (

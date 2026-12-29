@@ -59,7 +59,7 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
       </Card>
 
       <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
-      <OtherSites unitId={d.unit.id} code={d.topic.code} />
+      <OtherSites unitId={d.unit.id} code={d.topic.code} subtopics={d.children.map((c) => c.code)} />
 
       {Boolean(own.data?.total) && (
         <Card title="Your own questions">
@@ -183,8 +183,8 @@ function Offline({ topicId }: { topicId: string }) {
 }
 
 /** Topical questions on other free sites. The app links to them and copies nothing. */
-function OtherSites({ unitId, code }: { unitId: string; code: string }) {
-  const links = topicalLinks(unitId, code);
+function OtherSites({ unitId, code, subtopics }: { unitId: string; code: string; subtopics: string[] }) {
+  const links = topicalLinks(unitId, code, subtopics);
   if (!links.length) return null;
   return (
     <p className="text-sm text-slate-500">
