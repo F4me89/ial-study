@@ -78,6 +78,17 @@ const ADDED: Record<string, Added> = {
     locked: 4,
     questions: 472,
   },
+  geography: {
+    units: [
+      ["WGE01", 105, 90],
+      ["WGE02", 90, 60],
+      ["WGE03", 120, 90],
+      ["WGE04", 90, 60],
+    ],
+    papers: 62,
+    locked: 8,
+    questions: 341,
+  },
 };
 
 describe.each(Object.keys(ADDED))("%s", (id) => {
@@ -191,6 +202,71 @@ describe.each([
         expect([q.as, q.ae], where).toEqual(q.n === "8" ? pages("5", "7") : [undefined, undefined]);
       }
     }
+  });
+});
+
+describe("geography", () => {
+  const units = getSubject("geography")!.units;
+  const questions = (unit: string) => CATALOGUE.sittings.filter((s) => s.unit === unit).flatMap((s) => s.questions.map((q) => ({ where: `${s.qp.file} Q${q.n}`, sitting: s, codes: [q.topic!, ...(q.extra ?? [])].map((t) => t.split(":")[1]), q })));
+
+  it("lets you pick a topic for each half of Unit 3 and one option of Unit 4", () => {
+    expect(units.map((u) => (u.optionGroups ?? []).map((g) => [g.label, g.pick, u.options!.filter((o) => o.group === g.code).map((o) => o.title)]))).toEqual([
+      [],
+      [],
+      [
+        ["Section B topic", 1, ["Energy Security", "Water Conflicts"]],
+        ["Section C topic", 1, ["Superpower Geographies", "Bridging the Development Gap"]],
+      ],
+      [["Option", 1, ["Tectonic Activity and Hazards", "Feeding the World's People", "Cultural Diversity: People and Landscapes", "Human Health and Disease"]]],
+    ]);
+  });
+
+  it("lists the topics everyone studies before the options", () => {
+    expect(flattenUnitTopics(units[2]).filter((t) => !t.parentId).map((t) => t.code)).toEqual(["3.3", "3.4", "B1", "B2", "C1", "C2"]);
+  });
+
+  it("has the questions and marks of every paper", () => {
+    const marks = { WGE01: [15, 15, 15, 15, 30, 30], WGE02: [12, 12, 24, 12, 12], WGE03: [], WGE04: [60, 60, 60, 60] };
+    for (const [unit, expected] of Object.entries(marks)) {
+      for (const s of CATALOGUE.sittings.filter((s) => s.unit === unit)) {
+        // In Unit 3 the marks move between questions 1 and 2 from paper to paper.
+        if (unit === "WGE03") expect([s.questions.slice(0, 3).reduce((a, q) => a + q.marks, 0), ...s.questions.slice(3).map((q) => q.marks)], s.qp.file).toEqual([50, 20, 20, 20, 20]);
+        else expect(s.questions.map((q) => q.marks), s.qp.file).toEqual(expected);
+        for (const q of s.questions) if (q.parts?.length) expect(q.parts.reduce((a, [, m]) => a + m, 0), `${s.qp.file} Q${q.n}`).toBe(q.marks);
+      }
+    }
+  });
+
+  it("files each question under the topic or option its number stands for", () => {
+    const own: Record<string, RegExp[]> = {
+      WGE01: [/^1\.3\./, /^1\.3\./, /^1\.4\./, /^1\.4\./, /^1\.3\./, /^1\.4\./],
+      WGE02: [/^2\.3\./, /^2\.4\./, /^FW\./, /^(FW|2\.3)\./, /^(FW|2\.4)\./],
+      WGE03: [/^3\.3\./, /^3\.4\./, /^3\.[34]\./, /^3\.5\./, /^3\.6\./, /^3\.7\./, /^3\.8\./],
+      WGE04: [/^4\.3\./, /^4\.4\./, /^4\.5\./, /^4\.6\./],
+    };
+    for (const [unit, patterns] of Object.entries(own)) for (const x of questions(unit)) expect(x.codes.every((c) => patterns[Number(x.q.n) - 1].test(c)), `${x.where} ${x.codes}`).toBe(true);
+    // The unseen fieldwork questions of Unit 2 start with a fieldwork topic and also belong to coasts or cities.
+    for (const x of questions("WGE02").filter((x) => Number(x.q.n) >= 4)) expect([x.codes[0].slice(0, 2), x.codes.some((c) => c.startsWith("2."))], x.where).toEqual(["FW", true]);
+  });
+
+  it("shows the page of the resource booklet with each question that has a figure there", () => {
+    for (const unit of ["WGE01", "WGE02", "WGE03", "WGE04"]) {
+      for (const s of CATALOGUE.sittings.filter((s) => s.unit === unit)) {
+        const last = Math.max(...s.questions.map((q) => q.pe));
+        const withFigure = s.questions.filter((q) => q.as).map((q) => q.n).join("");
+        for (const q of s.questions) if (q.as) expect(q.as > last && q.ae! >= q.as && q.ae! <= q.as + 2, `${s.qp.file} Q${q.n}`).toBe(true);
+        const expected = { WGE01: /^123456$/, WGE02: /^12(45)?$/, WGE03: /^12(45|67)$/, WGE04: /^$/ }[unit]!;
+        expect(withFigure, s.qp.file).toMatch(expected);
+      }
+    }
+  });
+
+  it("has mark scheme pages for every question, and report pages where Pearson published a report", () => {
+    for (const x of ["WGE01", "WGE02", "WGE03", "WGE04"].flatMap(questions)) {
+      expect(x.q.ms![1] >= x.q.ms![0], x.where).toBe(true);
+      expect(Boolean(x.q.er), x.where).toBe(Boolean(x.sitting.er));
+    }
+    expect(CATALOGUE.sittings.filter((s) => s.unit.startsWith("WGE") && !s.er).map((s) => `${s.unit} ${s.series} ${s.year}`).sort()).toEqual(["WGE01", "WGE02", "WGE03", "WGE04"].map((u) => `${u} June 2021`));
   });
 });
 

@@ -2,6 +2,7 @@
 import json, re, sys, os, collections
 sys.path.insert(0, os.path.dirname(__file__))
 from essays import ESSAY_UNITS, essay_report
+from geography import GEOGRAPHY_UNITS, essay_report as report_essays, paper_report
 from languages import LANGUAGE_UNITS, language_report
 
 HEAD = re.compile(r"^\s{0,10}(?:Question|Qu\.?|Q)\s*\.?\s*(\d{1,2})(?:\s*\(?[a-z]{1,4}\)?)?(?:\s*\(?[ivx]{1,4}\)?)?\s*[.:)]?(?:\s|$)", re.I)
@@ -67,6 +68,11 @@ def main():
         if rec["key"]["unit"].startswith(ESSAY_UNITS):
             pairs = essay_report(pages, [q["n"] for q in rec["qp"]])
             found = {**{int(n): p for n, p in pairs.items()}, **({} if pairs else found)}
+        if rec["key"]["unit"] == "WGE04":
+            body = report_essays(pages)
+            found = {int(q["n"]): body for q in rec["qp"]} if body else {}
+        elif rec["key"]["unit"].startswith(GEOGRAPHY_UNITS):
+            found = paper_report(rec["key"]["unit"], pages, [int(q["n"]) for q in rec["qp"]])
         if rec["key"]["unit"].startswith(LANGUAGE_UNITS):
             pairs = language_report(rec["key"]["unit"], pages, [q["n"] for q in rec["qp"]])
             for q in rec["qp"]:

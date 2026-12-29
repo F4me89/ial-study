@@ -55,3 +55,16 @@ topics and paper details come from Pearson's current specifications, paraphrased
 - 30 papers, 472 questions. The papers of 2026 are locked. Five papers have no examiner report: both of June 2021, Unit 2 of January 2023, and Unit 4 of January 2022 and January 2023.
 - Question topics were matched by hand from the texts and essay titles. A teacher has not checked them.
 - Three papers of 2019 are scans without text. Their pages and topics were entered by hand.
+
+## Geography
+
+- Specification: Issue 3 (first teaching September 2016). All four units are written exams, so nothing is left out.
+- You pick a topic for Section B and one for Section C of Unit 3, and one option of Unit 4, on the **Topics** page, under **Units and exam dates**.
+- The topic numbers are Pearson's. The four fieldwork topics of Unit 2 (FW.1 to FW.4) come from Appendix 7 of the specification, and their codes are the app's own.
+- 62 papers, 341 questions. The papers of 2026 are locked. The four units of June 2021 have no examiner report.
+- **Missing:** the pre-release material for Unit 4. Pearson publishes some of it openly and locks the rest for teachers, and the app has no place for it. Get it from your teacher or from Pearson's website before you sit a Unit 4 paper.
+- The resource booklet is at the back of each question paper file for Units 1 to 3. The app shows its page next to the question. In January 2022 the booklet of Unit 2 has figures for questions 1 and 2 only.
+- Papers print more marks than you can score, because you choose between questions: for example 120 on a Unit 1 paper that counts 90.
+- The Unit 4 paper of June 2019 is a scan. Its four questions were entered by hand, and so were the mark scheme pages of Unit 3, January 2021.
+- Question topics were matched by hand from the questions, and from 2022 in Unit 1 from the references in the mark schemes. A teacher has not checked them.
+- Examiner reports on Unit 4 discuss all four options together, so every question opens the same pages.

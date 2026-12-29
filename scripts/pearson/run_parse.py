@@ -1,6 +1,7 @@
 import json, sys, os, collections
 sys.path.insert(0, os.path.dirname(__file__))
 from essays import ESSAY_UNITS, essay_questions, essay_scheme, source_pages
+from geography import GEOGRAPHY_UNITS, SCHEMES, booklet_pages, essay_scheme as report_scheme, part_marks, report_essays
 from languages import LANGUAGE_UNITS, language_questions, language_scheme
 from parse import pages_of, parse_qp, parse_ms
 sittings = json.load(open(sys.argv[1])); textdir = sys.argv[2]
@@ -21,8 +22,16 @@ for s in sittings:
             q["as"], q["ae"] = first, last
     elif s["unit"].startswith(LANGUAGE_UNITS):
         qs, info = language_questions(s["unit"], qp["file"], pages), {"paperTotals": []}
+    elif s["unit"] == "WGE04":
+        qs, info = report_essays(qp["file"], pages), {"paperTotals": []}
     else:
         qs, info = parse_qp(pages)
+    if s["unit"].startswith(GEOGRAPHY_UNITS) and s["unit"] != "WGE04":
+        for n, (first, last) in booklet_pages(s["unit"], pages, qs).items():
+            q = next(q for q in qs if q["n"] == n)
+            q["as"], q["ae"] = first, last
+        for q in qs:
+            q["parts"] = part_marks(pages, q)
     meta = json.load(open(os.path.join(textdir, qp["file"] + ".json")))
     tag = f'{s["unit"]}{s["option"] or ""}{s["variant"]} {s["series"]} {s["year"]}'
     if not qs:
@@ -49,6 +58,10 @@ for s in sittings:
             ranges, minfo = essay_scheme(mp, nums), {}
         elif language:
             ranges, minfo = language_scheme(s["unit"], mp, nums), {}
+        elif ms["file"] in SCHEMES:
+            ranges, minfo = SCHEMES[ms["file"]], {}
+        elif s["unit"] == "WGE04":
+            ranges, minfo = report_scheme(mp, nums), {}
         else:
             ranges, minfo = parse_ms(mp, nums)
         rec["ms"] = ranges

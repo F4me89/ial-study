@@ -50,6 +50,15 @@ python3 $S/languages.py parsed.json $S/language-topics.json essays.json
 
 Seven of these papers are scans with no text. Their page numbers are in `languages.py`.
 
+Geography papers have a resource booklet at the back and marks that `parse.py` reads only in part.
+`geography.py` finds the booklet page of each question, the marks of each part, the four essays of
+Unit 4 and the report pages. `run_parse.py` and `er.py` call it. `geography-topics.json` holds the
+topics of each paper, matched by hand: questions separated by spaces, topics by commas.
+
+```sh
+python3 $S/geography.py parsed.json $S/geography-topics.json essays.json
+```
+
 `fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
 PDF after reading it. Do not commit that folder.
 
