@@ -88,6 +88,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Business Unit 4 (WBS14) | done, 16 sheets |
 | Further Maths FP1 (WFM01) | done, 13 sheets |
 | Further Maths FP2 (WFM02) | done, 13 sheets |
+| Further Maths FP3 (WFM03) | done, 16 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
@@ -124,6 +125,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - While writing the Business Unit 3 and 4 sheets, every question was read again. Question 1 has four or five parts on different topics but had at most three tags, so 30 questions got new tags. Each part can now be found from its own topic.
 - One Business Unit 3 question (June 2021 Q2, Jamie's Italian) is about cash-flow forecasting, which is a Unit 2 topic. It stays under "Quantitative sales forecasting" because Unit 3 has nothing closer.
 - 13 FP1 matrix questions got new tags, so "Combined transformations" and "Inverse transformations" now have questions.
+- 51 FP3 questions got corrected tags. Transformations, inverse transformations and the transpose had no questions before.
 - 43 FP2 questions got corrected tags. The old tags put a fifth-roots question under separable equations, and had almost nothing under substitutions and series solutions.
 - Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
