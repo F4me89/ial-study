@@ -399,12 +399,12 @@ $$\text{WHR} = \frac{\text{waist}}{\text{hip}}$$
 
 ### Treatments
 
-| Treatment | Benefit | Risks |
-|---|---|---|
-| **Antihypertensives** | lower blood pressure, so less damage to the endothelium | dizziness; dry cough (ACE inhibitors); swollen ankles (calcium channel blockers) |
-| **Statins** | lower LDL cholesterol in the blood, so less plaque forms | muscle pain; rarely, serious muscle damage; can affect the liver |
-| **Anticoagulants** (warfarin, heparin) | reduce clotting | uncontrolled or internal bleeding |
-| **Platelet inhibitors** (aspirin, clopidogrel) | platelets stick together less, so fewer clots | bleeding, including in the stomach |
+| Treatment | Examples | Benefit | Risks |
+|---|---|---|---|
+| **Antihypertensives** | ACE inhibitors, calcium channel blockers | lower blood pressure, so less damage to the endothelium | dizziness; dry cough (ACE inhibitors); swollen ankles (calcium channel blockers) |
+| **Statins** | simvastatin | lower LDL cholesterol in the blood, so less plaque forms | muscle pain; rarely, serious muscle damage; can affect the liver |
+| **Anticoagulants** | warfarin, heparin | reduce clotting | uncontrolled or internal bleeding |
+| **Platelet inhibitors** | aspirin, clopidogrel | platelets stick together less, so fewer clots | bleeding, including in the stomach |
 
 - Statins inhibit an enzyme the liver uses to make cholesterol. Liver cells then make more LDL receptors and take up more LDL.
 - Some people need several drugs, because CVD has many causes and each drug treats a different one.

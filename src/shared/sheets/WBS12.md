@@ -888,7 +888,7 @@ Sources: Pearson IAL Business specification Issue 1, 2.3.4 point 4. Mark schemes
 | **Interest rates up** | loans cost more; customers borrow less and save more | delay investment, pay off debt |
 | **Taxes on income up** | customers have less to spend | promote value products |
 | **Taxes on profit up** | less retained profit | delay expansion |
-| **Government spending up** | more demand, especially for building, health and transport firms | bid for contracts |
+| **Government spending up** | more demand, such as for builders | bid for contracts |
 
 ### Exchange rates
 
@@ -911,10 +911,9 @@ Sources: Pearson IAL Business specification Issue 1, 2.3.4 point 4. Mark schemes
 
 ### Common mistakes
 - Exchange rate effects the wrong way round.
-- Falling inflation read as falling prices. Prices still rise, more slowly.
+- Falling inflation read as falling prices. Prices still rise.
 - **Describing** the business cycle and not analysing its effect.
 - Economic variables answered with internal factors.
-- Ignoring the size of the change.
 
 ### Worked example
 The rate is £1 = \$1.20. A UK firm sells a £50 bag in the USA: \$60. The pound appreciates to £1 = \$1.30. The bag is now **\$65**. American customers may buy fewer.

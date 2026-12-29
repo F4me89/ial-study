@@ -155,6 +155,7 @@ summary {
 }
 .cheat-sheet li,
 .cheat-sheet tr,
+.cheat-sheet table:not(:has(tbody tr:nth-child(6))), /* a longer table may run on into the next column */
 .cheat-sheet .katex-display {
   break-inside: avoid;
 }

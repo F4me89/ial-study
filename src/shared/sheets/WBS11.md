@@ -713,13 +713,11 @@ Motivated staff are more productive, give better service, take less time off and
 
 ### Financial methods
 
-| Method | Meaning | Weakness |
-|---|---|---|
-| **Piecework** | a fixed amount for each item made | quantity over quality |
-| **Commission** | a % of the sales made | pushy selling |
-| **Bonus** | an extra payment for reaching a target | becomes expected |
-| **Profit share** | part of the profit is shared among staff | weak link to one person's effort |
-| **Performance-related pay** | pay linked to meeting agreed standards | hard to measure; can cause jealousy |
+- **Piecework**: a fixed amount for each item made. Weakness: quantity over quality.
+- **Commission**: a % of the sales made. Weakness: pushy selling.
+- **Bonus**: an extra payment for reaching a target. Weakness: it becomes expected.
+- **Profit share**: part of the profit is shared among staff. Weakness: weak link to one person's effort.
+- **Performance-related pay**: pay linked to meeting agreed standards. Weakness: hard to measure.
 
 ### Non-financial methods
 - **Delegation**: passing authority down.
@@ -768,7 +766,6 @@ One person can be both.
 - **Unskilled or new staff**: autocratic or paternalistic.
 - **Skilled staff, complex problems**: democratic.
 - **Creative experts**: laissez-faire.
-- **Large, varied business**: democratic with delegation.
 
 A good leader can change style to suit the situation.
 
@@ -790,7 +787,6 @@ For "evaluate" on a named leader, use facts from the extract about their decisio
 - A generic list with no link to the leader or business named.
 - Paternalistic called democratic. The leader still decides.
 - A conclusion that only repeats the points. **Weigh** them.
-- Mixing up leadership style with a centralised structure.
 
 Sources: Pearson IAL Business specification Issue 1, 1.3.4 point 5. Mark schemes and examiner reports WBS11 January 2021 Q1, June 2022 Q3, October 2024 Q3.
 
