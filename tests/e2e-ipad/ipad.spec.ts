@@ -14,6 +14,57 @@ test("work is kept in the browser across reloads", async ({ page }) => {
   expect(cur.subjects.flatMap((s: any) => s.units).find((u: any) => u.id === "WFM03").status).toBe("excluded");
 });
 
+test("writing is still saved after iPadOS cuts the app's connection to its storage", async ({ page, errors }) => {
+  // Keeps every connection the app opens, so the test can cut them as iPadOS does.
+  await page.addInitScript(() => {
+    const all: IDBDatabase[] = ((window as any).connections = []);
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args) {
+      const r = open.apply(this, args);
+      r.addEventListener("success", () => all.push(r.result));
+      return r;
+    };
+  });
+  const cut = () => page.evaluate(() => (window as any).connections.splice(0).forEach((c: IDBDatabase) => c.close()));
+  await page.goto("/");
+  const doc = await api(page, "POST", "/api/documents", { kind: "notebook", title: "Cut off", unitId: "WMA11" });
+  await page.goto(`/workspace/${doc.document.id}`);
+  const surface = inkSurface(page, "Page 1");
+  const box = await scrollToTop(surface);
+  const pen = await pencil(page);
+  await pen.stroke(wave(box.x + 60, box.y + 120));
+  await expectSaved(page);
+  await cut();
+  await pen.stroke(wave(box.x + 60, box.y + 180));
+  await expectSaved(page);
+  await cut();
+  await api(page, "POST", "/api/flashcards", { unitId: "WMA11", front: "Made after the cut", back: "Kept" });
+
+  // Storage full: the app says what is wrong, keeps the change and saves it once there is room.
+  errors.allow(/Saving failed|507/);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === "kv" && (window as any).full !== false) throw new DOMException("full", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await pen.stroke(wave(box.x + 60, box.y + 240));
+  const status = page.getByRole("button", { name: /^Save status:/ }).first();
+  await status.click();
+  await expect(page.getByText("The iPad's storage is full, so this was not saved.")).toBeVisible();
+  await page.evaluate(() => ((window as any).full = false));
+  await page.getByRole("button", { name: "Retry now" }).click();
+  await expectSaved(page);
+  await expect(page.getByText("The iPad's storage is full, so this was not saved.")).toHaveCount(0);
+  await expect(page.getByText(/^Everything is saved on this iPad\. Last saved [^.]+\.$/)).toBeVisible();
+
+  await page.reload();
+  await expectStrokes(inkSurface(page, "Page 1"), 3);
+  await expectSaved(page);
+  expect((await api(page, "GET", "/api/flashcards?unitId=WMA11&search=Made%20after")).total).toBe(1);
+});
+
 test("the API key is kept on the device and checked before it is saved", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText("No Anthropic API key is saved.")).toBeVisible();

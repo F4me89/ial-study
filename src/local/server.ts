@@ -267,8 +267,15 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     if (sqlite.totalChanges() !== savedAt) {
       const saving = save();
       // A change is on the device's storage before the page hears it succeeded.
-      if (request.method !== "GET") await saving;
-      else saving.catch((e) => console.error("Saving failed", e));
+      if (request.method !== "GET") {
+        try {
+          await saving;
+        } catch (err) {
+          console.error("Saving failed", err);
+          void res.body?.cancel().catch(() => undefined); // for example an answer from the tutor
+          return Response.json({ error: storageProblem(err), code: "storage" }, { status: 507 });
+        }
+      } else saving.catch((e) => console.error("Saving failed", e));
     }
     return res;
   };
@@ -320,6 +327,13 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
 }
 
 /** Sends the page's requests to /api/ to the local server instead of the network. */
+/** What to tell the student when the iPad did not store a change. */
+export function storageProblem(err: unknown): string {
+  const { name, message } = err instanceof Error || err instanceof DOMException ? err : { name: "Error", message: String(err) };
+  if (name === "QuotaExceededError") return "The iPad's storage is full, so this was not saved. Free some space in the iPad's Settings, under General, iPad Storage. Then try again.";
+  return `The iPad did not store this (${name}: ${message}). Try again. If it keeps happening, close the app, open it again and check your last lines of work.`;
+}
+
 export function interceptFetch(server: LocalServer) {
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
