@@ -157,9 +157,10 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
         if (f) {
           const pages = await extractPdfPages(f.data, q.pageStart, q.pageEnd ?? q.pageStart);
           if (pages) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pages.toString("base64") }, title: `Question ${q.questionNumber ?? ""} pages` });
-          if (q.answerPageStart != null && getUnit(q.unitId)?.assessment.sourceBooklet) {
+          const sources = getUnit(q.unitId)?.assessment.sources;
+          if (sources && q.answerPageStart != null) {
             const source = await extractPdfPages(f.data, q.answerPageStart, q.answerPageEnd ?? q.answerPageStart);
-            if (source) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: source.toString("base64") }, title: `Source booklet for question ${q.questionNumber ?? ""}` });
+            if (source) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: source.toString("base64") }, title: `The ${sources} for question ${q.questionNumber ?? ""}` });
           }
         }
       }

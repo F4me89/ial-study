@@ -19,7 +19,7 @@ export const englishLiterature: SubjectConfig = {
   structure: [
     "Four externally examined units. International AS: Units 1 and 2. International A Level: Units 1 to 4.",
     "Each unit is a 2-hour open book paper with 50 marks. Bring clean copies of the prescribed texts.",
-    "Choose your set texts for each unit in Unit settings. The app does not choose any for you.",
+    "Choose your set texts for each unit on the Topics page under Units and exam dates. The app does not choose any for you.",
     "All units are available in January and June.",
     "Assessment objectives: AO1 informed personal responses, concepts, terminology and accurate writing; AO2 how meanings are shaped; AO3 contexts; AO4 connections between texts; AO5 different interpretations.",
   ],

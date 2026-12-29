@@ -32,19 +32,22 @@ async function pagesOf(storage: FileStorage, fileId: string) {
 
 type PaperQuestion = typeof questions.$inferSelect;
 
-/** True when a question, its answer book or its source is on a page. */
+/** What the extra pages of a unit's questions are when they are only for reading, for example "source booklet". */
+const sourcesOf = (unitId: string | null) => (unitId ? getUnit(unitId)?.assessment.sources : undefined);
+
+/** True when a question or its answer book is on a page. */
 function questionsCover(q: PaperQuestion, page: number): boolean {
   return (
-    (q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
+    (!sourcesOf(q.unitId) && q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
     (q.pageStart != null && page >= q.pageStart && page <= (q.pageEnd ?? q.pageStart))
   );
 }
 
-/** The question printed on a page of a paper: its answer-book or source pages first, then its question pages. */
+/** The question printed on a page of a paper: its question pages first, then its answer book or its sources. */
 function questionOnPage(paperQuestions: PaperQuestion[], page: number) {
   return (
-    paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart)) ??
-    paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && page >= x.pageStart && page <= x.pageEnd)
+    paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && page >= x.pageStart && page <= x.pageEnd) ??
+    paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart))
   );
 }
 
@@ -74,6 +77,9 @@ export async function createPaperDocument(
   const mode = checkMode(input.mode);
   const info = await pagesOf(storage, res.fileId);
   const paperQuestions = db.select().from(questions).where(and(eq(questions.resourceId, res.id), eq(questions.archived, false))).all();
+  // The languages leave out the listening section, which comes before the first indexed question.
+  const leftOut = res.catalogueKey && res.unitId && getUnit(res.unitId)?.assessment.leftOut;
+  const firstPage = leftOut && paperQuestions.length ? Math.min(...paperQuestions.map((q) => q.pageStart ?? 1)) : 1;
   const id = newId();
   const now = new Date();
   db.$client.transaction(() => {
@@ -93,6 +99,7 @@ export async function createPaperDocument(
       })
       .run();
     info.forEach((p, i) => {
+      if (p.page < firstPage) return;
       const q = questionOnPage(paperQuestions, p.page);
       db.insert(workspacePages)
         .values({ id: newId(), documentId: id, kind: "pdf", fileId: res.fileId, pdfPage: p.page, questionId: q?.id ?? null, label: `Page ${p.page}`, width: p.width, height: p.height, sortKey: (i + 1) * 1000 })
@@ -164,12 +171,12 @@ export async function createQuestionSetDocument(
       }
       if (q.answerPageStart != null) {
         // Decision Mathematics: the answers go in the printed answer book, which has the diagrams and tables to work on.
-        // English Literature: the pages are the source booklet with the poem, so the answer still needs a page.
-        const sources = getUnit(q.unitId)?.assessment.sourceBooklet;
+        // Other papers: the pages are only for reading, such as the poem in English Literature, so the answer still needs a page.
+        const sources = sourcesOf(q.unitId);
         const last = Math.min(q.answerPageEnd ?? q.answerPageStart, info.length);
         for (let p = q.answerPageStart; p <= last; p++) {
           const pi = info[p - 1];
-          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} ${sources ? "source booklet" : "answer book"} p.${p}`, width: pi.width, height: pi.height });
+          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} ${sources ?? "answer book"} p.${p}`, width: pi.width, height: pi.height });
         }
         if (!sources) continue;
       }

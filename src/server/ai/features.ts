@@ -69,11 +69,12 @@ async function pdfBlock(storage: FileStorage, fileId: string, from?: number | nu
   return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") }, title };
 }
 
-/** The source booklet's pages for a question, for example the poem it is about, where the paper has one. */
+/** The pages a question needs beside its own, for example the poem it is about. */
 async function sourceBlocks(storage: FileStorage, fileId: string, q: typeof questions.$inferSelect): Promise<ContentBlock[]> {
-  if (q.answerPageStart == null || !getUnit(q.unitId)?.assessment.sourceBooklet) return [];
-  const doc = await pdfBlock(storage, fileId, q.answerPageStart, q.answerPageEnd, `Source booklet for question ${q.questionNumber ?? ""}`);
-  return doc ? [doc, { type: "text", text: `Above: the pages of the source booklet that question ${q.questionNumber ?? ""} is about.` }] : [];
+  const sources = getUnit(q.unitId)?.assessment.sources;
+  if (!sources || q.answerPageStart == null) return [];
+  const doc = await pdfBlock(storage, fileId, q.answerPageStart, q.answerPageEnd, `The ${sources} for question ${q.questionNumber ?? ""}`);
+  return doc ? [doc, { type: "text", text: `Above: pages of the ${sources} that question ${q.questionNumber ?? ""} is about.` }] : [];
 }
 
 /** The most marks the AI may give a question that has none printed. */

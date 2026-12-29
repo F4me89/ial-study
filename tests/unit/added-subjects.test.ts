@@ -59,6 +59,16 @@ const ADDED: Record<string, Added> = {
     locked: 8,
     questions: 921,
   },
+  // Without the listening section: 45 of the 150 minutes and 20 of the 90 marks.
+  german: {
+    units: [
+      ["WGN02", 105, 70],
+      ["WGN04", 105, 70],
+    ],
+    papers: 30,
+    locked: 4,
+    questions: 472,
+  },
 };
 
 describe.each(Object.keys(ADDED))("%s", (id) => {
@@ -134,6 +144,42 @@ it("files each English Literature question under its section, its text or its po
   // The poem of each poetry question is in the source booklet, except in the one paper published without it.
   const missing = [...of("WET03").filter((x) => x.n === 1), ...of("WET04").filter((x) => x.n >= 9)].filter((x) => !x.q.as).map((x) => x.where);
   expect(missing).toEqual([9, 10, 11, 12, 13, 14].map((n) => `WET04_01_que_20190626.pdf Q${n}`));
+});
+
+describe.each([["german", "WGN"]])("%s", (id, codes) => {
+  const [reading, research] = getSubject(id)!.units;
+  const papers = (unit: string) => CATALOGUE.sittings.filter((s) => s.unit === unit);
+
+  it("leaves out speaking and listening", () => {
+    expect([reading.id, research.id]).toEqual([`${codes}02`, `${codes}04`]);
+    for (const u of [reading, research]) expect(u.assessment.leftOut).toBe("Section A (Listening)");
+    // Questions 1 to 4 are the listening section.
+    for (const s of [...papers(reading.id), ...papers(research.id)]) expect(Math.min(...s.questions.map((q) => parseInt(q.n))), s.qp.file).toBe(5);
+  });
+
+  it("has the questions and marks of every paper", () => {
+    for (const s of papers(reading.id)) expect(s.questions.map((q) => [q.n, q.marks]), s.qp.file).toEqual([["5", 5], ["6", 5], ["7", 10], ["8", 10], ["9", 40]]);
+    const essays = Array.from({ length: 12 }, (_, i) => [`${i + 9}(a)`, `${i + 9}(b)`]).flat();
+    for (const s of papers(research.id)) expect(s.questions.map((q) => [q.n, q.marks]), s.qp.file).toEqual([["5", 5], ["6", 5], ["7", 10], ["8", 10], ...essays.map((n) => [n, 40])]);
+  });
+
+  it("files each essay under its topic, text or film, and shows the reading texts for question 8", () => {
+    const order = research.options!.map((o) => o.code);
+    expect(order).toHaveLength(12);
+    expect(research.optionGroups).toEqual([{ code: "choice", label: "Topic, text or film", pick: 1 }]);
+    for (const s of papers(research.id)) {
+      const pages = (from: string, to: string) => [s.questions.find((q) => q.n === from)!.ps, s.questions.find((q) => q.n === to)!.pe];
+      for (const q of s.questions) {
+        const where = `${s.qp.file} Q${q.n}`;
+        const codesOf = [q.topic!, ...(q.extra ?? [])].map((t) => t.split(":")[1]);
+        const essay = parseInt(q.n) >= 9;
+        const own = codesOf.filter((c) => c !== "W").map((c) => c.split(".")[0]);
+        if (essay) expect(new Set(own), where).toEqual(new Set([order[parseInt(q.n) - 9]]));
+        else expect(codesOf[0], where).toMatch(q.n === "8" ? /^G\.8$/ : /^[1-7]\./);
+        expect([q.as, q.ae], where).toEqual(q.n === "8" ? pages("5", "7") : [undefined, undefined]);
+      }
+    }
+  });
 });
 
 it("has every specification point of Physics, 1 to 171, and all 16 core practicals", () => {

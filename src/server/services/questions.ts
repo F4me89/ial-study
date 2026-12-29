@@ -173,6 +173,7 @@ export function getQuestion(db: Db, id: string) {
   const er = resource?.examinerReportId ? db.select().from(resources).where(eq(resources.id, resource.examinerReportId)).get() : null;
   const topic = q.topicId ? db.select().from(topics).where(eq(topics.id, q.topicId)).get() : null;
   const unit = db.select().from(units).where(eq(units.id, q.unitId)).get()!;
+  const sources = getUnit(q.unitId)?.assessment.sources;
   const history = db
     .select({ id: attempts.id, status: attempts.status, score: attempts.score, marksAwarded: attempts.marksAwarded, marksAvailable: attempts.marksAvailable, selfMark: attempts.selfMark, markedBy: attempts.markedBy, submittedAt: attempts.submittedAt, mode: attempts.mode })
     .from(attempts)
@@ -187,8 +188,8 @@ export function getQuestion(db: Db, id: string) {
     resource: resource
       ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey?.startsWith("pearson:")), booklet: bookletNameOf(resource.catalogueKey) }
       : null,
-    /** Pages of the source booklet at the back of the paper, for example the poem the question is about. */
-    sourcePages: q.answerPageStart != null && getUnit(q.unitId)?.assessment.sourceBooklet ? { start: q.answerPageStart, end: q.answerPageEnd ?? q.answerPageStart } : null,
+    /** Pages to read beside the question, for example the poem it is about. */
+    sourcePages: sources && q.answerPageStart != null ? { name: sources, start: q.answerPageStart, end: q.answerPageEnd ?? q.answerPageStart } : null,
     /** Where a booklet question is answered: its booklet's workspace. */
     documentId: q.layout && q.resourceId ? (db.select({ id: workspaceDocuments.id }).from(workspaceDocuments).where(and(eq(workspaceDocuments.resourceId, q.resourceId), eq(workspaceDocuments.kind, "booklet"))).get()?.id ?? null) : null,
     markScheme: ms ? { id: ms.id, title: ms.title, fileId: ms.fileId, pageStart: q.msPageStart, pageEnd: q.msPageEnd } : null,

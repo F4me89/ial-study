@@ -47,8 +47,10 @@ export interface AssessmentDef {
   marks: number;
   /** Students answer only some of the questions, so the questions add up to more than the paper's marks. */
   choice?: boolean;
-  /** The pages at the back of the paper are sources to read. Without this they are an answer book to write in. */
-  sourceBooklet?: boolean;
+  /** Extra pages of a question are something to read, and this is its name. Without it they are an answer book to write in. */
+  sources?: string;
+  /** The first part of the paper that this app leaves out. The time and marks above are without it. */
+  leftOut?: string;
   /** Plain description of the paper's sections and question styles. */
   format: string;
   /** Exam series in which the unit is normally sat. */

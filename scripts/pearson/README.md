@@ -40,6 +40,16 @@ python3 $S/essays.py parsed.json text essays.json
 
 One paper (Unit 4, June 2019) is a scan with no text. Its questions were typed by hand.
 
+German and French papers have the same form, so `languages.py` reads both: the reading, grammar and
+writing questions, not the listening section. `run_parse.py` and `er.py` call it. `language-topics.json`
+holds the topic of each question, matched by hand. Make the last argument of `add_subject.py` from it:
+
+```sh
+python3 $S/languages.py parsed.json $S/language-topics.json essays.json
+```
+
+Seven of these papers are scans with no text. Their page numbers are in `languages.py`.
+
 `fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
 PDF after reading it. Do not commit that folder.
 

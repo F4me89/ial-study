@@ -6,12 +6,13 @@ import { biology } from "./biology";
 import { chemistry } from "./chemistry";
 import { physics } from "./physics";
 import { englishLiterature } from "./english-literature";
+import { german } from "./german";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
 export * from "./options";
 
-export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics, englishLiterature];
+export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics, englishLiterature, german];
 
 export const ALL_UNITS: UnitDef[] = SUBJECTS.flatMap((s) => s.units);
 

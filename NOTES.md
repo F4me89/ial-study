@@ -33,3 +33,15 @@ topics and paper details come from Pearson's current specifications, paraphrased
 - Some examiner reports discuss a paper in general and not each question. So 239 questions have no report page.
 - The topics on essay skills have flashcards but no past paper questions.
 - Poems and set texts are not in the app, apart from the poems printed in Pearson's own source booklets. You need your own copies.
+
+## German
+
+- Specification: Issue 2 (first teaching September 2018).
+- **Left out:** Units 1 and 3, which are speaking exams, and the listening section of Units 2 and 4. A paper starts at the first reading question. The full exam is 150 minutes with 90 marks. Without listening it is 105 minutes with 70 marks, and the app times it that way. The time comes from the front page of the papers, which recommends 45 minutes for listening, 45 for reading and grammar, and an hour for writing.
+- You pick one topic, text or film for the Unit 4 essay on the **Topics** page, under **Units and exam dates**. Until you pick, you see the essays of all twelve.
+- The specification gives no topic codes, and lists the texts and films without subtopics. The codes and the four subtopics of each work are the app's own. The grammar topics group the list in Appendix 6.
+- The Geography and History topics are about an area or period that you choose, so their flashcards cover method and vocabulary, not facts.
+- 30 papers, 472 questions. The papers of 2026 are locked. The two papers of June 2021 have no examiner report.
+- Question topics were matched by hand from the texts and essay titles. A teacher has not checked them.
+- Question 8 of Unit 4 rewrites phrases from the reading texts, so the app shows those pages with it.
+- The four papers of 2019 are scans without text. Their pages and topics were entered by hand.

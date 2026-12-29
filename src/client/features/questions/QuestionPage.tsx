@@ -115,7 +115,7 @@ export function QuestionPage() {
         <>
           <PdfView fileId={resource.fileId} pageStart={question.pageStart} pageEnd={question.pageEnd} height="70vh" label={official ? "Official question paper" : "Your uploaded paper"} />
           {sourcePages && (
-            <PdfView className="mt-3" fileId={resource.fileId} pageStart={sourcePages.start} pageEnd={sourcePages.end} height="70vh" label="Source booklet" />
+            <PdfView className="mt-3" fileId={resource.fileId} pageStart={sourcePages.start} pageEnd={sourcePages.end} height="70vh" label={sourcePages.name.replace(/^./, (c) => c.toUpperCase())} />
           )}
         </>
       ) : (

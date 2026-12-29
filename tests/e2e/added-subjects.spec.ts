@@ -35,6 +35,7 @@ const ADDED: Added[] = [
       ["Unit 4 poetry movement", "Romantic"],
     ],
   },
+  { name: "German", units: ["Unit 2", "Unit 4"], unit: "WGN04", topic: "WGN04:BA.1", point: "how they change and how they treat each other", minutes: 105, options: [["Unit 4 topic, text or film", "Barbara"]] },
 ];
 
 for (const s of ADDED) {
