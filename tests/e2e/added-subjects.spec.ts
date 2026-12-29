@@ -11,11 +11,30 @@ interface Added {
   topic: string;
   point: string | RegExp;
   minutes: number;
+  /** The set texts or options to pick in each unit: the list's label and the choice. */
+  options?: [string, string][];
 }
 
 const ADDED: Added[] = [
   { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", minutes: 105 },
   { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", minutes: 90 },
+  {
+    name: "English Literature",
+    units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4"],
+    unit: "WET04",
+    topic: "WET04:RO.6",
+    point: "Ode to a Nightingale",
+    minutes: 120,
+    options: [
+      ["Unit 1 prose text", "Purple Hibiscus"],
+      ["Unit 2 pre-1900 play", "Othello"],
+      ["Unit 2 post-1900 play", "Top Girls"],
+      ["Unit 3 prose text 1", "Heart of Darkness"],
+      ["Unit 3 prose text 2", "A Passage to India"],
+      ["Unit 4 play by Shakespeare", "King Lear"],
+      ["Unit 4 poetry movement", "Romantic"],
+    ],
+  },
 ];
 
 for (const s of ADDED) {
@@ -34,6 +53,23 @@ for (const s of ADDED) {
     await switcher.click();
     await page.getByRole("menuitemradio", { name: s.name, exact: true }).click();
     await expect(switcher).toHaveAccessibleName(`Subject: ${s.name}. Change subject`);
+
+    // Set texts and options are the student's choice, so nothing is picked at first.
+    if (s.options) {
+      await page.goto("/topics");
+      await page.getByRole("button", { name: "Units and exam dates" }).click();
+      const dialog = page.getByRole("dialog");
+      for (const [label, choice] of s.options) {
+        const list = dialog.getByRole("combobox", { name: label, exact: true });
+        await expect(list).toBeEnabled();
+        await expect(list).toHaveValue("");
+        const value = await list.locator("option", { hasText: choice }).first().getAttribute("value");
+        await list.selectOption(value);
+        await expect(list).toHaveValue(value!);
+      }
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
 
     // Topics and the topic page. There is no cheat sheet yet, so its place shows the specification.
     await page.goto("/topics");
@@ -95,6 +131,7 @@ for (const s of ADDED) {
 
     // Leave the shared account of the server build as it was.
     await api(page, "PATCH", "/api/settings", { "study.visibleSubjects": ["mathematics", "further-mathematics", "history", "business", "biology"], "study.subject": "mathematics" });
+    if (s.options) for (const u of progress) await api(page, "PATCH", `/api/units/${u.unitId}`, { selectedOption: null });
   });
 }
 

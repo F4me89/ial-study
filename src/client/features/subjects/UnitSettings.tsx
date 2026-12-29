@@ -98,7 +98,7 @@ function OptionPicker({ unit: u, group: g, disabled, onChange }: { unit: Curricu
   const headings = [...new Set(own.map((o) => o.heading))];
   const name = (o: UnitOption) => (g.code ? o.title : `${o.code}: ${o.title}`);
   return Array.from({ length: g.pick }, (_, i) => {
-    const label = g.pick > 1 ? `${g.label} ${i + 1}` : g.label;
+    const label = (g.pick > 1 ? `${g.label} ${i + 1}` : g.label).replace(/^./, (c) => c.toLowerCase());
     const free = (o: UnitOption) => o.code === mine[i] || !mine.includes(o.code);
     const list = (heading: string | null) =>
       own
@@ -111,8 +111,8 @@ function OptionPicker({ unit: u, group: g, disabled, onChange }: { unit: Curricu
     return (
       <Select
         key={i}
-        aria-label={`${u.shortCode} ${label.toLowerCase()}`}
-        className="w-56"
+        aria-label={`${u.shortCode} ${label}`}
+        className="w-64"
         value={mine[i] ?? ""}
         disabled={disabled || i > mine.length}
         onChange={(e) => {
@@ -122,7 +122,7 @@ function OptionPicker({ unit: u, group: g, disabled, onChange }: { unit: Curricu
           onChange([...others, ...next].join(",") || null);
         }}
       >
-        <option value="">Choose {label.toLowerCase()}…</option>
+        <option value="">Choose {label}…</option>
         {headings.map((h) =>
           h ? (
             <optgroup key={h} label={h}>

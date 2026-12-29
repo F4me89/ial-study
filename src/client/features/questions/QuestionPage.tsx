@@ -58,7 +58,7 @@ export function QuestionPage() {
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data) return <ErrorNote className="m-6" error={q.error} />;
-  const { question, unit, topic, resource, markScheme, examinerReport, attempts } = q.data;
+  const { question, unit, topic, resource, markScheme, examinerReport, sourcePages, attempts } = q.data;
   const official = question.source === "official";
   const generated = question.source === "ai_generated";
   if (resource?.booklet) return <BookletQuestion d={q.data} booklet={resource.booklet} />;
@@ -112,7 +112,12 @@ export function QuestionPage() {
       )}
 
       {resource ? (
-        <PdfView fileId={resource.fileId} pageStart={question.pageStart} pageEnd={question.pageEnd} height="70vh" label={official ? "Official question paper" : "Your uploaded paper"} />
+        <>
+          <PdfView fileId={resource.fileId} pageStart={question.pageStart} pageEnd={question.pageEnd} height="70vh" label={official ? "Official question paper" : "Your uploaded paper"} />
+          {sourcePages && (
+            <PdfView className="mt-3" fileId={resource.fileId} pageStart={sourcePages.start} pageEnd={sourcePages.end} height="70vh" label="Source booklet" />
+          )}
+        </>
       ) : (
         <Card className="mb-4" actions={generated ? <AiLabel model={question.generationModel} what="AI-generated question" /> : undefined}>
           {generated && <p className="mb-3 text-xs text-slate-500">Written by AI in the style of the unit's exam. It is not an official Pearson question.</p>}

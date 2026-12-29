@@ -3,6 +3,7 @@ import type { Db } from "../db/client";
 import { attempts, files, inkStrokes, learningSessions, questions, resources, units, workspaceDocuments, workspacePages } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
+import { getUnit } from "@shared/curriculum";
 import { PAGE_SIZES } from "@shared/ink";
 import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
@@ -31,7 +32,7 @@ async function pagesOf(storage: FileStorage, fileId: string) {
 
 type PaperQuestion = typeof questions.$inferSelect;
 
-/** True when a question is printed, or answered in the answer book, on a page. */
+/** True when a question, its answer book or its source is on a page. */
 function questionsCover(q: PaperQuestion, page: number): boolean {
   return (
     (q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
@@ -39,7 +40,7 @@ function questionsCover(q: PaperQuestion, page: number): boolean {
   );
 }
 
-/** The question printed on a page of a paper: its answer-book pages first, then its question pages. */
+/** The question printed on a page of a paper: its answer-book or source pages first, then its question pages. */
 function questionOnPage(paperQuestions: PaperQuestion[], page: number) {
   return (
     paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart)) ??
@@ -163,12 +164,14 @@ export async function createQuestionSetDocument(
       }
       if (q.answerPageStart != null) {
         // Decision Mathematics: the answers go in the printed answer book, which has the diagrams and tables to work on.
+        // English Literature: the pages are the source booklet with the poem, so the answer still needs a page.
+        const sources = getUnit(q.unitId)?.assessment.sourceBooklet;
         const last = Math.min(q.answerPageEnd ?? q.answerPageStart, info.length);
         for (let p = q.answerPageStart; p <= last; p++) {
           const pi = info[p - 1];
-          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} answer book p.${p}`, width: pi.width, height: pi.height });
+          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} ${sources ? "source booklet" : "answer book"} p.${p}`, width: pi.width, height: pi.height });
         }
-        continue;
+        if (!sources) continue;
       }
     } else {
       pagePlan.push({ id: newId(), kind: "question", questionId: q.id, label: q.title.slice(0, 80), width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height });

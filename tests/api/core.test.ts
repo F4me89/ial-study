@@ -34,7 +34,7 @@ describe.skipIf(LOCAL)("auth", () => {
 describe("curriculum", () => {
   it("lists the subjects with the right units", async () => {
     const { body } = await t.req<any>("GET", "/api/curriculum");
-    expect(body.subjects.map((s: any) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology", "chemistry", "physics"]);
+    expect(body.subjects.map((s: any) => s.id)).toEqual(["mathematics", "further-mathematics", "history", "business", "biology", "chemistry", "physics", "english-literature"]);
     const maths = body.subjects[0].units.map((u: any) => u.shortCode);
     expect(maths).toEqual(["P1", "P2", "P3", "P4", "S1", "M1"]);
     const fm = body.subjects[1].units;

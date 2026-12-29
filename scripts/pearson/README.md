@@ -30,6 +30,16 @@ python3 $S/collect.py records.json Chemistry          # the subject's name in Pe
 python3 $S/add_subject.py path/to/ial-learning-platform/src/shared/pearson/catalogue.json final.json sittings.json text topics.json $S/fixes.json
 ```
 
+English Literature has essay questions with no right-margin marks, so `essays.py` reads its papers, mark
+schemes and reports, and matches topics by the title of the text or poem. `run_parse.py` and `er.py` call
+it. Run it once more on its own, and pass its result to `add_subject.py` as a last argument:
+
+```sh
+python3 $S/essays.py parsed.json text essays.json
+```
+
+One paper (Unit 4, June 2019) is a scan with no text. Its questions were typed by hand.
+
 `fetch_text.py` keeps only the extracted text in the scratch folder, for indexing, and deletes each
 PDF after reading it. Do not commit that folder.
 

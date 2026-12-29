@@ -192,7 +192,7 @@ export function PaperPage() {
                 <>
                   <p className="mt-4 text-xs text-slate-500">
                     {plural(questions.length, "question")}, {plural(totalMarks, "mark")}
-                    {unit?.assessment?.marks && totalMarks !== unit.assessment.marks ? ` (the paper should total ${unit.assessment.marks}: check for missing or misread questions)` : ""}.
+                    {unit?.assessment?.marks && (unit.assessment.choice ? totalMarks < unit.assessment.marks : totalMarks !== unit.assessment.marks) ? ` (the paper should total ${unit.assessment.marks}: check for missing or misread questions)` : ""}.
                   </p>
                   <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
                     {questions.map((x) => (
@@ -204,7 +204,7 @@ export function PaperPage() {
                             {x.marks} · p{x.pageStart}
                             {x.pageEnd !== x.pageStart ? `–${x.pageEnd}` : ""}
                             {x.msPageStart ? ` · MS p${x.msPageStart}` : ""}
-                            {x.answerPageStart ? ` · answer book p${x.answerPageStart}` : ""}
+                            {x.answerPageStart ? ` · ${unit?.assessment?.sourceBooklet ? "source booklet" : "answer book"} p${x.answerPageStart}` : ""}
                           </span>
                         </Link>
                       </li>

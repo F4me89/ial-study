@@ -4,6 +4,7 @@ import { attempts, markings, questions, resources, topics, tutorConversations, t
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
+import { getUnit } from "@shared/curriculum";
 import { buildTutorSystemPrompt, renderTurnContext } from "./prompts/tutor";
 import { isSystemRoleUnsupported, isThinkingHistoryError, type AiService, type ApiMessage, type ApiResponse, type CacheControl, type ContentBlock } from "./service";
 import { focusDigest, profileDigest } from "../services/profile";
@@ -156,6 +157,10 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
         if (f) {
           const pages = await extractPdfPages(f.data, q.pageStart, q.pageEnd ?? q.pageStart);
           if (pages) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pages.toString("base64") }, title: `Question ${q.questionNumber ?? ""} pages` });
+          if (q.answerPageStart != null && getUnit(q.unitId)?.assessment.sourceBooklet) {
+            const source = await extractPdfPages(f.data, q.answerPageStart, q.answerPageEnd ?? q.answerPageStart);
+            if (source) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: source.toString("base64") }, title: `Source booklet for question ${q.questionNumber ?? ""}` });
+          }
         }
       }
     }

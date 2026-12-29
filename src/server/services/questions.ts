@@ -6,6 +6,7 @@ import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
 import { optionKeys } from "./topicTree";
 import type { QuestionSource } from "@shared/constants";
+import { getUnit } from "@shared/curriculum";
 import { madBookletFromKey, madBookletName } from "@shared/madasmaths";
 
 export type QuestionRow = typeof questions.$inferSelect;
@@ -41,14 +42,17 @@ const attemptCount = sql<number>`(select count(*) from attempts a where a.questi
 /**
  * Leaves out questions that belong only to options the student did not choose. A question's options
  * come from its topics (a question can cover two set texts), or from the paper code (WHI01/1D) when
- * it has no topic. Needs units, topics and resources joined.
+ * it has no topic. A question whose main topic belongs to no option, such as an essay that compares
+ * two novels, goes by its other topics. Needs units, topics and resources joined.
  */
 function inChosenOption(db: Db): SQL | undefined {
   const hidden = optionKeys(db, "hidden");
   if (!hidden.length) return undefined;
   const list = sql.join(hidden.map((k) => sql`${k}`), sql`, `);
-  return sql`(coalesce(${questions.unitId} || '|' || coalesce(${topics.optionCode}, substr(${resources.paperCode}, length(${questions.unitId}) + 2)), '') not in (${list})
-    or exists (select 1 from json_each(${questions.extraTopicIds}) j join ${topics} x on x.id = j.value where x.option_code is not null and ${questions.unitId} || '|' || x.option_code not in (${list})))`;
+  const ofOption = (not: SQL) => sql`exists (select 1 from json_each(${questions.extraTopicIds}) j join ${topics} x on x.id = j.value where x.option_code is not null ${not})`;
+  return sql`((coalesce(${questions.unitId} || '|' || coalesce(${topics.optionCode}, substr(${resources.paperCode}, length(${questions.unitId}) + 2)), '') not in (${list})
+      and (${topics.optionCode} is not null or not ${ofOption(sql``)}))
+    or ${ofOption(sql`and ${questions.unitId} || '|' || x.option_code not in (${list})`)})`;
 }
 
 /** Questions filed under any of these topics, as their main topic or as one of the others they cover. */
@@ -183,6 +187,8 @@ export function getQuestion(db: Db, id: string) {
     resource: resource
       ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey?.startsWith("pearson:")), booklet: bookletNameOf(resource.catalogueKey) }
       : null,
+    /** Pages of the source booklet at the back of the paper, for example the poem the question is about. */
+    sourcePages: q.answerPageStart != null && getUnit(q.unitId)?.assessment.sourceBooklet ? { start: q.answerPageStart, end: q.answerPageEnd ?? q.answerPageStart } : null,
     /** Where a booklet question is answered: its booklet's workspace. */
     documentId: q.layout && q.resourceId ? (db.select({ id: workspaceDocuments.id }).from(workspaceDocuments).where(and(eq(workspaceDocuments.resourceId, q.resourceId), eq(workspaceDocuments.kind, "booklet"))).get()?.id ?? null) : null,
     markScheme: ms ? { id: ms.id, title: ms.title, fileId: ms.fileId, pageStart: q.msPageStart, pageEnd: q.msPageEnd } : null,

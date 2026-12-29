@@ -48,6 +48,17 @@ const ADDED: Record<string, Added> = {
     // Unit prefixes.
     noTopic: ["ial-wph11-01-oct19.pdf Q1"],
   },
+  "english-literature": {
+    units: [
+      ["WET01", 120, 50],
+      ["WET02", 120, 50],
+      ["WET03", 120, 50],
+      ["WET04", 120, 50],
+    ],
+    papers: 67,
+    locked: 8,
+    questions: 921,
+  },
 };
 
 describe.each(Object.keys(ADDED))("%s", (id) => {
@@ -76,7 +87,10 @@ describe.each(Object.keys(ADDED))("%s", (id) => {
 
   it("has questions for most topics that the papers can test", () => {
     const used = new Set(sittings.flatMap((s) => s.questions.flatMap((q) => [q.topic, ...(q.extra ?? [])])));
-    const leaves = subject.units.flatMap((u) => flattenUnitTopics(u)).filter((t) => t.kind === "subtopic");
+    const all = subject.units.flatMap((u) => flattenUnitTopics(u));
+    const parents = new Set(all.map((t) => t.parentId));
+    // Essay skills belong to every essay, so no question is filed under them.
+    const leaves = all.filter((t) => !parents.has(t.id) && !/:S\./.test(t.id));
     expect(leaves.filter((t) => used.has(t.id)).length / leaves.length).toBeGreaterThan(0.85);
   });
 });
@@ -84,6 +98,42 @@ describe.each(Object.keys(ADDED))("%s", (id) => {
 it.each(["chemistry", "physics"])("%s papers add up to the marks on the front page", (id) => {
   const units = new Map(getSubject(id)!.units.map((u) => [u.id, u.assessment.marks]));
   for (const s of CATALOGUE.sittings.filter((s) => units.has(s.unit))) expect(s.questions.reduce((a, q) => a + q.marks, 0), s.qp.file).toBe(units.get(s.unit));
+});
+
+it("has the prescribed texts of English Literature, with the numbers to choose", () => {
+  const units = getSubject("english-literature")!.units;
+  expect(units.map((u) => u.optionGroups!.map((g) => [g.label, g.pick, u.options!.filter((o) => o.group === g.code).length]))).toEqual([
+    [["Prose text", 1, 5]],
+    [
+      ["Pre-1900 play", 1, 5],
+      ["Post-1900 play", 1, 5],
+    ],
+    [["Prose text", 2, 12]],
+    [
+      ["Play by Shakespeare", 1, 4],
+      ["Poetry movement", 1, 3],
+    ],
+  ]);
+  // A choice is stored in one short field.
+  for (const u of units) expect(u.options!.map((o) => o.code).sort((a, b) => b.length - a.length).slice(0, 2).join().length).toBeLessThan(40);
+  const themes = [...new Set(units[2].options!.map((o) => o.heading))];
+  expect(themes).toEqual(["Growing Up", "Colonisation and After", "Science and Society", "Women and Society"]);
+});
+
+it("files each English Literature question under its section, its text or its poem", () => {
+  const of = (unit: string) => CATALOGUE.sittings.filter((s) => s.unit === unit).flatMap((s) => s.questions.map((q) => ({ where: `${s.qp.file} Q${q.n}`, n: Number(q.n), topics: [q.topic!, ...(q.extra ?? [])].map((t) => t.split(":")[1]), q })));
+  const text = (code: string) => code.split(".")[0];
+  for (const x of of("WET01")) expect(x.topics.every((c) => (x.n <= 2 ? c.startsWith("A.") : /^(BR|KR|LP|PH|WT)\./.test(c))) && new Set(x.topics.map(text)).size === 1, x.where).toBe(true);
+  for (const x of of("WET02")) expect(x.topics.every((c) => (x.n <= 10 ? /^(DF|OT|RV|SC|TN)\./ : /^(RS|SN|DS|TG|WG)\./).test(c)) && new Set(x.topics.map(text)).size === 1, x.where).toBe(true);
+  for (const x of of("WET04")) expect(x.topics.every((c) => (x.n <= 8 ? /^(HA|KL|MM|TS)\./ : /^(MP|RO|VI)\./).test(c)) && new Set(x.topics.map(text)).size === 1, x.where).toBe(true);
+  for (const x of of("WET03")) {
+    if (x.n === 1) expect(x.topics, x.where).toEqual(["A.1", "A.2", "A.3"]);
+    // An essay on two novels of a theme is filed under comparing, and under the three texts of the theme.
+    else expect(x.topics.map(text).sort(), x.where).toEqual([["CP", "GE", "MK", "S"], ["HD", "LL", "PI", "S"], ["FR", "HT", "NL", "S"], ["BE", "MD", "S", "WH"]][Math.floor(x.n / 2) - 1]);
+  }
+  // The poem of each poetry question is in the source booklet, except in the one paper published without it.
+  const missing = [...of("WET03").filter((x) => x.n === 1), ...of("WET04").filter((x) => x.n >= 9)].filter((x) => !x.q.as).map((x) => x.where);
+  expect(missing).toEqual([9, 10, 11, 12, 13, 14].map((n) => `WET04_01_que_20190626.pdf Q${n}`));
 });
 
 it("has every specification point of Physics, 1 to 171, and all 16 core practicals", () => {

@@ -1,5 +1,6 @@
 import json, sys, os, collections
 sys.path.insert(0, os.path.dirname(__file__))
+from essays import ESSAY_UNITS, essay_questions, essay_scheme, source_pages
 from parse import pages_of, parse_qp, parse_ms
 sittings = json.load(open(sys.argv[1])); textdir = sys.argv[2]
 stats = collections.Counter(); problems = []
@@ -12,7 +13,13 @@ for s in sittings:
     if not os.path.exists(pq):
         stats["qp text missing"] += 1; continue
     pages = pages_of(pq)
-    qs, info = parse_qp(pages)
+    if s["unit"].startswith(ESSAY_UNITS):
+        qs, info = essay_questions(s["unit"], pages), {"paperTotals": []}
+        for n, (first, last) in source_pages(s["unit"], pages, qs).items():
+            q = next(q for q in qs if q["n"] == n)
+            q["as"], q["ae"] = first, last
+    else:
+        qs, info = parse_qp(pages)
     meta = json.load(open(os.path.join(textdir, qp["file"] + ".json")))
     tag = f'{s["unit"]}{s["option"] or ""}{s["variant"]} {s["series"]} {s["year"]}'
     if not qs:
@@ -34,7 +41,7 @@ for s in sittings:
     rec = {"key": s, "qp": qs, "pages": meta["pages"]}
     if ms and not ms["locked"] and os.path.exists(os.path.join(textdir, ms["file"] + ".txt")):
         mp = pages_of(os.path.join(textdir, ms["file"] + ".txt"))
-        ranges, minfo = parse_ms(mp, nums)
+        ranges, minfo = (essay_scheme(mp, nums), {}) if s["unit"].startswith(ESSAY_UNITS) else parse_ms(mp, nums)
         rec["ms"] = ranges
         if len(ranges) == len(nums):
             stats["ms all"] += 1

@@ -1,5 +1,7 @@
 # Finds the pages of each examiner report that discuss each question.
 import json, re, sys, os, collections
+sys.path.insert(0, os.path.dirname(__file__))
+from essays import ESSAY_UNITS, essay_report
 
 HEAD = re.compile(r"^\s{0,10}(?:Question|Qu\.?|Q)\s*\.?\s*(\d{1,2})(?:\s*\(?[a-z]{1,4}\)?)?(?:\s*\(?[ivx]{1,4}\)?)?\s*[.:)]?(?:\s|$)", re.I)
 BARE = re.compile(r"^\s{0,6}(\d{1,2})\s*\(?[a-h]\)\s*(?:\(?[ivx]{1,4}\)?)?\s*$")
@@ -61,6 +63,9 @@ def main():
             stats["placeholder"] += 1
             continue
         found = er_pages(pages)
+        if rec["key"]["unit"].startswith(ESSAY_UNITS):
+            pairs = essay_report(pages, [q["n"] for q in rec["qp"]])
+            found = {**{int(n): p for n, p in pairs.items()}, **({} if pairs else found)}
         hit = 0
         for q in rec["qp"]:
             n = int(re.match(r"\d+", q["n"]).group(0))

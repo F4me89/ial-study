@@ -5,12 +5,13 @@ import { business } from "./business";
 import { biology } from "./biology";
 import { chemistry } from "./chemistry";
 import { physics } from "./physics";
+import { englishLiterature } from "./english-literature";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
 export * from "./options";
 
-export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics];
+export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics, englishLiterature];
 
 export const ALL_UNITS: UnitDef[] = SUBJECTS.flatMap((s) => s.units);
 
@@ -65,7 +66,7 @@ function flattenTopicList(
       code: t.code,
       title: t.title,
       summary: t.summary ?? null,
-      points: [],
+      points: t.points ?? [],
       formulas: [],
       themes: [],
       depth,

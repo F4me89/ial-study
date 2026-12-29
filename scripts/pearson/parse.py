@@ -1,7 +1,7 @@
 # Parses pdftotext -layout output of Pearson IAL question papers and mark schemes.
 import re, json
 
-TOTAL_RE = re.compile(r"\(\s*Total\s+(?:for\s+Question\s+(\d{1,2})\s*(?:=|is|:)?\s*)?(\d{1,3})\s*marks?\s*\)", re.I)
+TOTAL_RE = re.compile(r"\(\s*Total\s+(?:for\s+Question\s+(\d{1,2})\s*(?:=|–|is|:)?\s*)?(\d{1,3})\s*marks?\s*\)", re.I)
 PAPER_RE = re.compile(r"TOTAL\s+FOR\s+(PAPER|SECTION\s+[A-Z])\s*(?:=|IS|:)?\s*(\d{1,3})\s*MARKS", re.I)
 MARK_END_RE = re.compile(r"(?:^|\s{3,})\((\d{1,2})\)\s*$")
 FOOTER_RE = re.compile(r"^\s*(\*?P\d{4,6}[A-Z0-9]*\*?\s+Turn over|\*?P\d{4,6}[A-Z]{0,2}\d*\*?|Turn over|\d{1,2}|BLANK PAGE|DO NOT WRITE IN THIS AREA|Question \d+ continued|\(Total for Question.*|TOTAL FOR .*|_+|[.\s]+|©.*Pearson.*|.*Pearson Education Ltd.*)\s*$", re.I)

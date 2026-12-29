@@ -13,9 +13,12 @@ def crowded(s, q):
 
 
 def main():
-    """add_subject.py catalogue.json final.json sittings.json textdir topics.json fixes.json"""
+    """add_subject.py catalogue.json final.json sittings.json textdir topics.json fixes.json [essays.json]"""
     path, final, sittings, textdir, topics, fixes = sys.argv[1:7]
     cat, final, sittings, topics, fixes = (json.load(open(p)) for p in (path, final, sittings, topics, fixes))
+    if len(sys.argv) > 7:
+        # Topics from essays.py. A correction made by hand still wins.
+        fixes = {**json.load(open(sys.argv[7])), **fixes}
     rows, locked, stats = rows_for(final, sittings, textdir)
     units = {s["unit"] for s in sittings}
     tdocs = tag.build_index({u: topics[u] for u in units})

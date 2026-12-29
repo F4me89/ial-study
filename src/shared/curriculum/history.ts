@@ -34,6 +34,7 @@ export const HistoryUnit1: UnitDef = {
     paperCode: "WHI01/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Two 25-mark essays from a choice of four. The essays test understanding of the period in depth (AO1) and the evaluation of historical interpretations (AO3).",
     series: HISTORY_SERIES,
@@ -62,6 +63,7 @@ export const HistoryUnit2: UnitDef = {
     paperCode: "WHI02/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory two-part question (10 and 15 marks) on two sources in a source booklet (AO2). Section B: one 25-mark essay from a choice of three (AO1).",
     series: HISTORY_SERIES,
@@ -90,6 +92,7 @@ export const HistoryUnit3: UnitDef = {
     paperCode: "WHI03/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory 25-mark essay analysing and evaluating two sources from a source booklet (AO2). Section B: one 25-mark essay from a choice of two, on the significance of historical explanations across the period (AO1).",
     series: HISTORY_SERIES,
@@ -118,6 +121,7 @@ export const HistoryUnit4: UnitDef = {
     paperCode: "WHI04/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory 25-mark question evaluating two contrasting extracts from a source booklet (AO1 and AO3). Section B: one 25-mark essay from a choice of two (AO1).",
     series: HISTORY_SERIES,
