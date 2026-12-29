@@ -1,6 +1,30 @@
-# Progress: overnight improvements
+# Progress
 
-All six phases are done. The work is on the branch `overnight-improvements`. Nothing is on `main`, so your iPad still has the old version.
+## Built-in flashcards
+
+### What is there
+- 2,826 flashcards, for every topic of all 26 units. They cost nothing and work offline.
+- They are in the daily review, in each topic's Flashcards tab and in the list on the Flashcards page. They carry the label "Built in".
+- Each subject brings in up to 20 new cards a day. Your own cards come first, then topics you have started, then the unit with the nearest exam.
+- History shows the cards for the option you chose. Choose it under Topics, "Units and exam dates".
+
+### What happens to your own work
+- Your own cards and your review history stay as they are. If you already had a card with the same question, yours stays and the built-in one is left out.
+- You can edit, suspend or delete a built-in card. An update never brings a deleted card back and never overwrites one you edited.
+
+### Decisions
+- The cards are written from the cheat sheets in this app, which I had checked against the specifications, mark schemes and examiner reports.
+- They live in `src/shared/cards`, one text file per unit. After a change, run `npx tsx scripts/cards/build.ts`. A test fails if you forget.
+- No database change was needed.
+- Reviews of one unit or a whole subject now start with cards that are due. New cards come after them.
+- Fixed on the way: the buttons Again, Hard, Good and Easy showed a long timestamp. They now show "1 min" or "7 d".
+
+### What I could not check
+- No teacher has checked the cards. If one disagrees with your teacher or textbook, edit or suspend it, and tell me.
+
+## Overnight improvements
+
+All six phases are done and merged into `main`.
 
 ## Read this first
 

@@ -25,6 +25,9 @@ test("every topic comes with flashcards, ready to review", async ({ page }) => {
   await expect(page.getByText(`${cards.length} cards left`)).toBeVisible();
   await page.getByRole("button", { name: /Show answer/ }).click();
   await expect(card.locator(".katex").first()).toBeVisible();
+  // The buttons say how long it takes until the card comes back.
+  await expect(page.getByRole("button", { name: /^Again/ })).toContainText(/Again1 min/);
+  await expect(page.getByRole("button", { name: /^Easy/ })).toContainText(/Easy\d+ d/);
   await page.getByRole("button", { name: /^Easy/ }).click();
   await expect(page.getByText(`${cards.length - 1} cards left`)).toBeVisible();
 });
@@ -99,7 +102,10 @@ test("a review opened again shows the cards as they are now, not as they were", 
   };
   const leave = () => page.getByRole("link", { name: "Flashcards", exact: true }).first().click();
   // New cards of one's own come first. Without one, the review starts with a built-in card.
-  const onlyBuiltIn = () => expect(page.getByText("Built in", { exact: true })).toBeVisible();
+  const onlyBuiltIn = async () => {
+    await expect(page.getByRole("button", { name: /Show answer/ })).toBeVisible();
+    await expect(page.getByText("Built in", { exact: true })).toBeVisible();
+  };
 
   await openReview();
   await expect(page.getByText("What does the Poisson parameter equal?")).toBeVisible();
@@ -212,5 +218,5 @@ test("the whole flashcard flow by touch: create, edit, rate, requeue, suspend, r
   await api(page, "DELETE", `/api/flashcards/${cards.find((c: any) => /conjugate/.test(c.front)).id}`);
   await page.getByRole("button", { name: /Show answer/ }).tap();
   await page.getByRole("button", { name: /^Good/ }).tap();
-  await expect(page.getByText("Nothing to review here")).toBeVisible();
+  await expect(card.getByText("Find the modulus of 3 + 4i.")).toBeVisible();
 });

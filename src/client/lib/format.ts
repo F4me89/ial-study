@@ -62,7 +62,7 @@ export function relative(d: string | number | Date | null | undefined, now = Dat
   return fmtDate(t);
 }
 
-/** Time until a future date: "in 10 minutes", "in 3 days". */
+/** Time until a future date, in short: "10 min", "3 d". */
 export function until(d: string | number | Date, now = Date.now()): string {
   const diff = new Date(d).getTime() - now;
   const min = Math.round(diff / 60_000);

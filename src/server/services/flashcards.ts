@@ -212,12 +212,12 @@ function fromFsrs(c: Card) {
 
 export const RATINGS = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy } as const;
 
-/** Next due time for each possible answer, shown on the rating buttons. */
+/** How long until the card comes back for each possible answer, in milliseconds. Shown on the rating buttons. */
 export function previewIntervals(db: Db, card: CardRow, now = new Date()) {
   const preview = scheduler(db).repeat(toFsrs(card), now);
-  const out: Record<string, string> = {};
+  const out: Record<string, number> = {};
   for (const [name, grade] of Object.entries(RATINGS)) {
-    out[name] = preview[grade as Grade].card.due.toISOString();
+    out[name] = preview[grade as Grade].card.due.getTime() - now.getTime();
   }
   return out;
 }
