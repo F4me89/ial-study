@@ -345,7 +345,7 @@ It works best in stable markets, with many years of data, used along with market
 
 Actual quarter 3 sales were 50. That is 14.5 above the trend, because of the season.
 
-Sources: Pearson IAL Business specification Issue 1, 3.3.3 point 1. Mark schemes and examiner reports WBS13 June 2021 Q2, October 2022 Q1, January 2025 Q1.
+Sources: Pearson IAL Business specification Issue 1, 3.3.3 point 1. Mark schemes and examiner reports WBS13 October 2022 Q1, January 2024 Q1, January 2025 Q1.
 
 ## Investment appraisal [3.3.2]
 

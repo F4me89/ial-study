@@ -85,6 +85,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Business Unit 1 (WBS11) | done, 18 sheets |
 | Business Unit 2 (WBS12) | done, 20 sheets |
 | Business Unit 3 (WBS13) | done, 19 sheets |
+| Business Unit 4 (WBS14) | done, 16 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
@@ -118,6 +119,8 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 - A question that tests two topics counts in both.
 - Topic tags: 10 questions per unit were checked by reading them. Many tags were wrong, so all 3,788 were worked out again from the text of the papers and mark schemes, and 1,910 changed. In the maths sample the main topic is now right for 106 of 116 questions, up from 84. History is right for about 8 of 10.
 - While writing the Biology Unit 6 sheets, all 62 of its questions were read again and 33 tags were fixed. Statistics questions now sit under "Analysis". Animal behaviour questions no longer sit under "Observing animal cells".
+- While writing the Business Unit 3 and 4 sheets, every question was read again. Question 1 has four or five parts on different topics but had at most three tags, so 30 questions got new tags. Each part can now be found from its own topic.
+- One Business Unit 3 question (June 2021 Q2, Jamie's Italian) is about cash-flow forecasting, which is a Unit 2 topic. It stays under "Quantitative sales forecasting" because Unit 3 has nothing closer.
 - Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
 
 ## Problems
