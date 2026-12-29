@@ -146,6 +146,10 @@ summary {
   margin-top: 1.1em;
   break-after: avoid;
 }
+/* capitals would turn the letter a into A, which is a different letter in maths */
+.cheat-sheet h3 .katex {
+  text-transform: none;
+}
 .cheat-sheet > :first-child {
   margin-top: 0;
 }
