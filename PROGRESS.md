@@ -1,5 +1,31 @@
 # Progress
 
+## Six more subjects
+
+On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) lists what is missing.
+
+### What is there
+- Chemistry, Physics, English Literature, German, French and Geography. Each has its units and topics from Pearson's specification, past papers with mark schemes, flashcards, practice, timed papers and progress.
+- 418 papers, 5,574 questions and 3,591 flashcards are new. The app now has 11 subjects.
+- **You choose the subjects you see** in Settings, under Subjects. At first you see the five you had. Hiding a subject deletes nothing.
+- **You choose your set texts and options** on the Topics page, under "Units and exam dates". Nothing is chosen for you.
+- Each subject has one file with its name, colour and marking rules (`src/shared/subjects`) and one with its topics (`src/shared/curriculum`).
+
+### What is not there
+- English Language, because you asked for English Literature only.
+- The text of the cheat sheets for the new subjects. The tab shows the points of the specification until then.
+- Speaking and listening in German and French, and the pre-release material for Geography Unit 4.
+- Links to topical questions on other sites. I could not open those sites to check them.
+
+### Fix: the "Check and mark it" button
+- **What happened.** Handwriting that you hand in waits to be read. The page took "waiting" for "being read". It hid the button that starts the reading, and nothing ever started it.
+- **What changed.** "Check and mark it" now opens the question and starts reading your writing. You check what it read, and then the marking runs. If a reading stopped halfway, you can start it again.
+
+### What I could not check
+- The real AI was never used. Reading and marking were tested with a stand-in.
+- No teacher has checked the new flashcards or the topic of each question.
+- I had no real iPad or Apple Pencil.
+
 ## Fix: "Cannot reach the server" while working
 
 - **What happened.** iPadOS can cut the app's connection to its own storage while the app stays open. After that every save failed until a restart, and the tutor said "Cannot reach the server".

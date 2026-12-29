@@ -2,7 +2,7 @@
   "name": "ial-learning-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "Personal learning platform for Pearson Edexcel International A Level History, Business, Mathematics and Further Mathematics.",
+  "description": "Personal learning platform for Pearson Edexcel International Advanced Levels in 11 subjects.",
   "type": "module",
   "engines": {
     "node": ">=22.5"
