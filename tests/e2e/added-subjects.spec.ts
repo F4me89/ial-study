@@ -10,13 +10,15 @@ interface Added {
   unit: string;
   topic: string;
   point: string | RegExp;
+  /** The title of the topic's cheat sheet. */
+  sheet?: string;
   minutes: number;
   /** The set texts or options to pick in each unit: the list's label and the choice. */
   options?: [string, string][];
 }
 
 const ADDED: Added[] = [
-  { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", minutes: 105 },
+  { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", sheet: "Buffers", minutes: 105 },
   { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", minutes: 90 },
   {
     name: "English Literature",
@@ -86,11 +88,17 @@ for (const s of ADDED) {
       await expect(dialog).toHaveCount(0);
     }
 
-    // Topics and the topic page. There is no cheat sheet yet, so its place shows the specification.
+    // Topics and the topic page: the cheat sheet, with the specification's own points one tap away.
     await page.goto("/topics");
     for (const u of s.units) await expect(page.getByText(u, { exact: true }).first()).toBeVisible();
     await page.goto(`/topics/${encodeURIComponent(s.topic)}`);
     await expect(page.getByRole("tab", { name: "Cheat sheet" })).toHaveAttribute("aria-selected", "true");
+    if (s.sheet) {
+      await expect(page.getByRole("heading", { name: s.sheet, exact: true })).toBeVisible();
+      await expect(page.locator(".cheat-sheet")).toBeVisible();
+      expect(await page.locator(".cheat-sheet").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await page.getByRole("button", { name: /^Specification points/ }).click();
+    }
     await expect(page.getByText(s.point).first()).toBeVisible();
 
     // Flashcards.
