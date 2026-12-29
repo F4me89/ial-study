@@ -14,10 +14,10 @@ const MONTHS = "January|May|June|October|November";
 function references(sources: string, unitId: string) {
   const out: { unit: string; month: string; year: number; questions: string[] }[] = [];
   let unit = unitId;
-  const re = new RegExp(`\\b(W[A-Z]{2}\\d{2})\\b|\\b(${MONTHS}) (\\d{4})((?:,? (?:and )?Q\\d+)*)`, "g");
+  const re = new RegExp(`\\b(W[A-Z]{2}\\d{2})\\b|\\b(${MONTHS}) (\\d{4})((?:,? (?:and )?Q\\d+(?:\\([a-z]\\))?)*)`, "g");
   for (const m of sources.matchAll(re)) {
     if (m[1]) unit = m[1];
-    else out.push({ unit, month: m[2], year: Number(m[3]), questions: [...m[4].matchAll(/Q(\d+)/g)].map((q) => q[1]) });
+    else out.push({ unit, month: m[2], year: Number(m[3]), questions: [...m[4].matchAll(/Q(\d+(?:\([a-z]\))?)/g)].map((q) => q[1]) });
   }
   return out;
 }
