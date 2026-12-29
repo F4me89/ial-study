@@ -94,6 +94,7 @@ Branch: `overnight-improvements`. Nothing here is on `main`, so nothing here is 
 | Further Maths D1 (WDM11) | done, 12 sheets |
 | History Unit 1 (WHI01), all four options | done, 16 sheets |
 | History Unit 2 (WHI02), all four options | done, 16 sheets |
+| History Unit 3 (WHI03), all four options | done, 20 sheets |
 
 ### Extra fixes
 - Superscripts and subscripts were drawn at full size everywhere, so x² looked like x2. Two parts of the app used different versions of the maths library. Fixed.
