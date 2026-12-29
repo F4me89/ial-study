@@ -4,12 +4,13 @@ import { history } from "./history";
 import { business } from "./business";
 import { biology } from "./biology";
 import { chemistry } from "./chemistry";
+import { physics } from "./physics";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
 export * from "./options";
 
-export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry];
+export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics];
 
 export const ALL_UNITS: UnitDef[] = SUBJECTS.flatMap((s) => s.units);
 

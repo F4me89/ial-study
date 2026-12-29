@@ -15,6 +15,7 @@ interface Added {
 
 const ADDED: Added[] = [
   { name: "Chemistry", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WCH14", topic: "WCH14:14.17", point: "What a buffer solution is.", minutes: 105 },
+  { name: "Physics", units: ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"], unit: "WPH12", topic: "WPH12:2.4.75", point: "The principles, and calculating potential differences and resistances.", minutes: 90 },
 ];
 
 for (const s of ADDED) {
@@ -76,7 +77,10 @@ for (const s of ADDED) {
     await pen.stroke(wave(box.x + 70, box.y + 200));
     await expectStrokes(surface, 1);
     await page.getByRole("button", { name: "Finish paper" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /^Submit \d+ answers? and finish$/ }).click();
+    // Several questions can share the first page. Then the app asks which of them the writing answers.
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox").first().check();
+    await dialog.getByRole("button", { name: /^Submit \d+ answers? and finish$/ }).click();
     await expect(page.getByText("Submitted under exam conditions, with no help from the tutor.")).toBeVisible({ timeout: 30_000 });
 
     // Progress and home speak about this subject only.

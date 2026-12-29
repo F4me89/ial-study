@@ -16,3 +16,9 @@ topics and paper details come from Pearson's current specifications, paraphrased
 
 - Specification: Issue 1 (September 2017).
 - 116 papers, 1,768 questions. Two papers have no public mark scheme and six have no examiner report.
+
+## Physics
+
+- Specification: Issue 3, with the prefixes addendum of October 2025.
+- 113 papers, 1,600 questions. All have a public mark scheme. Seven have no examiner report. The published mark scheme of Unit 5, October 2020, leaves out questions 1 to 8.
+- One question has no topic: Unit 1, October 2019, question 1 is about unit prefixes, which no topic covers.

@@ -1,4 +1,5 @@
 import { api, expect, test } from "./helpers";
+import { SUBJECTS } from "../../src/shared/curriculum";
 
 test("every section of the app opens", async ({ page }) => {
   const pages: [string, string | RegExp][] = [
@@ -41,20 +42,22 @@ test("each applied unit is its own unit with its own topics", async ({ page }) =
   }
 });
 
-test("every unit and a topic in each opens without errors", async ({ page }) => {
-  const cur = await api(page, "GET", "/api/curriculum");
-  const units = cur.subjects.flatMap((s: any) => s.units);
-  expect(units).toHaveLength(26);
-  for (const u of units) {
-    await page.goto(`/units/${u.id}`);
-    await expect(page.locator("h2").first()).toContainText(u.shortCode);
-    const detail = await api(page, "GET", `/api/units/${u.id}`);
-    const topic = detail.topics.find((t: any) => t.depth > 0) ?? detail.topics[0];
-    await page.goto(`/topics/${encodeURIComponent(topic.id)}`);
-    await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText("Page not found")).toHaveCount(0);
-  }
-});
+for (const subject of SUBJECTS) {
+  test(`every unit of ${subject.name}, and a topic in each, opens without errors`, async ({ page }) => {
+    const { subjects } = await api(page, "GET", "/api/curriculum");
+    const units = subjects.find((s: any) => s.id === subject.id).units;
+    expect(units.map((u: any) => u.id)).toEqual(subject.units.map((u) => u.id));
+    for (const u of units) {
+      await page.goto(`/units/${u.id}`);
+      await expect(page.locator("h2").first()).toContainText(u.shortCode);
+      const detail = await api(page, "GET", `/api/units/${u.id}`);
+      const topic = detail.topics.find((t: any) => t.depth > 0) ?? detail.topics[0];
+      await page.goto(`/topics/${encodeURIComponent(topic.id)}`);
+      await expect(page.locator("h1").first()).toBeVisible();
+      await expect(page.getByText("Page not found")).toHaveCount(0);
+    }
+  });
+}
 
 test("the menu has five items, with settings behind the gear", async ({ page }) => {
   await page.goto("/");

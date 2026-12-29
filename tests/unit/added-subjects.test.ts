@@ -15,6 +15,8 @@ interface Added {
   papers: number;
   locked: number;
   questions: number;
+  /** Questions about something that no topic of the specification covers. */
+  noTopic?: string[];
 }
 
 const ADDED: Record<string, Added> = {
@@ -30,6 +32,21 @@ const ADDED: Record<string, Added> = {
     papers: 116,
     locked: 36,
     questions: 1768,
+  },
+  physics: {
+    units: [
+      ["WPH11", 90, 80],
+      ["WPH12", 90, 80],
+      ["WPH13", 80, 50],
+      ["WPH14", 105, 90],
+      ["WPH15", 105, 90],
+      ["WPH16", 80, 50],
+    ],
+    papers: 113,
+    locked: 36,
+    questions: 1600,
+    // Unit prefixes.
+    noTopic: ["ial-wph11-01-oct19.pdf Q1"],
   },
 };
 
@@ -52,7 +69,9 @@ describe.each(Object.keys(ADDED))("%s", (id) => {
     expect(sittings.length).toBe(added.papers);
     expect(CATALOGUE.locked.filter((s) => ids.includes(s.unit)).length).toBe(added.locked);
     expect(sittings.reduce((a, s) => a + s.questions.length, 0)).toBe(added.questions);
-    for (const s of sittings) for (const q of s.questions) expect(q.topic, `${s.qp.file} Q${q.n}`).toMatch(new RegExp(`^${s.unit}:`));
+    const questions = sittings.flatMap((s) => s.questions.map((q) => ({ where: `${s.qp.file} Q${q.n}`, unit: s.unit, topic: q.topic })));
+    expect(questions.filter((q) => !q.topic).map((q) => q.where)).toEqual(added.noTopic ?? []);
+    for (const q of questions) if (q.topic) expect(q.topic, q.where).toMatch(new RegExp(`^${q.unit}:`));
   });
 
   it("has questions for most topics that the papers can test", () => {
@@ -62,9 +81,23 @@ describe.each(Object.keys(ADDED))("%s", (id) => {
   });
 });
 
-it("Chemistry papers add up to the marks on the front page", () => {
-  for (const s of CATALOGUE.sittings.filter((s) => s.unit.startsWith("WCH"))) {
-    const marks = getSubject("chemistry")!.units.find((u) => u.id === s.unit)!.assessment.marks;
-    expect(s.questions.reduce((a, q) => a + q.marks, 0), s.qp.file).toBe(marks);
-  }
+it.each(["chemistry", "physics"])("%s papers add up to the marks on the front page", (id) => {
+  const units = new Map(getSubject(id)!.units.map((u) => [u.id, u.assessment.marks]));
+  for (const s of CATALOGUE.sittings.filter((s) => units.has(s.unit))) expect(s.questions.reduce((a, q) => a + q.marks, 0), s.qp.file).toBe(units.get(s.unit));
+});
+
+it("has every specification point of Physics, 1 to 171, and all 16 core practicals", () => {
+  const theory = getSubject("physics")!.units.filter((u) => u.kind === "physics").flatMap((u) => u.topics).flatMap((t) => t.subtopics.map((s) => ({ topic: t.code, ...s })));
+  expect(theory.map((s) => s.code.split(".").pop())).toEqual(Array.from({ length: 171 }, (_, i) => String(i + 1)));
+  for (const s of theory) expect(s.code.startsWith(`${s.topic}.`), s.code).toBe(true);
+  const numbers = (list: { title: string }[]) => list.flatMap((s) => /^Core practical (\d+)/.exec(s.title)?.[1] ?? []).map(Number);
+  expect(numbers(theory)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+});
+
+it("has every specification point of Chemistry in order, and all 16 core practicals", () => {
+  const theory = getSubject("chemistry")!.units.filter((u) => u.kind === "chemistry").flatMap((u) => u.topics);
+  expect(theory.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 1)));
+  for (const t of theory) t.subtopics.forEach((s, i) => expect(s.code).toBe(`${t.code}.${i + 1}`));
+  const practicals = getSubject("chemistry")!.units.filter((u) => u.kind === "practical").flatMap((u) => u.topics.find((t) => t.code === "CP")!.subtopics);
+  expect(new Set(practicals.map((s) => parseInt(s.code.split(".")[1]))).size).toBe(16);
 });

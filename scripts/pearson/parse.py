@@ -100,7 +100,7 @@ def build_run(pages, run, region_start):
             if any(starts_question(l, n) for l in rest):
                 start = ppage
             else:
-                start = ppage + 1
+                start = min(ppage + 1, page)
                 while start < page and not content_lines(pages[start - 1]):
                     start += 1
         qs.append({"n": str(n), "marks": marks, "start": start, "end": page})
