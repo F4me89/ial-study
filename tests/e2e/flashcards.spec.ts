@@ -1,6 +1,48 @@
+import type { Page } from "@playwright/test";
 import { api, expect, test } from "./helpers";
 
 test.use({ subject: "further-mathematics" });
+
+/** Puts the built-in cards of a topic aside, so a review of it holds only the cards the test makes. */
+async function withoutBuiltIn(page: Page, topicId: string) {
+  const { cards } = await api(page, "GET", `/api/flashcards?topicId=${topicId}&source=built_in&limit=100`);
+  expect(cards.length).toBeGreaterThan(0);
+  for (const c of cards) await api(page, "PATCH", `/api/flashcards/${c.id}`, { suspended: true });
+}
+
+test("every topic comes with flashcards, ready to review", async ({ page }) => {
+  await page.goto("/flashcards");
+  await expect(page.getByText(/^\d+ new cards to learn today$/)).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText(/^\d+ new cards to learn$/)).toBeVisible();
+
+  await page.goto(`/topics/${encodeURIComponent("WFM03:1.1")}`);
+  await page.getByRole("tab", { name: /^Flashcards/ }).click();
+  await page.getByRole("link", { name: "Review this topic" }).click();
+  await expect(page.getByText("Built in", { exact: true })).toBeVisible();
+  const card = page.getByRole("region", { name: "Card" });
+  const { cards } = await api(page, "GET", "/api/flashcards?topicId=WFM03:1.1");
+  await expect(page.getByText(`${cards.length} cards left`)).toBeVisible();
+  await page.getByRole("button", { name: /Show answer/ }).click();
+  await expect(card.locator(".katex").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Easy/ }).click();
+  await expect(page.getByText(`${cards.length - 1} cards left`)).toBeVisible();
+});
+
+test.describe("in History", () => {
+  test.use({ subject: "history" });
+  test("cards appear once the option is chosen", async ({ page }) => {
+    const { unit } = await api(page, "GET", "/api/units/WHI02");
+    await page.goto("/flashcards");
+    const notice = page.getByText(/^Built-in cards for .* appear once you/);
+    await expect(notice).toContainText("Unit 2");
+    await api(page, "PATCH", "/api/units/WHI02", { selectedOption: "1B" });
+    await page.reload();
+    await expect(notice).not.toContainText("Unit 2");
+    await expect(page.getByText(/^\d+ new cards to learn today$/)).toBeVisible();
+    await api(page, "PATCH", "/api/units/WHI02", { selectedOption: unit.selectedOption });
+  });
+});
 
 test("create a card, refuse a duplicate, then review it", async ({ page }) => {
   await page.goto("/flashcards");
@@ -21,11 +63,12 @@ test("create a card, refuse a duplicate, then review it", async ({ page }) => {
   await expect(dialog.getByText("A card with the same or a very similar front already exists in this unit")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
-  const list = await api(page, "GET", "/api/flashcards?unitId=WME02");
-  const cards = list.cards ?? list.items ?? list;
+  const { cards } = await api(page, "GET", "/api/flashcards?unitId=WME02&source=manual");
   expect(cards.filter((c: any) => /work-energy/.test(c.front))).toHaveLength(1);
 
-  await page.goto("/flashcards/review?kind=unit&unitIds=WME02");
+  await withoutBuiltIn(page, "WME02:3.1");
+  await api(page, "PATCH", `/api/flashcards/${cards.find((c: any) => /work-energy/.test(c.front)).id}`, { topicId: "WME02:3.1" });
+  await page.goto("/flashcards/review?kind=topic&topicIds=WME02:3.1");
   await expect(page.getByText("State the work-energy principle")).toBeVisible();
   await page.getByRole("button", { name: /Show answer/ }).click();
   await expect(page.getByText("Work done by the resultant force equals the change in kinetic energy.")).toBeVisible();
@@ -55,27 +98,29 @@ test("a review opened again shows the cards as they are now, not as they were", 
     await page.waitForURL(/\/flashcards\/review/);
   };
   const leave = () => page.getByRole("link", { name: "Flashcards", exact: true }).first().click();
+  // New cards of one's own come first. Without one, the review starts with a built-in card.
+  const onlyBuiltIn = () => expect(page.getByText("Built in", { exact: true })).toBeVisible();
 
   await openReview();
   await expect(page.getByText("What does the Poisson parameter equal?")).toBeVisible();
   await page.getByRole("button", { name: /Show answer/ }).tap();
   await page.getByRole("button", { name: /^Easy/ }).tap();
-  await expect(page.getByRole("heading", { name: "Review finished" })).toBeVisible();
+  await onlyBuiltIn();
 
   // Rated Easy, the card is not due for days. It must not come back.
   await leave();
   await openReview();
-  await expect(page.getByText("Nothing to review here")).toBeVisible();
+  await onlyBuiltIn();
   await expect(page.getByText("What does the Poisson parameter equal?")).toHaveCount(0);
 
-  // A card made after the empty review shows up in the next one.
+  // A card made after that review shows up in the next one.
   await leave();
   await add("When can a binomial be approximated by a Poisson?", "When n is large and p is small.");
   await openReview();
   await expect(page.getByText("When can a binomial be approximated by a Poisson?")).toBeVisible();
 
   // Edited, suspended and deleted cards.
-  const { cards } = await api(page, "GET", "/api/flashcards?unitId=WST02");
+  const { cards } = await api(page, "GET", "/api/flashcards?unitId=WST02&source=manual");
   const second = cards.find((c: any) => /binomial/.test(c.front));
   await leave();
   await api(page, "PATCH", `/api/flashcards/${second.id}`, { front: "State when a Poisson can replace a binomial." });
@@ -84,7 +129,7 @@ test("a review opened again shows the cards as they are now, not as they were", 
   await leave();
   await api(page, "PATCH", `/api/flashcards/${second.id}`, { suspended: true });
   await openReview();
-  await expect(page.getByText("Nothing to review here")).toBeVisible();
+  await onlyBuiltIn();
   await leave();
   await api(page, "PATCH", `/api/flashcards/${second.id}`, { suspended: false });
   await openReview();
@@ -92,28 +137,39 @@ test("a review opened again shows the cards as they are now, not as they were", 
   await leave();
   await api(page, "DELETE", `/api/flashcards/${second.id}`);
   await openReview();
-  await expect(page.getByText("Nothing to review here")).toBeVisible();
+  await onlyBuiltIn();
 });
 
 test("the whole flashcard flow by touch: create, edit, rate, requeue, suspend, resume and delete", async ({ page, errors }) => {
   errors.allow(/404/);
+  const topic = "WFM01:1.4";
+  await withoutBuiltIn(page, topic);
   await page.goto("/flashcards");
   const card = page.getByRole("region", { name: "Card" });
   const create = async (front: string, back: string) => {
     await page.getByRole("button", { name: "New card", exact: true }).tap();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Unit").selectOption("WFM01");
+    await dialog.getByLabel("Topic").selectOption(topic);
     await dialog.getByLabel("Front").fill(front);
     await dialog.getByLabel("Back").fill(back);
     await dialog.getByRole("button", { name: "Save" }).tap();
     await expect(dialog).toHaveCount(0);
   };
+  const openReview = async () => {
+    await page.getByRole("button", { name: /^Other ways to review/ }).tap();
+    await page.getByRole("button", { name: /^By topic/ }).tap();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Unit").selectOption("WFM01");
+    await dialog.getByLabel("Topic").selectOption(topic);
+    await dialog.getByRole("button", { name: /^Start/ }).tap();
+    await page.waitForURL(/\/flashcards\/review/);
+  };
   await create("What is the modulus of 3 + 4i?", "5");
   await create("What is the conjugate of 2 - i?", "2 + i");
   await expect(page.getByText("What is the conjugate of 2 - i?")).toBeVisible();
 
-  await page.getByRole("button", { name: "Start review" }).tap();
-  await page.waitForURL(/\/flashcards\/review/);
+  await openReview();
   await expect(card.getByText("What is the modulus of 3 + 4i?")).toBeVisible();
 
   // Edited during the review: the change shows at once.
@@ -148,12 +204,11 @@ test("the whole flashcard flow by touch: create, edit, rate, requeue, suspend, r
   await expect(row.getByText("suspended")).toBeVisible();
   await row.getByRole("button", { name: "Resume" }).tap();
   await expect(row.getByText("suspended")).toHaveCount(0);
-  await page.getByRole("button", { name: "Start review" }).tap();
-  await page.waitForURL(/\/flashcards\/review/);
+  await openReview();
   await expect(card.getByText("What is the conjugate of 2 - i?")).toBeVisible();
 
   // Deleted on another screen while the review is open: rating it moves on instead of getting stuck.
-  const { cards } = await api(page, "GET", "/api/flashcards?unitId=WFM01");
+  const { cards } = await api(page, "GET", "/api/flashcards?unitId=WFM01&source=manual");
   await api(page, "DELETE", `/api/flashcards/${cards.find((c: any) => /conjugate/.test(c.front)).id}`);
   await page.getByRole("button", { name: /Show answer/ }).tap();
   await page.getByRole("button", { name: /^Good/ }).tap();

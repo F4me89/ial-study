@@ -370,12 +370,18 @@ export function buildQueue(db: Db, opts: QueueOptions): CardRow[] {
     case "unit":
     case "subject":
     case "all": {
-      // Review everything in scope, most overdue first, then cards not yet due.
+      // Review everything in scope: cards due, most overdue first, then new cards with the student's
+      // own before the built-in ones, then cards not yet due.
+      const at = now.getTime();
       return db
         .select()
         .from(flashcards)
         .where(base)
-        .orderBy(sql`case when ${flashcards.due} <= ${now.getTime()} then 0 else 1 end`, asc(flashcards.due))
+        .orderBy(
+          sql`case when ${flashcards.due} > ${at} then 2 when ${flashcards.state} = ${State.New} then 1 else 0 end`,
+          sql`${flashcards.state} = ${State.New} and ${flashcards.source} = 'built_in'`,
+          asc(flashcards.due),
+        )
         .limit(limit)
         .all();
     }

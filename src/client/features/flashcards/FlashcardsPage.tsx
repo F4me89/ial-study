@@ -84,11 +84,11 @@ export function FlashcardsPage() {
       <div className="mb-4 space-y-3">
         <Disclosure title="Other ways to review" hint="By unit, by topic, hard ones">
           <div className="grid gap-2 sm:grid-cols-2">
-            <Mode icon={<Layers className="size-5" />} title="By unit" text="Every card in one unit, most overdue first." onClick={() => setScoped("unit")} />
+            <Mode icon={<Layers className="size-5" />} title="By unit" text="The cards in one unit, most overdue first, up to 100 at a time." onClick={() => setScoped("unit")} />
             <Mode icon={<Brain className="size-5" />} title="By topic" text="Every card in one topic and its subtopics." onClick={() => setScoped("topic")} />
             <Mode icon={<Flame className="size-5" />} title="Difficult cards" text="Cards you often forget or rate as hard." onClick={() => review({ kind: "difficult" })} />
             <Mode icon={<Undo2 className="size-5" />} title="Recently forgotten" text="Cards you forgot in the last 7 days." onClick={() => review({ kind: "recent_failed" })} />
-            <Mode icon={<Play className="size-5" />} title="Everything" text={`Every card in ${subject?.name ?? "this subject"}, most overdue first.`} onClick={() => review({ kind: "subject" })} />
+            <Mode icon={<Play className="size-5" />} title="Everything" text={`All of ${subject?.name ?? "this subject"}, most overdue first, up to 100 cards at a time.`} onClick={() => review({ kind: "subject" })} />
           </div>
         </Disclosure>
         <Disclosure title="Make cards for me" hint={mathsUnits ? "From your notes or from formulas" : "From your notes"}>
