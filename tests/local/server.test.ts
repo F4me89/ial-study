@@ -4,6 +4,7 @@ import path from "node:path";
 import { startLocalServer } from "../../src/local/server";
 import { memoryKv, memoryPersistence } from "../../src/local/memory";
 import { readBackup } from "../../src/local/backup";
+import { TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
 
 const fontLoader = () => readFile(path.resolve("assets/fonts/DejaVuSans.ttf"));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
@@ -206,6 +207,47 @@ describe("iPad-only server", () => {
     expect(text).toContain("event: delta");
     expect(text).toContain("event: done");
     server.close();
+  });
+});
+
+describe("a backup with a set of questions by topic", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds the marks and not the site's PDFs, which download again on the other device", async () => {
+    const NAME = "physics-5-thermal-energy-set-2";
+    const set = topicalSet(NAME);
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(String(url));
+      const pdf = await topicalStandIn(String(url));
+      return pdf ? new Response(new Uint8Array(pdf), { headers: { "content-type": "application/pdf" } }) : new Response("", { status: 404 });
+    });
+    const get = async (server: Awaited<ReturnType<typeof startLocalServer>>) => (await (await call(server, "GET", `/api/booklet?file=${NAME}`)).json()) as any;
+
+    const server = await startLocalServer({ persistence: memoryPersistence(), kv: memoryKv(), fontLoader, catalogue: false });
+    expect((await call(server, "POST", "/api/booklet/download", { file: NAME })).status).toBe(200);
+    expect(asked.sort()).toEqual([set.paper, set.scheme].map((p) => TOPICAL_BASE + p.path).sort());
+    const opened = await get(server);
+    const answer = { questionId: opened.questions[1].id, pageIds: [], imageFileIds: [], selfMark: "right" };
+    expect((await call(server, "POST", `/api/documents/${opened.documentId}/answers`, answer)).status).toBe(200);
+    const bytes = new Uint8Array(await (await server.exportBackup()).blob.arrayBuffer());
+    server.close();
+    expect(readBackup(bytes).files).toEqual([]);
+    for (const p of [set.paper, set.scheme]) expect(Buffer.from(bytes).includes((await topicalStandIn(TOPICAL_BASE + p.path))!.subarray(0, 400))).toBe(false);
+
+    const other = memoryPersistence();
+    const fresh = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader, catalogue: false });
+    await fresh.restoreBackup(bytes);
+    fresh.close();
+    const restored = await startLocalServer({ persistence: other, kv: memoryKv(), fontLoader, catalogue: false });
+    const before = await get(restored);
+    expect(before).toMatchObject({ stored: false, documentId: opened.documentId });
+    expect(before.questions[1].latest).toMatchObject({ selfMark: "right" });
+    asked.length = 0;
+    expect((await call(restored, "POST", "/api/booklet/download", { file: NAME })).status).toBe(200);
+    expect(asked).toHaveLength(2);
+    expect(await get(restored)).toMatchObject({ stored: true, ready: true, changed: false });
+    restored.close();
   });
 });
 
