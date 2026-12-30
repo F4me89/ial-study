@@ -1,6 +1,6 @@
 # Where each question and each answer is printed. Writes positions, marks and (for matching only) text.
 import json,re,sys,os,collections,itertools
-S=sys.argv[1]; sys.path.insert(0,S)
+S=sys.argv[1]; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lib import lines
 from ocrlib import page_words,ocr_lines
 import numpy as np

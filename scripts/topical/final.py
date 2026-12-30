@@ -1,5 +1,6 @@
 # The settled index: marks, parts and answers for every question.
-import sys; S=sys.argv[1]; sys.path.insert(0,S); sys.argv=["x",S]
+import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+S=sys.argv[1]; sys.argv=["x",S]
 from index import *
 import pickle
 # (question paper, question): marks printed beside the parts and the mark scheme agree, the printed total does not

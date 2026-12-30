@@ -43,11 +43,12 @@ You work in one subject at a time. The button at the top of the screen changes i
 - **Home.** What to continue, how many cards are due and one suggested topic. "Plan a study session" opens the session planner.
 - **Topics.** Units, topics and specification points. Each topic has three tabs: Cheat sheet, Questions and Flashcards.
 - **Cheat sheets.** 944 one-page sheets cover every specification point of all 11 subjects. They are files in the app (`src/shared/sheets/`), so opening one costs nothing and works offline. Each one names its sources at the bottom. Claude wrote them from Pearson's specifications, mark schemes and examiner reports. Pearson did not check them.
-- **Questions on a topic.** Official Pearson questions come first, with the mark scheme for each, sorted by newest year or most marks. AI questions sit below in their own section. "Save topic for offline" keeps the papers and mark schemes on the device.
+- **Questions on a topic.** Topical sets come first where there are any. Then come the official Pearson questions with the mark scheme for each, sorted by newest year or most marks. AI questions sit below in their own section. "Save topic for offline" keeps the papers and mark schemes on the device.
 - **Lessons.** Full lessons and worked examples written by Claude and labelled as AI-generated.
 - **Question bank.** About 9,400 official questions from Pearson's past papers, each filed under a specification topic and linked to its mark scheme pages, plus questions written by Claude and your own. Filter by subject, unit, topic, source, your results, difficulty, year, exam series and paper code.
 - **Past papers.** Pearson's past papers, mark schemes and examiner reports for every unit are built in: 1,113 papers from 2016 to 2025. Each PDF downloads from Pearson the first time you open it and then stays on the device. "Save for offline" downloads a unit's papers in one go. You can also upload your own documents, find the questions in them with Claude, or add questions by hand. Sit a paper as untimed practice, practice with the tutor, a timed examination or an independent examination. You can submit one question at a time while the paper stays open. "Finish paper" locks it, and "Reopen" unlocks it.
 - **MadAsMaths booklets.** Maths and further maths topics have practice booklets by Dr Trifon Madas from madasmaths.com. A booklet downloads the first time you open it. Write under each question with the printed answers covered, then mark it yourself against the booklet's solution, or have Claude mark it. The booklets print no marks, so Claude decides the total and says so.
+- **Topical question sets.** Physics, Chemistry and Biology have 124 sets of Edexcel past paper questions by topic, from physicsandmathstutor.com. A set downloads the first time you open it, both the questions and the mark scheme. Write under each question, then mark it yourself against its part of the mark scheme, or have Claude mark it out of the printed marks. [NOTES.md](NOTES.md) says what the sets cover.
 - **Writing workspace.** Write on the paper's own pages with pen and highlighter, or type an answer when you submit. There is an eraser, an area clear, undo and redo, zoom, and extra lined, squared or blank answer pages. Every stroke is saved as you write. Download the result as a PDF, or submit answers for marking.
 - **Marking.** Claude first reads your handwriting. The app always shows you what it read, next to your writing, and marks only what you confirm. "Re-mark" asks a stronger model to mark the answer again and keeps the first result. Your original handwriting is never changed. Marking follows the subject's rules: M, A and B marks with follow-through in Mathematics, levels and assessment objectives in History and English Literature, the four assessment objectives in Business, one mark per point in the sciences, marks per point with levels for long answers in Geography, and Pearson's grids for content and language in German and French. Feedback has ten parts and states how confident the marking is.
 - **Tutor.** Open it from any page. It sees what you are working on, your latest attempt and marking, recent mistakes on the topic, a learning profile built from your records, and summaries of earlier conversations on the same topic. In timed and independent examinations it gives no hints unless you ask for one.
@@ -72,6 +73,8 @@ The app's code contains no Pearson papers, mark schemes or examiner reports. It 
 Pearson keeps the newest papers (the 2026 series) and four October 2019 papers behind a login for teachers. The app lists them as locked. If your school gives you a copy, upload it on the Past papers page. You can upload any other document you have too. Tick "This is an official Pearson document" only for genuine Pearson documents.
 
 MadAsMaths booklets work the same way. The code holds their addresses on madasmaths.com and none of their content. The site allows downloads for personal use and no redistribution, so each booklet goes from the site to your device, and backups leave it out.
+
+So do the topical sets from Physics & Maths Tutor. The code holds their addresses, page positions, marks and topic codes (`src/shared/topical/topical.json`) and none of the questions. The site's terms allow downloads to your own device for personal use and forbid passing the files on.
 
 ## Requirements
 
@@ -188,9 +191,11 @@ npm run db:generate  # after changing src/server/db/schema.ts
 
 The iPad-only version runs the same server routes inside the page. `src/local/router.ts` answers the page's `/api/` requests in place of Fastify, `src/local/sqlite.ts` runs SQLite through sql.js, and the database and files are kept in IndexedDB. The build flag `VITE_LOCAL=1` switches the client to it. `.github/workflows/ipad-pages.yml` builds it and publishes it on GitHub Pages.
 
-The end-to-end tests start their own server on port 4310 with an empty, temporary database and AI switched off. They write with a simulated pen, through Chromium's pen input, including pressure. Pearson's PDFs are replaced by generated stand-ins with the same page counts (`tests/fixtures/pearsonStandIns.mjs`), so the tests never depend on Pearson's website.
+The end-to-end tests start their own server on port 4310 with an empty, temporary database and AI switched off. They write with a simulated pen, through Chromium's pen input, including pressure. Pearson's PDFs are replaced by generated stand-ins with the same page counts (`tests/fixtures/pearsonStandIns.mjs`), so the tests never depend on Pearson's website. The topical sets have stand-ins too (`tests/fixtures/topical.mjs`).
 
 The Pearson catalogue is built by the scripts in `scripts/pearson/`. Its README lists the steps. After rebuilding it, the app updates the papers and questions on its next start, keeps your work, and adds questions only to papers that have none.
+
+The index of the topical sets is built by the scripts in `scripts/topical/`. Its README lists the steps.
 
 ```
 src/shared     curriculum data, shared types, mastery rules
@@ -211,7 +216,8 @@ drizzle        database migrations
 - M3 and S3 are not in the app. Neither are the speaking and listening parts of German and French.
 - The built-in questions were found and filed by a script, not by a person. Topics were matched automatically: if one looks wrong, change it with Edit on the question. A few questions have no examiner report pages or D1 answer book pages linked. Eight older papers have no text layer, so their questions are not indexed: index them with Claude from the paper's page, or add them by hand.
 - The questions in MadAsMaths booklets are found by a script when a booklet opens. It was checked against 110 of the 146 linked booklets. A few questions print their answer in a way the app cannot cover, and a few have no printed answer.
-- Pearson or MadAsMaths can move or remove a file. The app then says it could not download it, and you can upload your own copy.
+- The questions in the topical sets were found and matched to topics by a script, with doubtful ones settled by hand. A teacher has not checked them. The sets overlap, and some questions come from older specifications.
+- Pearson, MadAsMaths or Physics & Maths Tutor can move or remove a file. The app then says it could not download it, and you can upload your own copy.
 - There is one account. The app is meant for one person on their own server.
 
 ## Sources

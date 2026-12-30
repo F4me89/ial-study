@@ -1,7 +1,8 @@
 // Page count, page sizes and SHA-256 of each PDF, as pdf.js sees them.
+// node pages.mjs WORK 0 1 WORK/pages.json, or in parts: node pages.mjs WORK PART OF OUT
 import fs from "node:fs"; import crypto from "node:crypto"; import { createRequire } from "node:module";
 const [S, part, of, out] = process.argv.slice(2);
-const require = createRequire("/home/user/ial-study/package.json");
+const require = createRequire(import.meta.url);
 const pdfjs = await import(require.resolve("pdfjs-dist/legacy/build/pdf.mjs"));
 const K = JSON.parse(fs.readFileSync(`${S}/pmtkeep.json`, "utf8")).filter((_, i) => i % of == part);
 const res = {};

@@ -84,6 +84,9 @@ test("when one of the two PDFs does not arrive, the student is told which one an
   const input = page.getByLabel("The question paper and the mark scheme");
   await input.setInputFiles({ name: "other.pdf", mimeType: "application/pdf", buffer: (await topicalStandIn(TOPICAL_BASE + topicalSet("physics-4-momentum-set-2").paper.path))! });
   await expect(page.getByRole("alert")).toContainText("That PDF has 9 pages.");
+  // A new try to download says how that went, not what was wrong with the upload.
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("alert")).toContainText("did not return");
   // Both at once, in any order and under any name.
   await input.setInputFiles([
     { name: "download (1).pdf", mimeType: "application/pdf", buffer: await pdf("scheme") },

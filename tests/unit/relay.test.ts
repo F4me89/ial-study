@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import relay from "../../relay/src/index.js";
 import catalogue from "../../src/shared/pearson/catalogue.json";
 import { MAD_BOOKLETS, madBookletUrl } from "@shared/madasmaths";
-import { viaRelay } from "../../src/server/services/storage";
+import { PMT_HOST } from "@shared/topical/sets";
+import { relayFetcher, viaRelay } from "../../src/server/services/storage";
 
 const APP = "https://f4me89.github.io";
 const PAPER = "/content/dam/pdf/International-Advanced-Level/Biology/2018/Exam-materials/wbi11-01-que-20251011.pdf";
@@ -59,5 +60,26 @@ describe("Pearson relay", () => {
       expect((await ask(p)).status, p).toBe(404);
     expect((await ask(viaRelay("", madBookletUrl(MAD_BOOKLETS[0]!)), { origin: "https://example.com" })).status).toBe(403);
     expect(upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe("downloads with a relay saved", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks the relay for Pearson and MadAsMaths, and Physics & Maths Tutor directly", async () => {
+    const upstream = vi.fn(async (_url: string) => new Response("%PDF-"));
+    vi.stubGlobal("fetch", upstream);
+    const download = relayFetcher(() => "https://r.workers.dev");
+    const asked = async (url: string) => {
+      upstream.mockClear();
+      expect((await download(url)).ok).toBe(true);
+      return upstream.mock.calls.map((c) => c[0]);
+    };
+    expect(await asked(`https://qualifications.pearson.com${PAPER}`)).toEqual([`https://r.workers.dev${PAPER}`]);
+    expect((await asked(madBookletUrl(MAD_BOOKLETS[0]!)))[0]).toMatch(/^https:\/\/r\.workers\.dev\/madasmaths\//);
+    // The relay does not know that site, and does not need to: the site lets the app read its files.
+    const set = `https://${PMT_HOST}/download/Physics/A-level/Example.pdf`;
+    expect(await asked(set)).toEqual([set]);
+    expect((await ask(new URL(set).pathname)).status).toBe(404);
   });
 });

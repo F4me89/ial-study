@@ -50,6 +50,8 @@ function Booklet({ file }: { file: string }) {
 
   const download = useMutation({
     mutationFn: () => api.post<BookletDetail>("/api/booklet/download", { file, topicId }),
+    // The message about an earlier upload would hide how this download went.
+    onMutate: () => upload.reset(),
     onSuccess: show,
     // One of a set's two PDFs may have arrived.
     onError: () => void detail.refetch(),

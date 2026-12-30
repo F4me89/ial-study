@@ -87,7 +87,7 @@ To make a backup:
 2. Tap **Make a backup file**, then **Save to Files**.
 3. In the share sheet, choose **Save to Files** and pick a folder in **iCloud Drive**. A file named like `IAL-Study-backup-2026-12-17.tar` is saved.
 
-The backup holds the whole database and every file you uploaded. It does not hold the API key, Pearson's papers or MadAsMaths booklets: the PDFs download again when you open them. What you wrote on them is in the backup.
+The backup holds the whole database and every file you uploaded. It does not hold the API key, Pearson's papers, MadAsMaths booklets or topical sets: the PDFs download again when you open them. What you wrote on them is in the backup.
 
 Home shows a reminder when you have work and no backup from the last seven days. Settings shows when the last backup was made.
 
@@ -118,6 +118,8 @@ The relay fetches only Pearson's public International A Level PDFs and MadAsMath
 
 Relays made before booklets were added fetch only Pearson papers. If yours is one, the app says so when you open a booklet. Update the relay in Cloudflare from the `relay` folder on GitHub. If your Cloudflare project is connected to that repository, it updates by itself.
 
+The topical question sets need no relay. Their site lets the app read its files.
+
 Without a relay, a paper that will not load shows **Upload the PDF**: open the paper on Pearson's website, save it to Files, then upload it once.
 
 ## Past papers and official questions
@@ -131,6 +133,25 @@ Pearson's past papers, mark schemes and examiner reports for every unit are buil
 - AI marking needs your API key. It marks against the official mark scheme pages for the question. **Examiner tips** sums up what the examiner report says about the question. That costs one request per question, the first time. It is AI feedback, not Pearson's marking.
 - The topics were matched by a script. If one looks wrong, tap **Edit** on the question and change it.
 - Pearson keeps the 2026 papers behind a teachers' login, so the app shows them as locked. If your school gives you a copy, upload it on the Papers page.
+
+## Topical question sets
+
+Physics, Chemistry and Biology topics have sets of Edexcel past paper questions by topic, from physicsandmathstutor.com. They are at the top of a topic's **Questions** tab, under **Topical questions**, and they open in the app. Units 3 and 6 have none.
+
+1. Tap a set. The questions and the mark scheme download the first time (0.1 to 8 MB). After that the set opens without internet.
+2. The questions on your topic come first, with their marks. Tap one to open the set there.
+3. Write under the question. If you need more room, tap the page button beside it.
+4. Tap **Mark** beside the question. **Show the mark scheme** puts its part of the mark scheme next to your working.
+   - **Mark it yourself:** choose right, partly right or wrong. This is free and works offline.
+   - **AI marks it:** the AI reads your writing, asks you if it is unsure of something, then marks it out of the printed marks. It costs a few cents of your API credit.
+5. **I tried it again** starts a new try and keeps the old one.
+
+Things to know:
+
+- The sets marked "2008 specification", "set 2" or "set 3" come from older papers. Some of those questions ask for things that your specification no longer has.
+- Some questions are in more than one set, or also in a Pearson paper.
+- If a download fails, the page says which PDF is missing. Open it on the site, save it to Files, then tap **Upload the PDFs**.
+- The sets are for personal use and may not be shared. The app contains none of them. It downloads your own copy to your iPad, and backups leave them out. **Remove the PDFs** on a set's page frees the space and keeps your work.
 
 ## MadAsMaths
 
@@ -156,7 +177,7 @@ Each unit page also links to the closest MadAsMaths practice papers. Those open 
 
 ## Storage space
 
-The app keeps the database, your uploaded PDFs, and the Pearson papers and MadAsMaths booklets you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
+The app keeps the database, your uploaded PDFs, and the papers, booklets and topical sets you have opened inside Safari's storage for the app. **Settings**, **This device** shows how much space it uses and how much Safari allows. Safari allows a large share of the iPad's free space, but if the iPad runs very low on space, iPadOS can still clear website data. Keep some space free and keep backups current.
 
 ## Limits of this version
 

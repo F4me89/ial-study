@@ -62,6 +62,14 @@ describe("links by topic", () => {
     }
   });
 
+  it("links to Physics & Maths Tutor only for what the app cannot open itself", () => {
+    const pmt = (unitId: string) => topicalLinks(unitId, "1").filter((l) => l.site === "Physics & Maths Tutor").map((l) => l.label);
+    for (const id of ["WBI11", "WBI12", "WBI14", "WBI15", "WCH11", "WCH12", "WCH14", "WCH15"]) expect(pmt(id), id).toEqual([]);
+    for (const n of [1, 2, 4, 5]) expect(pmt(`WPH1${n}`)).toEqual([`AQA and OCR questions for Unit ${n}`]);
+    expect(pmt("WBI13")).toEqual(["Biology Unit 3"]);
+    expect(pmt("WBI16")).toEqual(["Biology Unit 6"]);
+  });
+
   it("keeps the subjects apart", () => {
     for (const unitId of Object.keys(SECTIONED)) {
       const subject = { WBI: "biology", WCH: "chemistry", WPH: "physics", WGE: "geography", WHI: "history", WET: "english-literature" }[unitId.slice(0, 3)]!;

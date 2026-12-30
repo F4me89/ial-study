@@ -1,6 +1,6 @@
 # Matches each question to specification points, inside what its set covers.
 import sys,json,re,os,collections,pickle
-S=sys.argv[1]; R="/home/user/ial-study/scripts/pearson"; sys.path.insert(0,R)
+S=sys.argv[1]; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(HERE,"..","pearson"))
 import tag,retag
 T=json.load(open(S+"/topics.json")); UN=[u for u in T if u[:3] in("WCH","WPH","WBI")]
 D=tag.build_index({u:T[u] for u in UN})
@@ -41,7 +41,8 @@ def rank(q,z,inside=1.35):
     return sorted(((v*(inside if k in own else 1),k) for k,v in s.items() if k in wide and v>0),reverse=True)
 # Points whose cue words also turn up in other questions: they count only when the text also says this.
 NEEDS={"WCH11:5.3":r"geometric|cis|trans-|isomer|alkene","WCH12:10.21":r"molecular ion|fragment|ethan|propan|butan|pentan|alcohol|organic","WCH12:8.26":r"halogen|chlorine|bromine|iodine|iodide|halide|bromide","WCH12:8.20":r"titrat|titre|burette","WCH12:8.21":r"titrat|titre|burette","WCH12:8.23":r"titrat|titre|burette|standard solution","WCH12:10.18":r"alcohol|ethanol|propan|butan|aldehyde|ketone","WCH11:3.12":r"graphite|graphene|buckminster","WCH11:4.17":r"alkane|methane|ethane|propane|butane|petrol","WCH11:5.4":r"alkene|ethene|propene|butene"}
-FIXES=json.load(open(S+"/topicfixes.json")) if os.path.exists(S+"/topicfixes.json") else {}
+# Topics settled by reading the question.
+FIXES=json.load(open(os.path.join(HERE,"topic-fixes.json")))
 def kindof(q): return next(x for x in json.load(open(S+"/pmtkeep.json")) if x["n"]==q)
 KIND={x["n"]:re.search(r"/Set-(\w+)/",x["file"]).group(1) for x in json.load(open(S+"/pmtkeep.json"))}
 def choose(q,z):

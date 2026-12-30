@@ -2,7 +2,7 @@
 
   python3 -I build_index.py WORK OUT
 
-WORK holds what the other scripts made: files.json, pages.json, final.json, topics-chosen.json.
+WORK holds what the other scripts made: pmtkeep.json, pages.json, final.json, topics-chosen.json.
 Only addresses, sizes, checksums, positions, marks and topic codes are written. No text of a question."""
 import json, re, sys
 
@@ -33,7 +33,7 @@ def title_of(x, kind):
 
 def main(work, out):
     read = lambda n: json.load(open(f"{work}/{n}", encoding="utf-8"))
-    files = {x["n"]: x for x in read("files.json")}
+    files = {x["n"]: x for x in read("pmtkeep.json")}
     pages = read("pages.json")
     chosen = read("topics-chosen.json")
     kind_of = lambda n: re.search(r"/Set-(\w+)/", files[n]["file"]).group(1)

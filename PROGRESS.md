@@ -8,7 +8,8 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 - Chemistry, Physics, English Literature, German, French and Geography. Each has its units and topics from Pearson's specification, past papers with mark schemes, flashcards, practice, timed papers and progress.
 - 418 papers, 5,574 questions, 3,591 flashcards and 532 cheat sheets are new. The app now has 11 subjects.
 - **Cheat sheets** cover every specification point of the new subjects.
-- **Topical questions.** Topics link to questions sorted by topic on Save My Exams and Physics & Maths Tutor. All of Chemistry and Physics has links, and so do most of Geography and five English Literature texts. The links for Geography and English Literature lead to UK A level pages and say so.
+- **Topical questions in the app.** 124 sets from Physics & Maths Tutor open in the app, with 2,226 Edexcel past paper questions for Physics, Chemistry and Biology. They are at the top of a topic's Questions tab. You write under a question, look at its part of the mark scheme, and mark it yourself or have the AI mark it out of the printed marks. A set downloads the first time you open it. After that it works offline.
+- **Links to more topical questions.** All of Chemistry and Physics links to Save My Exams, and so do most of Geography and five English Literature texts. The links for Geography and English Literature lead to UK A level pages and say so.
 - **More links for the subjects you had.** Biology links to the page for each topic, Mathematics to the list for each unit, and Business to all four units. Three History options have links.
 - **You choose the subjects you see** in Settings, under Subjects. At first you see the five you had. Hiding a subject deletes nothing.
 - **You choose your set texts and options** on the Topics page, under "Units and exam dates". Nothing is chosen for you.
@@ -30,7 +31,8 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 ### What I could not check
 - The real AI was never used. Reading and marking were tested with a stand-in.
 - No teacher has checked the new cheat sheets, flashcards or the topic of each question.
-- The Maths Genie link. That site is blocked here. I opened the other 198 addresses on 30 December 2026, and each showed the right page.
+- The Maths Genie link. That site is blocked here. I opened the other 190 addresses on 30 December 2026, and each showed the right page.
+- The topical sets on a real iPad. The site lets an app read its files, also with the header Safari adds, so they need no relay.
 - I had no real iPad or Apple Pencil.
 
 ## Fix: "Cannot reach the server" while working
@@ -168,7 +170,7 @@ I tried both directions in a test browser. I made a notebook, answers and cards 
 - AI questions sit below, in their own section, labelled as AI.
 - "Save topic for offline" keeps the question papers and mark schemes of that topic on the device. Examiner reports are not saved.
 - When PDFs can't load because no relay is set up, the screen says so and links to the setup steps.
-- Each topic links to free topical questions on other sites. Nothing was copied from them.
+- Each topic links to free topical questions on other sites. Nothing was copied from them. The sets that open in the app came later: see "Six more subjects".
 - Topic tags were checked and improved. See "Topic tags" under Decisions.
 
 ### Phase 6: cheat sheets
@@ -252,7 +254,7 @@ I tried both directions in a test browser. I made a notebook, answers and cards 
 - 43 FP2 questions got corrected tags. The old tags put a fifth-roots question under separable equations, and had almost nothing under substitutions and series solutions.
 - 28 more questions got extra tags, so 15 more small specification points now have questions. Eight points still show none. All eight are core practicals in Biology Units 1, 4, 5 and 6 (1.3, 1.14, 5.14, 7.7, 7.8 and CP 3, 5 and 7). A search of the question papers found nothing on them. Some of the same practicals have questions under Unit 3.
 - Tables on a cheat sheet with up to three columns fit one column of the page. Wider tables run across the whole sheet.
-- Other sites are linked, not copied, because their terms could not be read from here.
+- Save My Exams is linked, not opened in the app, because its terms forbid downloads and copies. The sets of Physics & Maths Tutor open in the app, because its terms allow downloads to your own device for personal use. The app's code holds none of their questions.
 
 ## Problems
 - `~/.claude/usage.json` does not exist, so usage could not be checked before each phase.

@@ -1,5 +1,6 @@
 # Compares each question paper with its mark scheme.
-import sys; S=sys.argv[1]; sys.path.insert(0,S); only=sys.argv[2] if len(sys.argv)>2 else None; sys.argv=["x",S]
+import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+S=sys.argv[1]; only=sys.argv[2] if len(sys.argv)>2 else None; sys.argv=["x",S]
 from index import *
 import pickle
 from concurrent.futures import ProcessPoolExecutor
