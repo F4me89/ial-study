@@ -1,13 +1,14 @@
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { attempts, examinerTips, files, questions, resources, topics, units, workspaceDocuments, type QuestionPart } from "../db/schema";
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { expandTopicIds } from "./flashcards";
 import { optionKeys } from "./topicTree";
-import type { QuestionSource } from "@shared/constants";
+import { BOOKLET_SOURCES, type BookletSource, type QuestionSource } from "@shared/constants";
 import { getUnit } from "@shared/curriculum";
 import { madBookletFromKey, madBookletName } from "@shared/madasmaths";
+import { topicalNameFromKey } from "@shared/topical/sets";
 
 export type QuestionRow = typeof questions.$inferSelect;
 
@@ -35,6 +36,9 @@ export interface QuestionFilter {
   limit?: number;
   offset?: number;
 }
+
+/** Booklet questions are answered in their booklet, so they are left out of lists, practice sets and counts. */
+export const notInBooklet = notInArray(questions.source, [...BOOKLET_SOURCES]);
 
 const latestScore = sql<number | null>`(select a.score from attempts a where a.question_id = ${questions.id} and a.status = 'marked' order by a.submitted_at desc limit 1)`;
 const attemptCount = sql<number>`(select count(*) from attempts a where a.question_id = ${questions.id} and a.status in ('submitted', 'marked'))`;
@@ -77,8 +81,7 @@ export function listQuestions(db: Db, f: QuestionFilter) {
   if (f.topicId) {
     conds.push(onTopics(expandTopicIds(db, [f.topicId])));
   }
-  // Booklet questions are answered in their booklet, so they are listed only when asked for.
-  conds.push(f.source ? eq(questions.source, f.source) : ne(questions.source, "madasmaths"));
+  conds.push(f.source ? eq(questions.source, f.source) : notInBooklet);
   if (f.difficultyMin) conds.push(gte(questions.difficulty, f.difficultyMin));
   if (f.difficultyMax) conds.push(lte(questions.difficulty, f.difficultyMax));
   if (f.year) conds.push(eq(resources.year, f.year));
@@ -152,10 +155,12 @@ export function topicFiles(db: Db, topicId: string) {
   return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
 
-/** The name of the MadAsMaths booklet a stored document is, used in the address of its page. */
-export function bookletNameOf(catalogueKey: string | null | undefined): string | null {
+/** The booklet a stored document is: the site it comes from, and its name in the address of its page. */
+export function bookletOf(catalogueKey: string | null | undefined): { source: BookletSource; name: string } | null {
+  const set = topicalNameFromKey(catalogueKey);
+  if (set) return { source: "topical", name: set };
   const b = madBookletFromKey(catalogueKey);
-  return b ? madBookletName(b) : null;
+  return b ? { source: "madasmaths", name: madBookletName(b) } : null;
 }
 
 /** The examiner tips already written for a question, and whether its report has pages to write them from. */
@@ -186,7 +191,7 @@ export function getQuestion(db: Db, id: string) {
     unit: { id: unit.id, shortCode: unit.shortCode, name: unit.name, subjectId: unit.subjectId },
     topic: topic ? { id: topic.id, code: topic.code, title: topic.title } : null,
     resource: resource
-      ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey?.startsWith("pearson:")), booklet: bookletNameOf(resource.catalogueKey) }
+      ? { id: resource.id, title: resource.title, fileId: resource.fileId, year: resource.year, series: resource.series, paperCode: resource.paperCode, fromPearson: Boolean(resource.catalogueKey?.startsWith("pearson:")), booklet: bookletOf(resource.catalogueKey)?.name ?? null }
       : null,
     /** Pages to read beside the question, for example the poem it is about. */
     sourcePages: sources && q.answerPageStart != null ? { name: sources, start: q.answerPageStart, end: q.answerPageEnd ?? q.answerPageStart } : null,
@@ -312,7 +317,7 @@ export function pickQuestions(db: Db, opts: { unitIds: string[]; topicIds?: stri
         inChosenOption(db),
         inArray(questions.unitId, opts.unitIds),
         scope ? onTopics(scope) : undefined,
-        ne(questions.source, "madasmaths"),
+        notInBooklet,
         opts.sources?.length ? inArray(questions.source, opts.sources) : undefined,
         opts.onlyIncorrect ? sql`${latestScore} < 0.999` : undefined,
       ),

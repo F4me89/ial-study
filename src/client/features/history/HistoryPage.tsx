@@ -8,6 +8,7 @@ import { useScreenContext } from "../../lib/store";
 import { answerMark, fmtDate, fmtDateTime, fmtTime, plural } from "../../lib/format";
 import type { ActivityEvent, AttemptListItem, DocumentBundle, DocumentListItem, LearningSession } from "../../lib/types";
 import { LEARNING_MODE_LABELS, WORKSPACE_MODE_LABELS, type LearningMode, type WorkspaceMode } from "@shared/constants";
+import { BOOKLET_WORDS } from "../booklets/kinds";
 import { ProgressTabs } from "../progress/ProgressTabs";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
 import { Button, Card, EmptyState, ErrorNote, Field, Input, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
@@ -275,7 +276,7 @@ function Workspaces() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{d.title}</span>
                     <span className="block text-xs text-slate-500">
-                      {d.kind === "notebook" ? "Notebook" : d.kind === "booklet" ? `MadAsMaths booklet · ${plural(d.questionIds.length, "question")}` : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
+                      {d.kind === "notebook" ? "Notebook" : d.kind === "booklet" ? `${BOOKLET_WORDS[d.bookletSource ?? "madasmaths"].kind} · ${plural(d.questionIds.length, "question")}` : `${WORKSPACE_MODE_LABELS[d.mode as WorkspaceMode] ?? d.mode} · ${plural(d.questionIds.length, "question")}`} · last opened {fmtDateTime(d.lastOpenedAt)}
                     </span>
                   </span>
                   {d.kind !== "notebook" && <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{d.status === "in_progress" ? "In progress" : d.status === "submitted" ? "Finished" : "Marked"}</span>}

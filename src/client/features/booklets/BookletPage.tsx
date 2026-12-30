@@ -4,8 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ExternalLink, PenLine, Trash2, Upload } from "lucide-react";
 import { findQuestions } from "@shared/booklet";
-import { madBookletNamed, madBookletUrl, type MadBooklet } from "@shared/madasmaths";
-import { api, qs } from "../../lib/api";
+import { api, ApiError, qs } from "../../lib/api";
 import { plural } from "../../lib/format";
 import { LOCAL } from "../../lib/mode";
 import { readLayouts } from "../../lib/pdf";
@@ -14,39 +13,32 @@ import { useScreenContext } from "../../lib/store";
 import type { BookletDetail, BookletQuestionState } from "../../lib/types";
 import { SourceBadge, UnitTag } from "../../components/badges";
 import { Button, Card, ConfirmButton, ErrorNote, LinkButton, Notice, PageHeader, PageLoading, ProgressBar, Spinner } from "../../components/ui";
+import { BOOKLET_WORDS, bookletFile } from "./kinds";
 import { STANDING_CLASS, standing, standingText } from "./status";
 
 export function BookletPage() {
   const { name = "" } = useParams();
-  const b = madBookletNamed(name);
-  if (!b) {
-    return (
-      <div className="p-6">
-        <p className="text-sm">The app does not list a booklet at this address.</p>
-        <Link to="/topics" className="mt-3 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
-          Go to Topics
-        </Link>
-      </div>
-    );
-  }
-  return <Booklet key={b.file} b={b} />;
+  return <Booklet key={name} file={bookletFile(name)} />;
 }
 
 /** One booklet: downloads it, finds its questions, and shows how each one stands. */
-function Booklet({ b }: { b: MadBooklet }) {
+function Booklet({ file }: { file: string }) {
   const [search] = useSearchParams();
   const topicId = search.get("topic");
   const navigate = useNavigate();
   const qc = useQueryClient();
   const units = useUnitLookup();
-  const key = ["booklet", b.file];
-  const detail = useQuery({ queryKey: key, queryFn: () => api.get<BookletDetail>(`/api/booklet${qs({ file: b.file })}`) });
+  const key = ["booklet", file, topicId];
+  const detail = useQuery({ queryKey: key, queryFn: () => api.get<BookletDetail>(`/api/booklet${qs({ file, topicId })}`) });
   const d = detail.data;
-  useScreenContext({ screen: `MadAsMaths booklet: ${b.title}`, unitId: d?.unitId ?? null, topicId: d?.topicId ?? topicId });
+  const isSet = d?.source === "topical";
+  const words = BOOKLET_WORDS[d?.source ?? "madasmaths"];
+  useScreenContext({ screen: d ? `${words.kind}: ${d.title}` : "Booklet", unitId: d?.unitId ?? null, topicId: d?.topicId ?? topicId });
 
   const show = (next: BookletDetail) => {
     qc.setQueryData(key, next);
     void qc.invalidateQueries({ queryKey: ["booklets"] });
+    void qc.invalidateQueries({ queryKey: ["topical"] });
   };
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [removed, setRemoved] = useState(false);
@@ -56,25 +48,34 @@ function Booklet({ b }: { b: MadBooklet }) {
     return () => leaving.current.abort();
   }, []);
 
-  const download = useMutation({ mutationFn: () => api.post<BookletDetail>("/api/booklet/download", { file: b.file, topicId }), onSuccess: show });
+  const download = useMutation({
+    mutationFn: () => api.post<BookletDetail>("/api/booklet/download", { file, topicId }),
+    onSuccess: show,
+    // One of a set's two PDFs may have arrived.
+    onError: () => void detail.refetch(),
+  });
   const upload = useMutation({
-    mutationFn: (pdf: File) => {
-      const form = new FormData();
-      form.append("file", b.file);
-      if (topicId) form.append("topicId", topicId);
-      form.append("pdf", pdf, pdf.name);
-      return api.upload<BookletDetail>("/api/booklet/upload", form);
+    mutationFn: async (pdfs: File[]) => {
+      let next: BookletDetail | undefined;
+      for (const pdf of pdfs) {
+        const form = new FormData();
+        form.append("file", file);
+        if (topicId) form.append("topicId", topicId);
+        form.append("pdf", pdf, pdf.name);
+        next = await api.upload<BookletDetail>("/api/booklet/upload", form);
+        show(next);
+      }
+      return next;
     },
     onSuccess: (next) => {
-      download.reset();
-      show(next);
+      if (next?.stored) download.reset();
     },
   });
   const index = useMutation({
     mutationFn: async (fileId: string) => {
       const layouts = await readLayouts(fileId, (done, total) => setProgress({ done, total }), leaving.current.signal);
       return api.post<BookletDetail>("/api/booklet/index", {
-        file: b.file,
+        file,
         fileId,
         pages: layouts.map(({ width, height }) => ({ width, height })),
         questions: findQuestions(layouts),
@@ -84,7 +85,7 @@ function Booklet({ b }: { b: MadBooklet }) {
     onSettled: () => setProgress(null),
   });
   const remove = useMutation({
-    mutationFn: () => api.post<BookletDetail>("/api/booklet/remove", { file: b.file }),
+    mutationFn: () => api.post<BookletDetail>("/api/booklet/remove", { file, topicId }),
     onSuccess: (next) => {
       setRemoved(true);
       show(next);
@@ -92,40 +93,54 @@ function Booklet({ b }: { b: MadBooklet }) {
   });
 
   // Opening the page fetches the booklet, then finds its questions. Each runs once; the buttons run them again.
+  // The app knows where the questions of a set are, so there the same request does both.
   const stored = d?.stored;
   const ready = d?.ready;
   const fileId = d?.fileId;
   useEffect(() => {
     if (stored === false && !removed && download.isIdle) download.mutate();
-    else if (stored && !ready && fileId && index.isIdle) index.mutate(fileId);
+    else if (stored && !ready && isSet && download.isIdle) download.mutate();
+    else if (stored && !ready && !isSet && fileId && index.isIdle) index.mutate(fileId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored, ready, fileId, removed]);
 
   if (detail.isLoading) return <PageLoading />;
+  if (!d && detail.error instanceof ApiError && detail.error.status === 404) {
+    return (
+      <div className="p-6">
+        <p className="text-sm">The app does not list a booklet at this address.</p>
+        <Link to="/topics" className="mt-3 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
+          Go to Topics
+        </Link>
+      </div>
+    );
+  }
   if (!d) return <ErrorNote className="m-6" error={detail.error} retry={() => void detail.refetch()} />;
 
   const unit = d.unitId ? units.get(d.unitId) : undefined;
-  const open = (q?: BookletQuestionState) => navigate(`/workspace/${d.documentId}${qs({ q: q?.id })}`);
-  const next = d.questions.find((q) => standing(q.latest) === "todo");
+  const open = (q?: BookletQuestionState) => navigate(`/workspace/${d.documentId}${qs({ q: q?.id, topic: isSet ? topicId : null })}`);
+  const mine = d.questions.filter((q) => q.here);
+  const next = [...mine, ...d.questions].find((q) => standing(q.latest) === "todo");
   const count = (s: string) => d.questions.filter((q) => standing(q.latest) === s).length;
   const marked = count("right") + count("partly") + count("wrong");
   const canWrite = d.stored && d.ready && d.documentId;
+  const missing = d.pdfs.filter((p) => !p.stored);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <PageHeader
         back={d.topicId ? { to: `/topics/${encodeURIComponent(d.topicId)}?tab=questions`, label: "Topic" } : { to: "/topics", label: "Topics" }}
-        title={b.title}
+        title={d.title}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             {unit && <UnitTag shortCode={unit.shortCode} subjectId={unit.subjectId} />}
-            <SourceBadge source="madasmaths" />
-            <span>by Dr Trifon Madas</span>
+            <SourceBadge source={d.source} />
+            <span>{words.by}</span>
           </span>
         }
         actions={
           canWrite ? (
-            <Button variant="primary" icon={<PenLine className="size-4" />} onClick={() => open(marked ? next : undefined)}>
+            <Button variant="primary" icon={<PenLine className="size-4" />} onClick={() => open(marked || isSet ? next : undefined)}>
               {marked ? "Continue" : "Start writing"}
             </Button>
           ) : undefined
@@ -135,23 +150,26 @@ function Booklet({ b }: { b: MadBooklet }) {
       <div className="space-y-5">
         {download.isPending && (
           <Card>
-            <Spinner label={`Downloading ${b.mb} MB from madasmaths.com`} />
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">This happens once. After that the booklet {LOCAL ? "is on your iPad and opens without internet" : "is kept in your app"}.</p>
+            <Spinner label={`Downloading ${d.mb} MB from ${words.site}`} />
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">This happens once. After that the {words.noun} {LOCAL ? "is on your iPad and opens without internet" : "is kept in your app"}.</p>
           </Card>
         )}
         {(download.error || upload.error) && !download.isPending && (
-          <Card title="The booklet could not be downloaded">
+          <Card title={`The ${words.noun} could not be downloaded`}>
             <ErrorNote error={upload.error ?? download.error} />
+            {missing.length > 0 && missing.length < d.pdfs.length && <p className="mt-2 text-sm">Still needed: the {missing.map((p) => p.name).join(" and the ")}.</p>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button variant="primary" onClick={() => download.mutate()}>
                 Try again
               </Button>
-              <a href={madBookletUrl(b)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-medium dark:border-slate-700">
-                <ExternalLink className="size-4" aria-hidden />
-                Open on madasmaths.com
-              </a>
-              <PickPdf busy={upload.isPending} onPick={(f) => upload.mutate(f)} />
-              {LOCAL && <LinkButton to="/settings">Set up downloads</LinkButton>}
+              {(missing.length ? missing : d.pdfs).map((p) => (
+                <a key={p.url} href={p.url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-medium dark:border-slate-700">
+                  <ExternalLink className="size-4" aria-hidden />
+                  Open {isSet ? `the ${p.name}` : `on ${words.site}`}
+                </a>
+              ))}
+              <PickPdf several={isSet} busy={upload.isPending} onPick={(files) => upload.mutate(files)} />
+              {LOCAL && !isSet && <LinkButton to="/settings">Set up downloads</LinkButton>}
             </div>
           </Card>
         )}
@@ -170,16 +188,22 @@ function Booklet({ b }: { b: MadBooklet }) {
           <Card title="The questions could not be found">
             <ErrorNote error={index.error} retry={() => d.fileId && index.mutate(d.fileId)} />
             <div className="mt-3">
-              <PickPdf busy={upload.isPending} onPick={(f) => upload.mutate(f, { onSuccess: () => index.reset() })} />
+              <PickPdf busy={upload.isPending} onPick={(files) => upload.mutate(files, { onSuccess: () => index.reset() })} />
             </div>
           </Card>
         )}
         {!d.stored && removed && !download.isPending && !download.error && (
           <Notice tone="info">
-            The PDF is off this device. Your writing and marks are kept.{" "}
+            {isSet ? "The PDFs are" : "The PDF is"} off this device. Your writing and marks are kept.{" "}
             <button type="button" className="font-medium underline" onClick={() => download.mutate()}>
               Download it again
             </button>
+          </Notice>
+        )}
+
+        {d.changed && (
+          <Notice tone="warning">
+            One of these PDFs is not the copy the app knows. The site may have changed it. When you mark a question, check that the right answer is shown.
           </Notice>
         )}
 
@@ -187,7 +211,7 @@ function Booklet({ b }: { b: MadBooklet }) {
           <Card title={`Questions: ${marked} of ${d.questions.length} marked`}>
             <ProgressBar value={marked / d.questions.length} label="Questions marked" />
             <p className="my-3 text-sm text-slate-600 dark:text-slate-400">
-              Tap a question to write under it. The printed answers are covered. When you finish one, tap Mark beside it: mark it yourself against the booklet's solution, or ask the AI. More stars means harder.
+              {words.howTo}
             </p>
             <Questions questions={d.questions} onOpen={open} disabled={!canWrite} />
             {marked > 0 && (
@@ -202,13 +226,13 @@ function Booklet({ b }: { b: MadBooklet }) {
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
             <span>
               Free for personal use from{" "}
-              <a href={madBookletUrl(b)} target="_blank" rel="noreferrer" className="underline">
-                madasmaths.com
+              <a href={d.url} target="_blank" rel="noreferrer" className="underline">
+                {words.site}
               </a>
-              . Not made by Pearson, and often harder than the exam.
+              . {isSet ? "Some questions are from older papers and can ask for things your specification no longer has." : "Not made by Pearson, and often harder than the exam."}
             </span>
-            <ConfirmButton icon={<Trash2 className="size-4" />} confirmLabel="Remove the PDF, keep my work" loading={remove.isPending} onConfirm={() => remove.mutate()}>
-              Remove the PDF from this {LOCAL ? "iPad" : "app"} ({d.size ? Math.max(1, Math.round(d.size / 1e6)) : b.mb} MB)
+            <ConfirmButton icon={<Trash2 className="size-4" />} confirmLabel={`Remove ${words.pdf}, keep my work`} loading={remove.isPending} onConfirm={() => remove.mutate()}>
+              Remove {words.pdf} from this {LOCAL ? "iPad" : "app"} ({d.size ? Math.max(1, Math.round(d.size / 1e6)) : d.mb} MB)
             </ConfirmButton>
           </div>
         )}
@@ -220,10 +244,16 @@ function Booklet({ b }: { b: MadBooklet }) {
 
 function Questions({ questions, onOpen, disabled }: { questions: BookletQuestionState[]; onOpen: (q: BookletQuestionState) => void; disabled: boolean }) {
   const groups: { section: string | null; items: BookletQuestionState[] }[] = [];
-  for (const q of questions) {
-    const last = groups.at(-1);
-    if (last && last.section === q.section) last.items.push(q);
-    else groups.push({ section: q.section, items: [q] });
+  const mine = questions.filter((q) => q.here);
+  if (mine.length > 0 && mine.length < questions.length) {
+    // A set opened from a topic: the questions on that topic come first.
+    groups.push({ section: "On this topic", items: mine }, { section: "The rest of the set", items: questions.filter((q) => !q.here) });
+  } else {
+    for (const q of questions) {
+      const last = groups.at(-1);
+      if (last && last.section === q.section) last.items.push(q);
+      else groups.push({ section: q.section, items: [q] });
+    }
   }
   return (
     <div className="space-y-4">
@@ -233,18 +263,19 @@ function Questions({ questions, onOpen, disabled }: { questions: BookletQuestion
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
             {g.items.map((q) => {
               const s = standing(q.latest);
+              const weight = q.stars ?? (q.marks ? plural(q.marks, "mark") : null);
               return (
                 <li key={q.id}>
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => onOpen(q)}
-                    aria-label={`Question ${q.number}${q.stars ? `, difficulty ${q.stars}` : ""}: ${standingText(q.latest)}`}
+                    aria-label={`Question ${q.number}${weight ? `, ${q.stars ? "difficulty " : ""}${weight}` : ""}: ${standingText(q.latest)}`}
                     className={clsx("flex min-h-14 w-full flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-sm disabled:opacity-60", STANDING_CLASS[s])}
                   >
                     <span className="flex w-full items-baseline justify-between gap-1">
                       <span className="font-semibold tabular-nums">{q.number}</span>
-                      {q.stars && <span className="text-xs tracking-tight opacity-70">{q.stars}</span>}
+                      {weight && <span className="text-xs tracking-tight opacity-70">{weight}</span>}
                     </span>
                     <span className="text-xs">{s === "todo" ? "To do" : standingText(q.latest)}</span>
                   </button>
@@ -258,23 +289,24 @@ function Questions({ questions, onOpen, disabled }: { questions: BookletQuestion
   );
 }
 
-function PickPdf({ busy, onPick }: { busy: boolean; onPick: (f: File) => void }) {
+function PickPdf({ several = false, busy, onPick }: { several?: boolean; busy: boolean; onPick: (files: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <Button icon={<Upload className="size-4" />} loading={busy} onClick={() => input.current?.click()}>
-        Upload the PDF
+        {several ? "Upload the PDFs" : "Upload the PDF"}
       </Button>
       <input
         ref={input}
         type="file"
         accept="application/pdf"
+        multiple={several}
         className="hidden"
-        aria-label="The booklet's PDF"
+        aria-label={several ? "The question paper and the mark scheme" : "The booklet's PDF"}
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (f) onPick(f);
+          if (files.length) onPick(files);
         }}
       />
     </>

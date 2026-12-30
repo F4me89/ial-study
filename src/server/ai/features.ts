@@ -83,13 +83,23 @@ const MAX_ESTIMATED_MARKS = 30;
 /** The question and its marking basis, as content blocks. */
 async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.$inferSelect) {
   const blocks: ContentBlock[] = [];
-  let basis: "official" | "ai_generated" | "general_criteria" | "user" | "worked_solution" = "general_criteria";
+  let basis: "official" | "ai_generated" | "general_criteria" | "user" | "worked_solution" | "printed_scheme" = "general_criteria";
   if (q.layout) {
-    // A MadAsMaths booklet: the pictures were taken from the student's copy when the answer was handed in.
+    // A booklet from another site: the pictures were taken from the student's copy when the answer was handed in.
     const asked = await imageBlocks(storage, q.layout.questionImages ?? []);
     if (!asked.length) throw new HttpError(409, "The app needs the page of the booklet to mark this. Open the booklet and choose AI marks it there.", "booklet_pictures_missing");
-    blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} as printed in a MadAsMaths booklet by Dr Trifon Madas ("${q.title}"). It is not a Pearson question. White areas cover the printed answers.` });
     const solved = await imageBlocks(storage, q.layout.solutionImages ?? []);
+    if (q.source === "topical") {
+      blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) as printed in a set of Edexcel past paper questions by topic, collected by Physics & Maths Tutor ("${q.title}").` });
+      if (solved.length) {
+        blocks.push(...solved, { type: "text", text: "Above: the mark scheme printed for this question in the set. Mark against it point by point." });
+        basis = "printed_scheme";
+      } else {
+        blocks.push({ type: "text", text: "The set prints no mark scheme for this question. Work it out in full yourself before you mark, and say in \"criteriaApplied\" that the marking rests on your own solution." });
+      }
+      return { blocks, basis };
+    }
+    blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} as printed in a MadAsMaths booklet by Dr Trifon Madas ("${q.title}"). It is not a Pearson question. White areas cover the printed answers.` });
     if (solved.length) {
       blocks.push(...solved, {
         type: "text",
@@ -234,11 +244,11 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   const unit = unitOf(db, q.unitId);
   const unitTopics = db.select({ id: topics.id, code: topics.code }).from(topics).where(eq(topics.unitId, unit.id)).all();
   const { blocks, basis } = await questionBlocks(db, storage, q);
-  // Booklets print no marks. The first marking sets the total, and later ones use the same one.
+  // MadAsMaths booklets print no marks. The first marking sets the total, and later ones use the same one.
   const setsTotal = !q.marks;
   const total = setsTotal
     ? `The booklet prints no marks. Decide how many marks an Edexcel paper would give the whole question (1 to ${MAX_ESTIMATED_MARKS}), put that in "marksAvailable", and mark the answer out of it.`
-    : `Mark this answer out of ${q.marks}.${q.layout ? " The booklet prints no marks: this total was set the first time the question was marked." : ""}`;
+    : `Mark this answer out of ${q.marks}.${q.layout?.marksEstimated ? " The booklet prints no marks: this total was set the first time the question was marked." : ""}`;
   const answerText = [
     hasTranscript ? `Student's handwritten answer (transcription confirmed by the student):\n\n${a.transcription!.lines.map((l) => `${l.part ? `${l.part} ` : ""}${l.text}`).join("\n")}` : "",
     hasTranscript && a.transcription!.diagrams.length ? `Diagrams the student drew: ${a.transcription!.diagrams.join("; ")}` : "",

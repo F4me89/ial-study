@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Check, Eye, EyeOff, Keyboard, Loader2, Minus, RotateCcw, Sparkles, X } from "lucide-react";
 import { SELF_MARK_LABELS, SELF_MARKS, type SelfMark } from "@shared/constants";
 import { api, errorMessage } from "../../lib/api";
+import { plural } from "../../lib/format";
 import { useAiReady } from "../../lib/queries";
 import { LOCAL } from "../../lib/mode";
 import type { AttemptDetail } from "../../lib/types";
@@ -13,6 +14,7 @@ import { StoredImage } from "../../components/StoredImage";
 import { Button, Checkbox, ErrorNote, Modal, Notice, Spinner, Textarea } from "../../components/ui";
 import { Feedback } from "../attempts/Feedback";
 import { TranscriptionReview } from "../attempts/TranscriptionReview";
+import { BOOKLET_WORDS, capital, sourceOf } from "./kinds";
 import { hasPrintedSolution, solutionPictures, workingPictures, workingRegions, type BookletItem, type Paper } from "./pictures";
 import type { Latest } from "./status";
 import type { Answer, Marking } from "./useMarking";
@@ -28,9 +30,10 @@ interface Props {
   onClose: () => void;
 }
 
-/** Marking one booklet question: the student's working beside the booklet's solution. */
+/** Marking one booklet question: the student's working beside the booklet's solution or mark scheme. */
 export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose }: Props) {
   const ai = useAiReady();
+  const words = BOOKLET_WORDS[sourceOf(q)];
   const job = marking.jobs[q.id];
   const [again, setAgain] = useState(false);
   const attemptId = job ? job.attemptId : again ? null : (latest?.id ?? null);
@@ -60,10 +63,10 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
   };
 
   return (
-    <Modal open onClose={onClose} title={`Question ${q.questionNumber}${q.layout.stars ? ` (${q.layout.stars})` : ""}`} wide="extra">
+    <Modal open onClose={onClose} title={`Question ${q.questionNumber}${weightOf(q)}`} wide="extra">
       <div className="space-y-5">
         {marked && a && (
-          <Result attempt={a}>
+          <Result attempt={a} estimated={q.source === "madasmaths"}>
             {detail.data?.marking && (
               <Button size="sm" onClick={() => feedback.current?.scrollIntoView({ behavior: "smooth" })}>
                 Read the feedback
@@ -77,7 +80,7 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
           <div className="flex items-start gap-3 rounded-xl bg-violet-50 p-4 text-sm text-violet-950 dark:bg-violet-950/40 dark:text-violet-100" role="status">
             <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
             <div>
-              <p className="font-medium">{job.step === "saving" ? "Saving your answer." : job.step === "reading" ? "Reading your handwriting." : "Marking against the booklet's solution."}</p>
+              <p className="font-medium">{job.step === "saving" ? "Saving your answer." : job.step === "reading" ? "Reading your handwriting." : `Marking against ${words.solution}.`}</p>
               <p>This can take a minute or two. You can close this and carry on with the next question. The mark appears beside question {q.questionNumber}.</p>
             </div>
           </div>
@@ -126,13 +129,13 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
           </Column>
 
           <Column
-            title={reviewing ? "What the AI read" : "The booklet's solution"}
+            title={reviewing ? "What the AI read" : capital(words.solution)}
             action={
               solution &&
               !marked &&
               !reviewing && (
                 <Button size="sm" icon={showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowSolution((v) => !v)}>
-                  {showSolution ? "Hide" : "Show the solution"}
+                  {showSolution ? "Hide" : words.showSolution}
                 </Button>
               )
             }
@@ -140,11 +143,11 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
             {reviewing ? (
               <TranscriptionReview attemptId={a.id} transcription={a.transcription!} confirmed={false} confirmLabel="This is what I wrote. Mark it" onConfirmed={() => marking.continueWithAi(q, a.id)} />
             ) : !solution ? (
-              <p className="text-sm text-slate-600 dark:text-slate-400">The booklet has no separate answer or solution for this question. If you ask the AI, it works the question out itself before marking.</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{words.noSolution} If you ask the AI, it works the question out itself before marking.</p>
             ) : solutionOpen ? (
-              <Pictures key={q.id} label="The booklet's solution" load={() => solutionPictures(paper(), q)} />
+              <Pictures key={q.id} label={capital(words.solution)} load={() => solutionPictures(paper(), q)} />
             ) : (
-              <p className="text-sm text-slate-600 dark:text-slate-400">Finish your answer first, then compare it with the solution.</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">Finish your answer first, then compare it with {words.solution}.</p>
             )}
           </Column>
         </div>
@@ -165,7 +168,7 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
                   {!ai.ready
                     ? `AI marking needs an Anthropic API key${LOCAL ? ", which you add in Settings" : " on the server"}.`
                     : canAskAi
-                      ? "It reads your handwriting, you check what it read, then it marks it against the booklet's solution. This uses a few cents of your API credit."
+                      ? `It reads your handwriting, you check what it read, then it marks it against ${words.solution}. This uses a few cents of your API credit.`
                       : isNew
                         ? "Write or type an answer first."
                         : "There was no writing or typed answer with this mark, so there is nothing for the AI to read."}
@@ -203,6 +206,9 @@ export function MarkPanel({ q, latest, marking, paper, answer, onAnswer, onClose
   );
 }
 
+/** What follows a question's number: its marks, or a MadAsMaths booklet's stars. */
+const weightOf = (q: BookletItem) => (q.source === "topical" ? ` (${plural(q.marks, "mark")})` : q.layout.stars ? ` (${q.layout.stars})` : "");
+
 const SELF_STYLE: Record<SelfMark, { icon: ReactNode; on: string }> = {
   right: { icon: <Check className="size-4" aria-hidden />, on: "border-emerald-500 bg-emerald-100 text-emerald-950 dark:bg-emerald-900 dark:text-emerald-50" },
   partly: { icon: <Minus className="size-4" aria-hidden />, on: "border-amber-500 bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-50" },
@@ -232,8 +238,8 @@ export function SelfMarkButtons({ value, disabled, onPick }: { value: SelfMark |
   );
 }
 
-/** Both marks when there are two, and which of them counts. */
-export function Result({ attempt: a, children }: { attempt: AttemptDetail["attempt"]; children?: ReactNode }) {
+/** Both marks when there are two, and which of them counts. `estimated`: the paper prints no total, so the AI chose it. */
+export function Result({ attempt: a, estimated, children }: { attempt: AttemptDetail["attempt"]; estimated: boolean; children?: ReactNode }) {
   const both = a.selfMark != null && a.marksAwarded != null;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
@@ -248,7 +254,7 @@ export function Result({ attempt: a, children }: { attempt: AttemptDetail["attem
           <strong>
             {a.marksAwarded} out of {a.marksAvailable}
           </strong>
-          <span className="text-slate-500"> (the AI chose the total)</span>
+          {estimated && <span className="text-slate-500"> (the AI chose the total)</span>}
         </span>
       )}
       {both && <span className="text-slate-500">{a.markedBy === "student" ? "Yours is newer, so it counts" : "The AI's is newer, so it counts"} towards your progress.</span>}

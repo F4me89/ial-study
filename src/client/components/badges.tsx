@@ -36,6 +36,13 @@ export function SourceBadge({ source, className }: { source: string; className?:
           MadAsMaths
         </Badge>
       );
+    case "topical":
+      return (
+        <Badge className={clsx("bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200", className)} title="Edexcel past paper questions, collected by topic by Physics & Maths Tutor">
+          <BookOpen className="size-3.5" aria-hidden />
+          Physics & Maths Tutor
+        </Badge>
+      );
     case "user":
     case "manual":
       return (

@@ -1,4 +1,4 @@
-"""Writes src/shared/topical/index.json: which topical sets exist, and where each question and answer is printed.
+"""Writes src/shared/topical/topical.json: which topical sets exist, and where each question and answer is printed.
 
   python3 -I build_index.py WORK OUT
 

@@ -72,7 +72,7 @@ export function useSettings() {
 export function useRefreshStudyData() {
   const qc = useQueryClient();
   return () => {
-    for (const key of ["dashboard", "progress", "profile", "curriculum", "unit", "topic", "history", "attempts", "mistakes", "flashcard-stats", "questions", "question", "session", "sessions", "documents", "booklet", "booklets"]) {
+    for (const key of ["dashboard", "progress", "profile", "curriculum", "unit", "topic", "history", "attempts", "mistakes", "flashcard-stats", "questions", "question", "session", "sessions", "documents", "booklet", "booklets", "topical"]) {
       void qc.invalidateQueries({ queryKey: [key] });
     }
   };

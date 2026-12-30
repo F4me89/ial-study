@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown";
 import { PdfView } from "../../components/PdfView";
 import { StoredImage } from "../../components/StoredImage";
 import { Button, Card, ErrorNote, Field, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
+import { BOOKLET_WORDS, sourceOf } from "../booklets/kinds";
 import { ExaminerTips } from "./ExaminerTips";
 import { QuestionEditor } from "./QuestionEditor";
 
@@ -256,7 +257,7 @@ function Attempts({ list }: { list: QuestionDetail["attempts"] }) {
   );
 }
 
-/** A question from a MadAsMaths booklet. It is answered and marked in the booklet itself. */
+/** A question from a booklet. It is answered and marked in the booklet itself. */
 function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string }) {
   const { question, unit, topic, attempts, documentId } = d;
   const images = question.layout?.questionImages ?? [];
@@ -270,6 +271,7 @@ function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string })
             <UnitTag shortCode={unit.shortCode} subjectId={unit.subjectId} />
             <SourceBadge source={question.source} />
             {question.layout?.stars && <span>difficulty {question.layout.stars}</span>}
+            {question.source === "topical" && <span>{plural(question.marks, "mark")}</span>}
             {topic && (
               <Link to={`/topics/${encodeURIComponent(topic.id)}`} className="underline">
                 {topic.code} {topic.title}
@@ -279,7 +281,7 @@ function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string })
         }
         actions={
           <LinkButton variant="primary" to={documentId ? `/workspace/${documentId}?q=${question.id}` : `/booklets/${booklet}`}>
-            Open it in the booklet
+            Open it in the {BOOKLET_WORDS[sourceOf(question)].noun}
           </LinkButton>
         }
       />

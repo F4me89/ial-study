@@ -102,7 +102,7 @@ export const files = sqliteTable("files", {
   /** Empty until the bytes are stored. Files with a sourceUrl are fetched from there on first read. */
   storagePath: text("storage_path").notNull(),
   pageCount: integer("page_count"),
-  /** Public address of a Pearson document or MadAsMaths booklet. The bytes are downloaded to this device when first opened. */
+  /** Public address of a Pearson document or a booklet. The bytes are downloaded to this device when first opened. */
   sourceUrl: text("source_url"),
   createdAt: ts("created_at").notNull().default(now),
 });
@@ -128,7 +128,7 @@ export const resources = sqliteTable(
     indexingError: text("indexing_error"),
     indexingModel: text("indexing_model"),
     notes: text("notes"),
-    /** Set for documents from the built-in Pearson catalogue (for example pearson:wbi11-01-que-20240507.pdf) and for booklets (madasmaths:<file>). */
+    /** Set for documents from the built-in Pearson catalogue (for example pearson:wbi11-01-que-20240507.pdf) and for booklets (madasmaths:<file> or topical:<name>). */
     catalogueKey: text("catalogue_key"),
     createdAt: ts("created_at").notNull().default(now),
     updatedAt: ts("updated_at").notNull().default(now),
@@ -150,7 +150,7 @@ export const questions = sqliteTable(
       .references(() => units.id),
     topicId: text("topic_id"),
     extraTopicIds: json<string[]>("extra_topic_ids").notNull().default([]),
-    source: text("source", { enum: ["official", "ai_generated", "user", "madasmaths"] }).notNull(),
+    source: text("source", { enum: ["official", "ai_generated", "user", "madasmaths", "topical"] }).notNull(),
     resourceId: text("resource_id").references(() => resources.id, { onDelete: "cascade" }),
     questionNumber: text("question_number"),
     pageStart: integer("page_start"),
@@ -173,7 +173,7 @@ export const questions = sqliteTable(
     markSchemeMd: text("mark_scheme_md"),
     solutionMd: text("solution_md"),
     parts: json<QuestionPart[]>("parts").notNull().default([]),
-    /** Where a MadAsMaths question, its answers and its worked solution are printed. */
+    /** Where a booklet question, its answers and its solution are printed. */
     layout: json<BookletLayout>("layout"),
     commandWord: text("command_word"),
     generationModel: text("generation_model"),
@@ -362,7 +362,7 @@ export const markings = sqliteTable(
     marksAwarded: real("marks_awarded").notNull(),
     resultLabel: text("result_label").notNull(),
     feedback: json<Record<string, unknown>>("feedback").notNull(),
-    markSchemeBasis: text("mark_scheme_basis", { enum: ["official", "ai_generated", "general_criteria", "user", "worked_solution"] }).notNull(),
+    markSchemeBasis: text("mark_scheme_basis", { enum: ["official", "ai_generated", "general_criteria", "user", "worked_solution", "printed_scheme"] }).notNull(),
     confidence: text("confidence", { enum: ["high", "medium", "low"] }).notNull(),
     createdAt: ts("created_at").notNull().default(now),
   },

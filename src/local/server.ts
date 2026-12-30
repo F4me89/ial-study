@@ -288,7 +288,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     async exportBackup() {
       await saveNow();
       const createdAt = new Date().toISOString();
-      // Pearson's PDFs and MadAsMaths booklets are left out: they download again when opened.
+      // PDFs from Pearson, MadAsMaths and Physics & Maths Tutor are left out: they download again when opened.
       const pearson = new Set(db.select({ id: filesTable.id }).from(filesTable).where(isNotNull(filesTable.sourceUrl)).all().map((r) => r.id));
       const blobs = (await persistence.allBlobs()).filter((b) => !pearson.has(b.id));
       const blob = writeBackup({ db: exportBytes(sqlite), files: blobs.map((b) => ({ id: b.id, mime: b.mime, data: new Uint8Array(b.data) })), createdAt });

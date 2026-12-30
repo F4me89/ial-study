@@ -42,14 +42,20 @@ export const MASTERY_LABELS: Record<MasteryState, string> = {
   needs_revision: "Needs revision",
 };
 
-export const QUESTION_SOURCES = ["official", "ai_generated", "user", "madasmaths"] as const;
+export const QUESTION_SOURCES = ["official", "ai_generated", "user", "madasmaths", "topical"] as const;
 export type QuestionSource = (typeof QUESTION_SOURCES)[number];
+
+/** Sources whose questions are printed in a booklet from another site. They are answered and marked in that booklet, one at a time. */
+export const BOOKLET_SOURCES = ["madasmaths", "topical"] as const;
+export type BookletSource = (typeof BOOKLET_SOURCES)[number];
+export const isBookletSource = (source: QuestionSource): source is BookletSource => (BOOKLET_SOURCES as readonly QuestionSource[]).includes(source);
 
 export const QUESTION_SOURCE_LABELS: Record<QuestionSource, string> = {
   official: "Official Pearson",
   ai_generated: "AI-generated",
   user: "Written by you",
   madasmaths: "MadAsMaths",
+  topical: "Physics & Maths Tutor",
 };
 
 /** How a student marks their own answer, and the share of the marks each one stands for. */

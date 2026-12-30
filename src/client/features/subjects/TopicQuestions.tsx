@@ -12,6 +12,7 @@ import { PracticeDialog } from "../questions/PracticeDialog";
 import { GenerateDialog } from "../questions/GenerateDialog";
 import { RelayNotice, SaveOffline } from "../papers/offline";
 import { MadBooklets } from "./MadAsMaths";
+import { TopicalSets } from "./TopicalSets";
 import { MistakesTab } from "./TopicPage";
 import { topicalLinks } from "@shared/topicalLinks";
 
@@ -58,6 +59,7 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
         )}
       </Card>
 
+      <TopicalSets topicId={d.topic.id} />
       <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
       <OtherSites unitId={d.unit.id} code={d.topic.code} subtopics={d.children.map((c) => c.code)} />
 
@@ -182,7 +184,7 @@ function Offline({ topicId }: { topicId: string }) {
   );
 }
 
-/** Topical questions on other free sites. The app links to them and copies nothing. */
+/** Topical questions on other free sites that the app cannot open itself. It links to them. */
 function OtherSites({ unitId, code, subtopics }: { unitId: string; code: string; subtopics: string[] }) {
   const links = topicalLinks(unitId, code, subtopics);
   if (!links.length) return null;

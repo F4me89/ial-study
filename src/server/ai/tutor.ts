@@ -131,18 +131,20 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
     if (q) {
       focusKey = `q:${q.id}`;
       const unit = db.select({ shortCode: units.shortCode }).from(units).where(eq(units.id, q.unitId)).get();
-      const source = { official: "official paper uploaded by the student", ai_generated: "AI-generated practice question", user: "written by the student", madasmaths: "a MadAsMaths booklet by Dr Trifon Madas" }[q.source];
+      const source = { official: "official paper uploaded by the student", ai_generated: "AI-generated practice question", user: "written by the student", madasmaths: "a MadAsMaths booklet by Dr Trifon Madas", topical: "Edexcel past paper question from a set by topic, collected by Physics & Maths Tutor" }[q.source];
       parts.push(`Question on screen: ${unit?.shortCode} ${q.questionNumber ? `question ${q.questionNumber}` : ""} "${q.title}", ${q.marks ? `${q.marks} marks` : "no marks printed"}, source ${source}.`);
       if (q.layout) {
         const asked = q.layout.questionImages ?? [];
         const solved = q.layout.solutionImages ?? [];
+        const [printed, solution, them] =
+          q.source === "topical" ? ["in the set", "the mark scheme printed for this question in the set", "it"] : ["in the booklet, with its answers covered", "the booklet's printed answers and worked solution", "them"];
         for (const fileId of asked) blocks.push({ type: "image_ref", fileId, about: "question" });
-        if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed in the booklet, with its answers covered.]` });
+        if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed ${printed}.]` });
         for (const fileId of solved) blocks.push({ type: "image_ref", fileId, about: "question" });
         if (solved.length)
           blocks.push({
             type: "text",
-            text: "[Above: the booklet's printed answers and worked solution, for your reference only. The student cannot see them on the page. Do not reveal them unless the student asks for the solution or has made a real attempt.]",
+            text: `[Above: ${solution}, for your reference only. The student cannot see ${them} on the page. Do not reveal ${them} unless the student asks for the solution or has made a real attempt.]`,
           });
       }
       if (q.source !== "official" && q.contentMd) parts.push(`Question text:\n${q.contentMd}`);

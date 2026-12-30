@@ -8,6 +8,7 @@ import type { UnitProgressSummary, WeakTopic } from "../../server/services/progr
 import type { flashcardStats } from "../../server/services/flashcards";
 import type { listQuestions, getQuestion } from "../../server/services/questions";
 import type { answerBookletQuestion, BookletDetail as BookletDetailRow, listBooklets } from "../../server/services/booklets";
+import type { topicalSetsOn } from "../../server/services/topical";
 import type { AiStatus, ModelCheck } from "../../server/ai/service";
 import type { AiCosts } from "../../server/services/aiCosts";
 import type { MarkingOutput, LessonOutput } from "../../server/ai/prompts/tasks";
@@ -58,6 +59,7 @@ export type QuestionDetail = Jsonify<ReturnType<typeof getQuestion>>;
 export type BookletDetail = Jsonify<BookletDetailRow>;
 export type BookletQuestionState = BookletDetail["questions"][number];
 export type BookletListItem = Jsonify<ReturnType<typeof listBooklets>[number]>;
+export type TopicalSetItem = Jsonify<Awaited<ReturnType<typeof topicalSetsOn>>[number]>;
 export type BookletAttempt = Jsonify<ReturnType<typeof answerBookletQuestion>>;
 
 export type UnitAssessment = AssessmentDef;
@@ -218,7 +220,7 @@ export interface AttemptDetail {
   /** The AI is reading the handwriting at this moment. */
   reading: boolean;
   question: Question;
-  /** For a MadAsMaths question: the name of its booklet's page in the app. */
+  /** For a booklet question: the name of its booklet's page in the app. */
   booklet: string | null;
   /** The paper or question set the answer was written in. */
   document: { id: string; title: string; kind: string; status: string } | null;

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { body, idParam, notFound, params, query, badRequest, HttpError } from "../lib/http";
@@ -10,7 +10,7 @@ import { unitSummary, recomputeUnit } from "../services/progress";
 import { TopicTree } from "../services/topicTree";
 import { logEvent } from "../services/events";
 import { createCards, formulaCardsForTopics } from "../services/flashcards";
-import { listQuestions } from "../services/questions";
+import { listQuestions, notInBooklet } from "../services/questions";
 import { cachedLesson, generateLesson, addLessonFlashcards } from "../ai/features";
 
 /** Checks the unit choices against the qualification rules and returns plain warnings, each starting with its subject. */
@@ -61,7 +61,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
     const filed = db
       .select({ topicId: questions.topicId, extra: questions.extraTopicIds })
       .from(questions)
-      .where(and(eq(questions.unitId, id), eq(questions.archived, false), ne(questions.source, "madasmaths")))
+      .where(and(eq(questions.unitId, id), eq(questions.archived, false), notInBooklet))
       .all()
       .map((q) => [q.topicId, ...q.extra]);
     const questionsOn = (scope: Set<string>) => filed.filter((ids) => ids.some((t) => t && scope.has(t))).length;

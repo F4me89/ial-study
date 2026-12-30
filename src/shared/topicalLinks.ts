@@ -1,6 +1,7 @@
-// Free topical questions on other sites. The app only links to them: it copies none of their
-// questions or PDFs, because their terms could not be checked. Each address was opened on
-// 30 December 2026, except the one of Maths Genie, which could not be reached.
+// Free topical questions on other sites that the app cannot open itself, so it links to them.
+// Save My Exams forbids downloads in its terms, and its questions are web pages. The sets of
+// Physics & Maths Tutor for Biology, Chemistry and Physics open in the app: see topical/sets.ts.
+// Each address was opened on 30 December 2026, except the one of Maths Genie, which could not be reached.
 
 export interface TopicalLink {
   site: string;
@@ -11,11 +12,13 @@ export interface TopicalLink {
 const PMT = "https://www.physicsandmathstutor.com";
 const SME = "https://www.savemyexams.com";
 
-const pmtUnit = (subject: "Biology" | "Chemistry" | "Physics", n: number): TopicalLink => ({
+const pmtUnit = (subject: "Biology" | "Physics", n: number, label = `${subject} Unit ${n}`): TopicalLink => ({
   site: "Physics & Maths Tutor",
-  label: `${subject} Unit ${n}`,
+  label,
   url: `${PMT}/${subject.toLowerCase()}-revision/a-level-edexcel-ial/unit-${n}/`,
 });
+/** The app holds the Edexcel sets of these pages. The sets from the two other exam boards are only there. */
+const pmtPhysics = (n: number) => pmtUnit("Physics", n, `AQA and OCR questions for Unit ${n}`);
 const smeMaths = (name: string, folder: string): TopicalLink => ({
   site: "Save My Exams",
   label: `${name} topic questions`,
@@ -25,11 +28,7 @@ const mathsGenie: TopicalLink = { site: "Maths Genie", label: "International A l
 const pmtMaths: TopicalLink = { site: "Physics & Maths Tutor", label: "Maths by unit", url: `${PMT}/maths-revision/` };
 
 const BY_UNIT: Record<string, TopicalLink[]> = {
-  WBI11: [pmtUnit("Biology", 1)],
-  WBI12: [pmtUnit("Biology", 2)],
   WBI13: [pmtUnit("Biology", 3)],
-  WBI14: [pmtUnit("Biology", 4)],
-  WBI15: [pmtUnit("Biology", 5)],
   WBI16: [pmtUnit("Biology", 6)],
   WMA11: [mathsGenie, smeMaths("Pure 1", "pure-1")],
   WMA12: [mathsGenie, smeMaths("Pure 2", "pure-2")],
@@ -43,14 +42,10 @@ const BY_UNIT: Record<string, TopicalLink[]> = {
   WFM01: [{ site: "Save My Exams", label: "Further Pure 1 topic questions", url: `${SME}/international-a-level/further-maths/edexcel/18/further-pure-1/topic-questions/` }],
   WFM02: [pmtMaths],
   WFM03: [pmtMaths],
-  WCH11: [pmtUnit("Chemistry", 1)],
-  WCH12: [pmtUnit("Chemistry", 2)],
-  WCH14: [pmtUnit("Chemistry", 4)],
-  WCH15: [pmtUnit("Chemistry", 5)],
-  WPH11: [pmtUnit("Physics", 1)],
-  WPH12: [pmtUnit("Physics", 2)],
-  WPH14: [pmtUnit("Physics", 4)],
-  WPH15: [pmtUnit("Physics", 5)],
+  WPH11: [pmtPhysics(1)],
+  WPH12: [pmtPhysics(2)],
+  WPH14: [pmtPhysics(4)],
+  WPH15: [pmtPhysics(5)],
 };
 
 /** One page of questions on another site and the topics of the unit it covers. */

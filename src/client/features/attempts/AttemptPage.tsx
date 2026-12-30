@@ -14,6 +14,7 @@ import { Button, Card, ConfirmButton, ErrorNote, LinkButton, Modal, Notice, Page
 import { ExaminerTips } from "../questions/ExaminerTips";
 import { TranscriptionReview } from "./TranscriptionReview";
 import { Feedback } from "./Feedback";
+import { BOOKLET_WORDS, capital, sourceOf } from "../booklets/kinds";
 import { Result, SelfMarkButtons } from "../booklets/MarkPanel";
 import { StoredImage } from "../../components/StoredImage";
 import { LOCAL } from "../../lib/mode";
@@ -85,6 +86,7 @@ export function AttemptPage() {
   /** Where this question is answered again. */
   const answerAgain = booklet ? (a.documentId ? `/workspace/${a.documentId}?q=${question.id}` : `/booklets/${booklet}`) : `/questions/${question.id}`;
   const solutionImages = question.layout?.solutionImages ?? [];
+  const words = BOOKLET_WORDS[sourceOf(question)];
   const unit = units.get(question.unitId);
   /** Confirming the reading goes straight on to marking, unless there is a marking already. */
   const markNext = ai.ready && a.transcriptionStatus === "needs_review" && !marking;
@@ -157,7 +159,7 @@ export function AttemptPage() {
                   <>
                     {" "}
                     <Link to={booklet ? answerAgain : `/workspace/${a.documentId}`} className="underline">
-                      {booklet ? "Open the booklet" : "Open the workspace"}
+                      {booklet ? `Open the ${words.noun}` : "Open the workspace"}
                     </Link>
                   </>
                 )}
@@ -207,14 +209,14 @@ export function AttemptPage() {
       </div>
 
       {solutionImages.length > 0 && (
-        <Card title="The booklet's solution" className="mt-5">
+        <Card title={capital(words.solution)} className="mt-5">
           <Button icon={showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowSolution((v) => !v)}>
-            {showSolution ? "Hide the solution" : "Show the solution"}
+            {showSolution ? words.showSolution.replace("Show", "Hide") : words.showSolution}
           </Button>
           {showSolution && (
             <div className="mt-3 max-w-3xl space-y-3">
               {solutionImages.map((id, i) => (
-                <StoredImage key={id} fileId={id} alt={`The booklet's solution, part ${i + 1}`} className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" />
+                <StoredImage key={id} fileId={id} alt={`${capital(words.solution)}, part ${i + 1}`} className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" />
               ))}
             </div>
           )}
@@ -226,7 +228,7 @@ export function AttemptPage() {
           <SelfMarkButtons value={a.selfMark} disabled={self.isPending} onPick={(m) => self.mutate(m)} />
           {a.status === "marked" && (
             <div className="mt-3">
-              <Result attempt={a} />
+              <Result attempt={a} estimated={question.source === "madasmaths"} />
             </div>
           )}
           <ErrorNote error={self.error} className="mt-2" />
@@ -247,7 +249,7 @@ export function AttemptPage() {
             {(canMark || !(booklet && a.selfMark)) && <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate(false)}>
               Mark my answer
             </Button>}
-            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? "the booklet's solution" : "the mark scheme"}. This can take a minute.</p>}
+            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? words.solution : "the mark scheme"}. This can take a minute.</p>}
             {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI marking needs an Anthropic API key{LOCAL ? ", which you add in Settings" : " on the server"}. You can still {booklet ? "mark it yourself" : "compare your answer with the mark scheme on the question page"}.</p>}
           </>
         ) : (

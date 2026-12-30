@@ -5,15 +5,15 @@ import { newId } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { getUnit } from "@shared/curriculum";
 import { PAGE_SIZES } from "@shared/ink";
-import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
+import { isBookletSource, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
 import { documentPages, documentStrokes } from "./ink";
 import { logEvent } from "./events";
 import { documentInSubject, documentSubject, requireSubject, scopeSubject } from "./subjectScope";
-import { bookletNameOf } from "./questions";
+import { bookletOf } from "./questions";
 
-// Handwriting workspace documents: a past paper, a set of questions, a MadAsMaths booklet (made in
-// services/booklets.ts) or a free notebook.
+// Handwriting workspace documents: a past paper, a set of questions, a booklet from another site (made
+// in services/booklets.ts) or a free notebook.
 // Pages are PDF pages (from any uploaded file), question pages (question text rendered by the
 // app with space to write), or blank, lined and grid answer pages.
 
@@ -154,7 +154,7 @@ export async function createQuestionSetDocument(
   const byId = new Map(rows.map((q) => [q.id, q]));
   const ordered = input.questionIds.map((qid) => byId.get(qid)).filter((q): q is NonNullable<typeof q> => Boolean(q));
   if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
-  if (ordered.some((q) => q.source === "madasmaths")) throw badRequest("Booklet questions are answered in their booklet.");
+  if (ordered.some((q) => isBookletSource(q.source))) throw badRequest("Booklet questions are answered in their booklet.");
   const unitIds = [...new Set(ordered.map((q) => q.unitId))];
   const subjectId = requireSubject(db, { unitIds });
 
@@ -277,7 +277,7 @@ export function getDocumentBundle(db: Db, id: string) {
         contentMd: q.source === "official" ? null : q.contentMd,
         hasMarkScheme: Boolean(q.markSchemeMd || q.markSchemeResourceId),
       })),
-    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial, booklet: bookletNameOf(resource.catalogueKey) } : null,
+    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial, booklet: bookletOf(resource.catalogueKey)?.name ?? null } : null,
     attempts: docAttempts,
   };
 }
@@ -307,12 +307,17 @@ export function listDocuments(db: Db, opts: { subjectId?: string | null; status?
         .orderBy(desc(attempts.createdAt))
         .all()
     : [];
+  const bookletIds = docs.flatMap((d) => (d.kind === "booklet" && d.resourceId ? [d.resourceId] : []));
+  const booklets = bookletIds.length ? db.select({ id: resources.id, key: resources.catalogueKey }).from(resources).where(inArray(resources.id, bookletIds)).all() : [];
+  const sourceOf = new Map(booklets.map((r) => [r.id, bookletOf(r.key)?.source ?? null]));
   return docs.map((d) => {
     const latest = new Map<string, (typeof rows)[number]>();
     for (const r of rows) if (r.documentId === d.id && !latest.has(r.questionId)) latest.set(r.questionId, r);
     const marked = [...latest.values()].filter((r) => r.status === "marked");
     return {
       ...d,
+      /** The site a booklet comes from. null for every other document. */
+      bookletSource: (d.resourceId && sourceOf.get(d.resourceId)) || null,
       answered: latest.size,
       marked: marked.length,
       marksAwarded: marked.reduce((n, r) => n + (r.marksAwarded ?? 0), 0),

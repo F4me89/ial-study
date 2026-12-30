@@ -3,8 +3,8 @@ import { SECTIONED, topicalLinks } from "@shared/topicalLinks";
 import { flattenUnitTopics, getUnit } from "@shared/curriculum";
 
 describe("links to topical questions on other sites", () => {
-  it("covers every Biology, Mathematics and Further Mathematics unit with a web address", () => {
-    for (const id of ["WBI11", "WBI12", "WBI13", "WBI14", "WBI15", "WBI16", "WMA11", "WMA12", "WMA13", "WMA14", "WST01", "WST02", "WME01", "WME02", "WDM11", "WFM01", "WFM02", "WFM03"]) {
+  it("covers every Mathematics and Further Mathematics unit with a web address", () => {
+    for (const id of ["WMA11", "WMA12", "WMA13", "WMA14", "WST01", "WST02", "WME01", "WME02", "WDM11", "WFM01", "WFM02", "WFM03"]) {
       const links = topicalLinks(id, "1.1");
       expect(links.length, id).toBeGreaterThan(0);
       for (const l of links) expect(l.url).toMatch(/^https:\/\//);
@@ -70,13 +70,13 @@ describe("links by topic", () => {
   });
 
   it("picks the page for the topic", () => {
-    expect(labels("WCH14", "14.19")).toEqual(["Chemistry Unit 4", "Acid-base equilibria"]);
-    expect(labels("WCH12", "8.7")).toEqual(["Chemistry Unit 2", "Redox chemistry and acid-base titrations"]);
-    expect(labels("WCH12", "8")).toEqual(["Chemistry Unit 2", "Redox chemistry and acid-base titrations", "Groups 1 and 2", "Group 7"]);
-    expect(labels("WCH12", "10.23")).toEqual(["Chemistry Unit 2", "All topic questions"]);
-    expect(labels("WPH11", "1.3")).toEqual(["Physics Unit 1", "Motion", "Forces and momentum", "Moments", "Work, energy and power"]);
-    expect(labels("WPH12", "2.4.77")).toEqual(["Physics Unit 2", "E.m.f. and modelling resistance"]);
-    expect(labels("WBI14", "5.9")).toEqual(["Biology Unit 4", "Ecosystems"]);
+    expect(labels("WCH14", "14.19")).toEqual(["Acid-base equilibria"]);
+    expect(labels("WCH12", "8.7")).toEqual(["Redox chemistry and acid-base titrations"]);
+    expect(labels("WCH12", "8")).toEqual(["Redox chemistry and acid-base titrations", "Groups 1 and 2", "Group 7"]);
+    expect(labels("WCH12", "10.23")).toEqual(["All topic questions"]);
+    expect(labels("WPH11", "1.3")).toEqual(["AQA and OCR questions for Unit 1", "Motion", "Forces and momentum", "Moments", "Work, energy and power"]);
+    expect(labels("WPH12", "2.4.77")).toEqual(["AQA and OCR questions for Unit 2", "E.m.f. and modelling resistance"]);
+    expect(labels("WBI14", "5.9")).toEqual(["Ecosystems"]);
     expect(labels("WGE03", "3.6.2")).toEqual(["UK A level: Water insecurity"]);
   });
 

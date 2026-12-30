@@ -1,6 +1,7 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { MAD_BASE, sampleBooklet } from "../fixtures/booklet.mjs";
 import { PEARSON_BASE, standInFor } from "../fixtures/pearsonStandIns.mjs";
+import { TOPICAL_BASE, topicalStandIn } from "../fixtures/topical.mjs";
 
 export { expect };
 
@@ -90,6 +91,16 @@ export async function usePearsonStandIns(page: Page) {
 export async function useBookletStandIn(page: Page) {
   if (!LOCAL_TARGET) return;
   await page.route(`${MAD_BASE}/**`, async (route) => route.fulfill({ status: 200, contentType: "application/pdf", body: await sampleBooklet({ title: route.request().url().split("/").pop() }), headers: { "access-control-allow-origin": "*" } }));
+}
+
+/** The PDFs of a set of questions by topic are replaced by generated ones, in the same way. */
+export async function useTopicalStandIns(page: Page) {
+  if (!LOCAL_TARGET) return;
+  await page.route(`${TOPICAL_BASE}**`, async (route) => {
+    const bytes = await topicalStandIn(route.request().url());
+    if (!bytes) return route.fulfill({ status: 404, body: "Not found", headers: { "access-control-allow-origin": "*" } });
+    return route.fulfill({ status: 200, contentType: "application/pdf", body: bytes, headers: { "access-control-allow-origin": "*" } });
+  });
 }
 
 /** The drawing surface of a workspace page, found by the page's label. */
