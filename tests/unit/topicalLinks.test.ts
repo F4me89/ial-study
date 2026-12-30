@@ -11,16 +11,30 @@ describe("links to topical questions on other sites", () => {
     }
   });
 
-  it("links Business Unit 1 by section, and nothing where no page is known", () => {
+  it("links every Business topic to its section, and nothing where no page is known", () => {
     expect(topicalLinks("WBS11", "1.4.2")[0].url).toContain("1-4-managing-people");
     expect(topicalLinks("WBS11", "1.4")[0].url).toContain("1-4-managing-people");
-    expect(topicalLinks("WBS12", "2.1.1")).toEqual([]);
+    expect(topicalLinks("WBS12", "2.1.1")[0].url).toContain("2-1-raising-finance");
     expect(topicalLinks("WHI01", "1A.1.1")).toEqual([]);
-    expect(getUnit("WBS11")).toBeTruthy();
+    for (const [i, unitId] of ["WBS11", "WBS12", "WBS13", "WBS14"].entries()) {
+      for (const t of flattenUnitTopics(getUnit(unitId)!)) {
+        const links = topicalLinks(unitId, t.code);
+        expect(links, `${unitId} ${t.code}`).toHaveLength(1);
+        expect(links[0].url, `${unitId} ${t.code}`).toContain(`/topic-questions/${i + 1}-`);
+        expect(links[0].url, `${unitId} ${t.code}`).toContain(`/${t.code.split(".").slice(0, 2).join("-")}-`);
+      }
+    }
+  });
+
+  it("links each unit of Mathematics to its own list", () => {
+    const urls = (id: string) => topicalLinks(id, "1.1").map((l) => l.url).join(" ");
+    for (const [id, folder] of Object.entries({ WMA11: "pure-1", WMA12: "pure-2", WMA13: "pure-3", WMA14: "pure-4", WST01: "statistics-1", WST02: "statistics-2", WME01: "mechanics-1", WME02: "mechanics-2", WDM11: "decision-1" })) {
+      expect(urls(id), id).toContain(`/${folder}/topic-questions/`);
+    }
   });
 });
 
-describe("links by topic for the added subjects", () => {
+describe("links by topic", () => {
   const codes = (unitId: string) => flattenUnitTopics(getUnit(unitId)!).map((t) => t.code);
   /** The links as the topic page asks for them. */
   const linksOf = (unitId: string, code: string) => {
@@ -37,8 +51,8 @@ describe("links by topic for the added subjects", () => {
     }
   });
 
-  it("gives every Chemistry and Physics topic a link, each address once", () => {
-    for (const unitId of Object.keys(SECTIONED).filter((id) => /^W[CP]H/.test(id))) {
+  it("gives every Biology, Chemistry and Physics topic a link, each address once", () => {
+    for (const unitId of Object.keys(SECTIONED).filter((id) => /^W(BI|CH|PH)/.test(id))) {
       for (const code of codes(unitId)) {
         const urls = linksOf(unitId, code).map((l) => l.url);
         expect(urls.length, `${unitId} ${code}`).toBeGreaterThan(0);
@@ -50,26 +64,47 @@ describe("links by topic for the added subjects", () => {
 
   it("keeps the subjects apart", () => {
     for (const unitId of Object.keys(SECTIONED)) {
-      const subject = { WCH: "chemistry", WPH: "physics", WGE: "geography" }[unitId.slice(0, 3)]!;
+      const subject = { WBI: "biology", WCH: "chemistry", WPH: "physics", WGE: "geography", WHI: "history", WET: "english-literature" }[unitId.slice(0, 3)]!;
       for (const code of codes(unitId)) for (const l of linksOf(unitId, code)) expect(l.url, `${unitId} ${code}`).toContain(`/${subject}`);
     }
   });
 
   it("picks the page for the topic", () => {
     expect(labels("WCH14", "14.19")).toEqual(["Chemistry Unit 4", "Acid-base equilibria"]);
-    expect(labels("WCH12", "8.7")).toEqual(["Chemistry Unit 2", "All topic questions"]);
-    expect(labels("WCH12", "8")).toEqual(["Chemistry Unit 2", "Groups 1 and 2", "Group 7"]);
-    expect(labels("WPH11", "1.3")).toEqual(["Physics Unit 1", "Motion", "Forces and momentum", "Work, energy and power"]);
+    expect(labels("WCH12", "8.7")).toEqual(["Chemistry Unit 2", "Redox chemistry and acid-base titrations"]);
+    expect(labels("WCH12", "8")).toEqual(["Chemistry Unit 2", "Redox chemistry and acid-base titrations", "Groups 1 and 2", "Group 7"]);
+    expect(labels("WCH12", "10.23")).toEqual(["Chemistry Unit 2", "All topic questions"]);
+    expect(labels("WPH11", "1.3")).toEqual(["Physics Unit 1", "Motion", "Forces and momentum", "Moments", "Work, energy and power"]);
+    expect(labels("WPH12", "2.4.77")).toEqual(["Physics Unit 2", "E.m.f. and modelling resistance"]);
+    expect(labels("WBI14", "5.9")).toEqual(["Biology Unit 4", "Ecosystems"]);
     expect(labels("WGE03", "3.6.2")).toEqual(["UK A level: Water insecurity"]);
+  });
+
+  it("gives a set text its own page and no other text's", () => {
+    expect(labels("WET04", "HA")).toEqual(["UK A level, OCR: Hamlet"]);
+    expect(labels("WET04", "HA.2")).toEqual(["UK A level, OCR: Hamlet"]);
+    expect(labels("WET04", "MM")).toEqual([]);
+    expect(labels("WET04", "S")).toEqual([]);
+  });
+
+  it("shows an option of History the pages of its topics at both levels", () => {
+    expect(labels("WHI02", "1C")).toHaveLength(5);
+    expect(labels("WHI02", "1C.2.1")).toEqual(["UK A level: Industrial and agricultural change in the USSR"]);
+    expect(labels("WHI02", "1B")).toHaveLength(4);
+    expect(labels("WHI02", "1B.1.1")).toEqual([]);
+    expect(labels("WHI03", "1B")).toHaveLength(3);
+    expect(labels("WHI03", "1B.5")).toEqual([]);
+    expect(labels("WHI02", "1D")).toEqual([]);
   });
 
   it("shows an option of Geography the pages of its own topics", () => {
     expect(labels("WGE03", "B1")).toEqual(["UK A level: Increasing energy demand"]);
     expect(labels("WGE04", "1")).toHaveLength(3);
-    expect(labels("WGE04", "4")).toEqual([]);
+    expect(labels("WGE04", "4")).toEqual(["UK A level: Human development"]);
+    expect(labels("WGE04", "4.6.3")).toEqual([]);
   });
 
   it("shows nothing where no page was found", () => {
-    for (const [unitId, code] of [["WGE01", "1.3.4"], ["WGE04", "2"], ["WET01", "KR"], ["WGN02", "3"], ["WFR02", "3"]]) expect(linksOf(unitId, code), `${unitId} ${code}`).toEqual([]);
+    for (const [unitId, code] of [["WGE01", "1.4.4"], ["WGE04", "2"], ["WET01", "KR"], ["WGN02", "3"], ["WFR02", "3"]]) expect(linksOf(unitId, code), `${unitId} ${code}`).toEqual([]);
   });
 });

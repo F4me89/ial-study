@@ -8,7 +8,8 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 - Chemistry, Physics, English Literature, German, French and Geography. Each has its units and topics from Pearson's specification, past papers with mark schemes, flashcards, practice, timed papers and progress.
 - 418 papers, 5,574 questions, 3,591 flashcards and 532 cheat sheets are new. The app now has 11 subjects.
 - **Cheat sheets** cover every specification point of the new subjects.
-- **Topical questions.** Chemistry, Physics and Geography topics link to questions sorted by topic on Save My Exams and Physics & Maths Tutor. The Geography ones are for the UK A level and say so.
+- **Topical questions.** Topics link to questions sorted by topic on Save My Exams and Physics & Maths Tutor. All of Chemistry and Physics has links, and so do most of Geography and five English Literature texts. The links for Geography and English Literature lead to UK A level pages and say so.
+- **More links for the subjects you had.** Biology links to the page for each topic, Mathematics to the list for each unit, and Business to all four units. Three History options have links.
 - **You choose the subjects you see** in Settings, under Subjects. At first you see the five you had. Hiding a subject deletes nothing.
 - **You choose your set texts and options** on the Topics page, under "Units and exam dates". Nothing is chosen for you.
 - Each subject has one file with its name, colour and marking rules (`src/shared/subjects`) and one with its topics (`src/shared/curriculum`).
@@ -16,7 +17,7 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 ### What is not there
 - English Language, because you asked for English Literature only.
 - Speaking and listening in German and French, and the pre-release material for Geography Unit 4.
-- Links to topical questions for English Literature, German and French. I found no page that is surely free and sorts them by topic or text.
+- Links to topical questions for German and French, for most English Literature texts and for some Geography topics. I found no page that is surely free and sorts them by topic or text.
 
 ### Fix: options in Geography
 - The page of a Geography option, and a study session on one, guessed its topics from their codes. So "Human Health and Disease" would have shown the sheets of all four options of Unit 4. Both now use the option's own topics.
@@ -29,7 +30,7 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 ### What I could not check
 - The real AI was never used. Reading and marking were tested with a stand-in.
 - No teacher has checked the new cheat sheets, flashcards or the topic of each question.
-- The links to other sites. Those sites are blocked here, so I took the addresses from a search index and did not click them.
+- The Maths Genie link. That site is blocked here. I opened the other 198 addresses on 30 December 2026, and each showed the right page.
 - I had no real iPad or Apple Pencil.
 
 ## Fix: "Cannot reach the server" while working
@@ -83,7 +84,7 @@ All six phases are done and merged into `main`.
 - **Topic tags are not perfect.** They are right for about 9 of 10 maths questions and 8 of 10 History questions in the samples I read. If one looks wrong, tap "Edit" on the question.
 - **Eight core practicals have no question** on their own topic page. I found none in those units' papers.
 - **The cheat sheets were not checked by a teacher.** I wrote them from the specification, mark schemes and examiner reports. If a sheet and your teacher disagree, ask, and tell me.
-- **Other websites** are linked, not copied. Business Units 2 to 4 and History have no links.
+- **Other websites** are linked, not copied. Most History options have no links.
 
 ### What to test first
 Do these on the iPad after the merge. They take about ten minutes.
@@ -251,7 +252,7 @@ I tried both directions in a test browser. I made a notebook, answers and cards 
 - 43 FP2 questions got corrected tags. The old tags put a fifth-roots question under separable equations, and had almost nothing under substitutions and series solutions.
 - 28 more questions got extra tags, so 15 more small specification points now have questions. Eight points still show none. All eight are core practicals in Biology Units 1, 4, 5 and 6 (1.3, 1.14, 5.14, 7.7, 7.8 and CP 3, 5 and 7). A search of the question papers found nothing on them. Some of the same practicals have questions under Unit 3.
 - Tables on a cheat sheet with up to three columns fit one column of the page. Wider tables run across the whole sheet.
-- Other sites are linked, not copied, because their terms could not be read from here. Business Units 2 to 4 and History have no such link.
+- Other sites are linked, not copied, because their terms could not be read from here.
 
 ## Problems
 - `~/.claude/usage.json` does not exist, so usage could not be checked before each phase.

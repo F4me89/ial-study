@@ -174,6 +174,17 @@ test("an option shows its own topics, on its page and in a study session", async
   await page.goto("/topics/WGE03%3AB1");
   await expect(page.getByRole("button", { name: /Energy supply, demand and security|3\.5\.1/ }).first()).toBeVisible();
 
+  // Links to other sites: a set text shows its own page, an option of History the pages of all its topics.
+  const elsewhere = page.locator("p", { hasText: "On other sites:" }).getByRole("link");
+  for (const [topic, count, name] of [
+    ["WET04:HA", 1, "UK A level, OCR: Hamlet (Save My Exams)"],
+    ["WHI02:1C", 5, "UK A level: What explains the fall of the USSR (Save My Exams)"],
+  ] as const) {
+    await page.goto(`/topics/${encodeURIComponent(topic)}`);
+    await expect(elsewhere).toHaveCount(count);
+    await expect(elsewhere.filter({ hasText: name })).toBeVisible();
+  }
+
   // In History the topics of an option have subtopics of their own.
   for (const [subjectId, unitId, option, shown, hidden] of [
     ["geography", "WGE03", "B1", "3.5.1", "3.6.1"],
