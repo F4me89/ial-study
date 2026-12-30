@@ -180,7 +180,7 @@ test("an option shows its own topics, on its page and in a study session", async
     ["WET04:HA", 1, "UK A level, OCR: Hamlet (Save My Exams)"],
     ["WHI02:1C", 5, "UK A level: What explains the fall of the USSR (Save My Exams)"],
   ] as const) {
-    await page.goto(`/topics/${encodeURIComponent(topic)}`);
+    await page.goto(`/topics/${encodeURIComponent(topic)}?tab=questions`);
     await expect(elsewhere).toHaveCount(count);
     await expect(elsewhere.filter({ hasText: name })).toBeVisible();
   }
