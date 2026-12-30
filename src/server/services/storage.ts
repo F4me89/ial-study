@@ -108,7 +108,7 @@ export class RelayFailure extends Error {}
 
 const UPLOAD_HINT = "You can open it on Pearson's website, save it to Files, then choose Upload the PDF here.";
 const MAD_HINT = "You can open it on madasmaths.com, save it to Files, then choose Upload the PDF here.";
-const PMT_HINT = "You can open it on physicsandmathstutor.com, save it to Files, then choose Upload the PDFs here.";
+const PMT_HINT = "You can open it on physicsandmathstutor.com, save it to Files, then upload it here.";
 
 /** Explains a download whose reply could not be read. */
 function unreadable(url: string, name: string, err: unknown): string {

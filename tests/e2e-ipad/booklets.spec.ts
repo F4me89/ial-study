@@ -102,7 +102,7 @@ test("when the booklet cannot be downloaded, the student is told why and can add
   await expect(page.getByText("The booklet could not be downloaded")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Open on madasmaths.com" })).toHaveAttribute("href", `${MAD_BASE}/basic_topics/various/surds.pdf`);
   if (process.env.SHOT_MAD_AI) await page.screenshot({ path: process.env.SHOT_MAD_AI.replace(".png", "-failed.png") });
-  await page.getByLabel("The booklet's PDF").setInputFiles({ name: "surds.pdf", mimeType: "application/pdf", buffer: await sampleBooklet({ title: "SURDS" }) });
+  await page.getByLabel("The PDF").setInputFiles({ name: "surds.pdf", mimeType: "application/pdf", buffer: await sampleBooklet({ title: "SURDS" }) });
   await expect(page.getByText("Questions: 0 of 4 marked")).toBeVisible({ timeout: 20_000 });
 
   // With a relay the next one downloads by itself.

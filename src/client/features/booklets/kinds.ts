@@ -6,7 +6,6 @@ export const BOOKLET_WORDS = {
   madasmaths: {
     kind: "MadAsMaths booklet",
     noun: "booklet",
-    pdf: "the PDF",
     site: "madasmaths.com",
     by: "by Dr Trifon Madas",
     inWorkspace: "MadAsMaths booklet by Dr Trifon Madas",
@@ -19,7 +18,6 @@ export const BOOKLET_WORDS = {
   topical: {
     kind: "Topical set",
     noun: "set",
-    pdf: "the PDFs",
     site: "physicsandmathstutor.com",
     by: "Edexcel past paper questions by topic",
     inWorkspace: "Past paper questions by topic, from Physics & Maths Tutor",

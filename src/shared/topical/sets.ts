@@ -2,7 +2,7 @@
 // terms allow a copy on your own device and no copy anywhere else, so topical.json holds addresses,
 // checksums, marks, topics and the positions of the questions and answers on the page. It holds no
 // text or picture of a question. The PDFs go from that site to the student's device when a set is
-// opened. Built by scripts/topical.
+// opened. Built by the scripts in scripts/topical.
 
 export interface TopicalPdf {
   /** Address on the site, after `base`, already URL-encoded. */
@@ -27,7 +27,7 @@ export interface TopicalQuestion {
   topics: string[];
   /** Where it is printed in the question paper. */
   at: Band[];
-  /** Where its answer is printed in the mark scheme. Empty when the mark scheme has none. */
+  /** Where its answer is printed: in the mark scheme, or at the back of the one PDF. Empty when there is none. */
   answer: Band[];
   /** The left and right edges of the answer. */
   x?: [number, number];
@@ -39,7 +39,12 @@ export interface TopicalSet {
   title: string;
   unit: string;
   paper: TopicalPdf;
-  scheme: TopicalPdf;
+  /** Left out when the mark scheme is at the back of the question paper's PDF. */
+  scheme?: TopicalPdf;
+  /** In such a set, the last page with questions. With a height, the mark scheme starts there on that page. */
+  ends?: [page: number, top?: number];
+  /** Questions in the PDF that the app does not list: the subject does not cover them, the set prints them twice, or the PDF has no article or full mark scheme for them. */
+  skipped?: number[];
   questions: TopicalQuestion[];
 }
 
@@ -56,6 +61,9 @@ const KEY = "topical:";
 
 /** How an opened set is stored among the documents. */
 export const topicalKey = (set: Pick<TopicalSet, "name">) => KEY + set.name;
+
+/** The PDFs of a set: a question paper and a mark scheme, or one PDF with both. */
+export const pdfsOf = (set: Pick<TopicalSet, "paper" | "scheme">): TopicalPdf[] => (set.scheme ? [set.paper, set.scheme] : [set.paper]);
 
 /** The name of the set a stored document is, or null for any other document. */
 export const topicalNameFromKey = (key: string | null | undefined): string | null => (key?.startsWith(KEY) ? key.slice(KEY.length) : null);

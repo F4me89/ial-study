@@ -45,4 +45,40 @@ cuts them. The picture goes to `$W/shots/proof/sheet.png`.
 These use the numbers from `list_sets.py`, which follow the order of the unit pages on 30 December 2026. If the
 site adds or moves a set, the numbers change. Correct them first.
 
+## The Biology and Maths sets
+
+The steps above build the first 124 sets. `more/` adds 433 sets for Biology, Mathematics and Further Mathematics, which
+come from the pages for the UK A levels. `more/files.json` lists their PDFs with a fixed number for each. Its paths are
+from 30 December 2026.
+
+```sh
+W=path/to/work2                            # outside the repository
+T=$PWD/scripts/topical/more
+mkdir -p $W/pdf
+npx tsx scripts/pearson/dump-topics.ts $W/topics.json
+cp path/to/index-of-the-first-124-sets.json $W/old.json
+python3 $T/files.py                        # prints the number and the address of each PDF
+# Save each PDF as $W/pdf/<n>.pdf.
+cd $W
+node $T/pages.mjs $PWD                     # pages.json: page sizes, page boxes and hashes
+python3 $T/prep.py                         # pairs papers and mark schemes, saves words and print
+python3 $T/cut.py                          # cuts the sets with printed text into questions
+python3 $T/cutc.py                         # the same for the newest Maths sets
+python3 $T/cutd.py                         # the same for the second Biology B sets
+python3 $T/rep.py                          # same.json: questions that are in more than one set
+python3 $T/build.py old.json new.json      # topics, then the index with all 557 sets
+```
+
+The three `cut` scripts can run at the same time. `new.json` becomes `src/shared/topical/topical.json`.
+`python3 $T/proof.py new.json 1 sheet.png 60 4 20` draws 20 random questions next to their answers.
+
+Settled by hand:
+
+- `scope.py` says which specification points a set covers. A set that is not listed is left out.
+- `drops.py` leaves out questions and sets that are outside the specification or repeat others. It also holds the topics
+  that were settled by reading the question.
+- `second.py` does the same for the second Biology B sets. It also leaves out questions that need an article the PDF
+  does not have, and three questions without a full mark scheme.
+- `build.py` ends one answer early, because part of another answer is printed under it.
+
 `tests/unit/topicalSets.test.ts` checks the finished index.
