@@ -4,7 +4,7 @@ import path from "node:path";
 import { startLocalServer } from "../../src/local/server";
 import { memoryKv, memoryPersistence } from "../../src/local/memory";
 import { readBackup } from "../../src/local/backup";
-import { TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
+import { TOPICAL_BASE, pairedSet, topicalStandIn } from "../fixtures/topical.mjs";
 
 const fontLoader = () => readFile(path.resolve("assets/fonts/DejaVuSans.ttf"));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
@@ -215,7 +215,7 @@ describe("a backup with a set of questions by topic", () => {
 
   it("holds the marks and not the site's PDFs, which download again on the other device", async () => {
     const NAME = "physics-5-thermal-energy-set-2";
-    const set = topicalSet(NAME);
+    const set = pairedSet(NAME);
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       asked.push(String(url));

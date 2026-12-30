@@ -2,13 +2,13 @@
 
 ## Six more subjects
 
-On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) lists what is missing.
+Built on the branch `add-subjects`. [NOTES.md](NOTES.md) lists what is missing.
 
 ### What is there
 - Chemistry, Physics, English Literature, German, French and Geography. Each has its units and topics from Pearson's specification, past papers with mark schemes, flashcards, practice, timed papers and progress.
 - 418 papers, 5,574 questions, 3,591 flashcards and 532 cheat sheets are new. The app now has 11 subjects.
 - **Cheat sheets** cover every specification point of the new subjects.
-- **Topical questions in the app.** 124 sets from Physics & Maths Tutor open in the app, with 2,226 Edexcel past paper questions for Physics, Chemistry and Biology. They are at the top of a topic's Questions tab. You write under a question, look at its part of the mark scheme, and mark it yourself or have the AI mark it out of the printed marks. A set downloads the first time you open it. After that it works offline.
+- **Topical questions in the app.** 557 sets from Physics & Maths Tutor open in the app, with 6,126 Edexcel past paper questions: 211 sets for Biology, 167 for Mathematics, 63 for Further Mathematics, 65 for Physics and 51 for Chemistry. They are at the top of a topic's Questions tab. You write under a question, look at its part of the mark scheme, and mark it yourself or have the AI mark it out of the printed marks. A set downloads the first time you open it. After that it works offline.
 - **Links to more topical questions.** All of Chemistry and Physics links to Save My Exams, and so do most of Geography and five English Literature texts. The links for Geography and English Literature lead to UK A level pages and say so.
 - **More links for the subjects you had.** Biology links to the page for each topic, Mathematics to the list for each unit, and Business to all four units. Three History options have links.
 - **You choose the subjects you see** in Settings, under Subjects. At first you see the five you had. Hiding a subject deletes nothing.
@@ -32,6 +32,7 @@ On the branch `add-subjects`, not merged into `main` yet. [NOTES.md](NOTES.md) l
 - The real AI was never used. Reading and marking were tested with a stand-in.
 - No teacher has checked the new cheat sheets, flashcards or the topic of each question.
 - The Maths Genie link. That site is blocked here. I opened the other 190 addresses on 30 December 2026, and each showed the right page.
+- The topics of the questions in the topical sets. A script matched them, I settled doubtful ones by reading them, and no teacher has checked them.
 - The topical sets on a real iPad. The site lets an app read its files, also with the header Safari adds, so they need no relay.
 - I had no real iPad or Apple Pencil.
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
+import { pairedSet, TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
 import { fakeClaude, pictures } from "./claude";
 import { api, expect, expectStrokes, inkSurface, pencil, test, useTopicalStandIns, wave } from "../e2e/helpers";
 
@@ -7,7 +7,7 @@ test.skip(process.env.IAL_TARGET !== "local", "Only for the iPad-only build.");
 test.use({ subject: "physics" });
 
 const NAME = "physics-5-thermal-energy-set-2";
-const SET = topicalSet(NAME);
+const SET = pairedSet(NAME);
 const pdf = async (which: "paper" | "scheme") => (await topicalStandIn(TOPICAL_BASE + SET[which].path))!;
 
 const reading = { lines: [{ part: "", text: "$E = mc\\Delta\\theta$", confidence: "low", note: "" }], diagrams: [], unclear: [], overallConfidence: "low", blank: false };

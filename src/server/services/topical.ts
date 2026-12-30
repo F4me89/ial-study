@@ -3,7 +3,7 @@ import type { Db } from "../db/client";
 import { questions, resources } from "../db/schema";
 import { badRequest } from "../lib/http";
 import { sha256 } from "../lib/ids";
-import { topicalKey, topicIdsOf, type TopicalIndex, type TopicalSet } from "@shared/topical/sets";
+import { pdfsOf, topicalKey, topicIdsOf, type TopicalIndex, type TopicalSet } from "@shared/topical/sets";
 import { expandTopicIds } from "./flashcards";
 import { pdfPageCount } from "./storage";
 
@@ -24,8 +24,8 @@ export function topicalIndex(): Promise<TopicalIndex> {
   return loading;
 }
 
-/** The size of both PDFs of a set, in megabytes. */
-export const setMegabytes = (set: TopicalSet) => Math.max(0.1, Math.round((set.paper.bytes + set.scheme.bytes) / 1e5) / 10);
+/** The size of the PDFs of a set, in megabytes. */
+export const setMegabytes = (set: TopicalSet) => Math.max(0.1, Math.round(pdfsOf(set).reduce((n, p) => n + p.bytes, 0) / 1e5) / 10);
 
 /** The sets with questions on a topic or below it. The set with the most of them comes first. */
 export async function topicalSetsOn(db: Db, topicId: string) {
@@ -75,16 +75,19 @@ function markedNumbers(db: Db, keys: string[]): Map<string, Set<string>> {
   return out;
 }
 
-/** Which of a set's two PDFs the student chose: told by its contents, its length, or its name on the site. */
+/** Which of a set's PDFs the student chose: told by its contents, its length, or its name on the site. */
 export async function recognisePdf(set: TopicalSet, data: Buffer, name: string): Promise<string> {
-  const both = [set.paper, set.scheme];
+  const { paper, scheme } = set;
   const sha = sha256(data);
-  if (both.some((p) => p.sha256 === sha)) return sha;
+  if (pdfsOf(set).some((p) => p.sha256 === sha)) return sha;
   const pages = await pdfPageCount(data);
-  const fits = both.filter((p) => p.pages === pages);
+  const fits = pdfsOf(set).filter((p) => p.pages === pages);
   if (fits.length === 1) return fits[0]!.sha256;
-  if (fits.length === 2) return (/\bMS\b|mark.?scheme/i.test(name) ? set.scheme : set.paper).sha256;
+  if (scheme && fits.length === 2) return (/\bMS\b|mark.?scheme/i.test(name) ? scheme : paper).sha256;
+  const found = pages === null ? "That file could not be read as a PDF." : `That PDF has ${pages} pages.`;
   throw badRequest(
-    `${pages === null ? "That file could not be read as a PDF." : `That PDF has ${pages} pages.`} The question paper of "${set.title}" has ${set.paper.pages} and its mark scheme has ${set.scheme.pages}. Check that you chose the PDFs of this set.`,
+    scheme
+      ? `${found} The question paper of "${set.title}" has ${paper.pages} and its mark scheme has ${scheme.pages}. Check that you chose the PDFs of this set.`
+      : `${found} The PDF of "${set.title}" has ${paper.pages}. Check that you chose the PDF of this set.`,
   );
 }

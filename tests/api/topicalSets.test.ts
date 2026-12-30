@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { files, questions, resources } from "../../src/server/db/schema";
-import type { TopicalSet } from "@shared/topical/sets";
-import { drawTopical, TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
+import type { TopicalPdf, TopicalSet } from "@shared/topical/sets";
+import { drawTopical, pairedSet, TOPICAL_BASE, topicalSet, topicalStandIn } from "../fixtures/topical.mjs";
 import { makeTestApp, multipart, parseSse, PNG_1PX, type TestApp } from "./helpers";
 
 // The PDFs in these tests are generated (tests/fixtures/topical.mjs): real ones may not be shared.
 
 const NAME = "physics-5-thermal-energy-set-2";
-const SET = topicalSet(NAME);
+const SET = pairedSet(NAME);
 const PAPER = TOPICAL_BASE + SET.paper.path;
 const SCHEME = TOPICAL_BASE + SET.scheme.path;
 const TOPIC = "WPH15:5.3.125";
@@ -34,7 +34,7 @@ afterAll(async () => {
 
 const uuid = () => crypto.randomUUID();
 /** One of a set's PDFs, as the site sends it. */
-const pdfOf = async (set: TopicalSet, which: "paper" | "scheme") => (await topicalStandIn(TOPICAL_BASE + set[which].path))!;
+const pdfOf = async (set: TopicalSet & { scheme: TopicalPdf }, which: "paper" | "scheme") => (await topicalStandIn(TOPICAL_BASE + set[which].path))!;
 const detail = async (name = NAME, topicId: string | null = null) => (await t.req<any>("GET", `/api/booklet?file=${name}${topicId ? `&topicId=${encodeURIComponent(topicId)}` : ""}`)).body;
 const download = (name = NAME, topicId: string | null = null) => t.req<any>("POST", "/api/booklet/download", { file: name, topicId });
 const onTopic = async (topicId: string) => (await t.req<any[]>("GET", `/api/topical?topicId=${encodeURIComponent(topicId)}`)).body;
@@ -75,7 +75,9 @@ describe("question sets by topic", () => {
     expect((await onTopic("WPH15:5.3")).find((s) => s.name === NAME)).toMatchObject({ here: 4 });
     // Subjects stay apart, and a topic without questions has no sets.
     expect((await onTopic("WCH14:12")).every((s) => s.name.startsWith("chemistry-"))).toBe(true);
-    expect(await onTopic("WMA11:1")).toEqual([]);
+    expect((await onTopic("WMA11:1")).every((s) => s.name.startsWith("pure-"))).toBe(true);
+    expect((await onTopic("WBI12:3")).every((s) => s.name.startsWith("biology-"))).toBe(true);
+    expect(await onTopic("WFM03:9")).toEqual([]);
     expect(await onTopic("WPH15:nothing")).toEqual([]);
   });
 
@@ -99,6 +101,7 @@ describe("question sets by topic", () => {
       ready: false,
       changed: false,
       documentId: null,
+      skipped: [],
       questions: [],
     });
     expect((await t.req("GET", "/api/booklet?file=physics-9-nothing")).status).toBe(404);
@@ -110,7 +113,7 @@ describe("question sets by topic", () => {
     const failed = await download();
     expect(failed.status).toBe(502);
     expect(failed.body.error).toContain(`Could not download ${NAME}-mark-scheme.pdf from physicsandmathstutor.com (Load failed)`);
-    expect(failed.body.error).toContain("choose Upload the PDFs here");
+    expect(failed.body.error).toContain("save it to Files, then upload it here");
     expect(failed.body.error).not.toMatch(/Pearson|relay/);
     expect(asked.sort()).toEqual([SCHEME, PAPER].sort());
     expect(await detail()).toMatchObject({ stored: false, ready: false, pdfs: [{ stored: true }, { stored: false }], questions: [] });
@@ -290,7 +293,7 @@ describe("question sets by topic", () => {
 
   it("take the student's own copies, told apart by their contents or their length", async () => {
     const name = "physics-5-oscillations-set-2";
-    const set = topicalSet(name);
+    const set = pairedSet(name);
     site = () => new Error("Load failed");
     expect((await download(name)).status).toBe(502);
     expect((await upload(Buffer.from("not a pdf"), "x.pdf", name)).statusCode).toBe(400);
@@ -308,7 +311,7 @@ describe("question sets by topic", () => {
 
   it("tell apart two PDFs of the same length by their names on the site", async () => {
     const name = "physics-2-energy-levels-set-2";
-    const set = topicalSet(name);
+    const set = pairedSet(name);
     expect(set.paper.pages).toBe(set.scheme.pages);
     const other = async (which: "paper" | "scheme") => upload(await drawTopical(set, which, "new edition"), decodeURIComponent(set[which].path.split("/").pop()!), name);
     expect((await other("scheme")).json()).toMatchObject({ stored: false, pdfs: [{ stored: false }, { stored: true }] });
@@ -318,7 +321,7 @@ describe("question sets by topic", () => {
 
   it("say when the site has replaced a PDF, and still open it", async () => {
     const name = "physics-2-photoelectric-effect-set-2";
-    const set = topicalSet(name);
+    const set = pairedSet(name);
     const newer = await drawTopical(set, "scheme", "new edition");
     site = (url) => (url === TOPICAL_BASE + set.scheme.path ? newer : null);
     expect((await download(name)).body).toMatchObject({ stored: true, ready: true, changed: true });
@@ -329,7 +332,7 @@ describe("question sets by topic", () => {
 
   it("use a PDF the student had already uploaded among their own documents", async () => {
     const name = "physics-1-experiment-questions-unit-1-set-2";
-    const set = topicalSet(name);
+    const set = pairedSet(name);
     // The app knows a file by its contents, and the generated ones have other contents than the site's.
     const mine = await pdfOf(set, "paper");
     t.db.insert(files).values({ id: set.paper.sha256, mime: "application/pdf", size: mine.length, originalName: "mine.pdf", storagePath: "", pageCount: set.paper.pages }).run();
@@ -338,5 +341,70 @@ describe("question sets by topic", () => {
     asked = [];
     expect((await download(name)).body).toMatchObject({ stored: true, ready: true, changed: false });
     expect(asked).toEqual([TOPICAL_BASE + set.scheme.path]);
+  });
+});
+
+describe("a set in one PDF, with the mark scheme at the back", () => {
+  // The questions end on page 3, at a height of 333 points. The mark scheme starts there and runs to page 8.
+  const NAME = "pure-3-basic-differentiation-older-c3-papers";
+  const SET = topicalSet(NAME);
+  const PDF = TOPICAL_BASE + SET.paper.path;
+
+  it("downloads once and opens with only the pages that have questions", async () => {
+    expect(SET).toMatchObject({ ends: [3, 333], paper: { pages: 8 } });
+    expect(SET.scheme).toBeUndefined();
+    const mb = Math.round(SET.paper.bytes / 1e5) / 10;
+    expect(await detail(NAME)).toMatchObject({ mb, url: PDF, pdfs: [{ name: "PDF", url: PDF, stored: false }], stored: false, ready: false });
+    asked = [];
+    const res = await download(NAME);
+    expect(res.status, res.raw).toBe(200);
+    expect(asked).toEqual([PDF]);
+    expect(res.body).toMatchObject({ stored: true, ready: true, changed: false, size: SET.paper.bytes, pdfs: [{ name: "PDF", stored: true }], unitId: "WMA13" });
+    expect(res.body.questions.map((q: any) => [q.number, q.marks])).toEqual(SET.questions.map((q) => [String(q.n), q.marks]));
+    const doc = (await t.req<any>("GET", `/api/documents/${res.body.documentId}`)).body;
+    expect(doc.pages.map((p: any) => [p.pdfPage, p.fileId])).toEqual([1, 2, 3].map((n) => [n, SET.paper.sha256]));
+  });
+
+  it("hides the mark scheme on the page it shares, and cuts each answer from the same PDF", async () => {
+    const doc = (await t.req<any>("GET", `/api/documents/${(await detail(NAME)).documentId}`)).body;
+    const layouts = doc.questions.map((q: any) => q.layout);
+    const { width, height } = SET.paper;
+    expect(layouts.map((l: any) => l.covers)).toEqual([[], [], [], [{ page: 3, x0: 0, y0: 333, x1: width, y1: height }]]);
+    layouts.forEach((l: any, i: number) => {
+      const q = SET.questions[i]!;
+      expect(l.solutionFileId).toBe(SET.paper.sha256);
+      expect(l.solutions).toEqual(q.answer.map(([page, y0, y1]) => ({ page, x0: q.x![0], x1: q.x![1], y0, y1 })));
+    });
+  });
+
+  it("covers nothing when the mark scheme starts on a page of its own", async () => {
+    const name = "statistics-1-correlation-and-regression-older-s1-papers";
+    expect(topicalSet(name).ends).toEqual([3]);
+    const { documentId } = (await download(name)).body;
+    const doc = (await t.req<any>("GET", `/api/documents/${documentId}`)).body;
+    expect(doc.pages).toHaveLength(3);
+    expect(doc.questions.flatMap((q: any) => q.layout.covers)).toEqual([]);
+  });
+
+  it("downloads again after it is removed, with the marks still there", async () => {
+    const { documentId, questions: list } = await detail(NAME);
+    await t.req("POST", `/api/documents/${documentId}/answers`, { questionId: list[0].id, pageIds: [], imageFileIds: [], selfMark: "right" });
+    const before = await detail(NAME);
+    expect(before.questions[0].latest).toMatchObject({ selfMark: "right" });
+    expect((await t.req<any>("POST", "/api/booklet/remove", { file: NAME })).body).toMatchObject({ stored: false, ready: true, pdfs: [{ stored: false }] });
+    expect((await download(NAME)).body).toEqual(before);
+    // The student's own copy is told by its length, which is that of the whole PDF.
+    await t.req("POST", "/api/booklet/remove", { file: NAME });
+    const wrong = await upload(await pdfOf(pairedSet("physics-5-thermal-energy-set-2"), "paper"), "x.pdf", NAME);
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error).toBe(`That PDF has 4 pages. The PDF of "${SET.title}" has 8. Check that you chose the PDF of this set.`);
+    const mine = await upload((await topicalStandIn(PDF))!, "anything.pdf", NAME);
+    expect(mine.statusCode, mine.body).toBe(200);
+    expect(mine.json()).toEqual(before);
+  });
+
+  it("names the printed questions that the app leaves out", async () => {
+    const d = await detail("biology-4-natural-selection-evolution-and-speciation-biology-a-set-1");
+    expect(d.skipped).toEqual([3]);
   });
 });

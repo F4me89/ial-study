@@ -100,8 +100,56 @@ test("sets are listed only in their own subject, and long lists open in full", a
   await card.getByRole("button", { name: `Show all ${all.length} sets` }).click();
   await expect(card.getByRole("link")).toHaveCount(all.length);
   for (const s of all) expect(s.name).toMatch(/^physics-/);
-  // Mathematics has none, so its topics look as they did before.
-  await page.goto(`/topics/${encodeURIComponent("WMA14:6")}?tab=questions`);
+  // No set has a question on this topic, so its page looks as it did before.
+  await page.goto(`/topics/${encodeURIComponent("WMA11:5.1")}?tab=questions`);
   await expect(page.getByRole("heading", { name: "Past paper questions" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Topical questions" })).toHaveCount(0);
+});
+
+test("a Maths set in one PDF shows its questions, and its mark scheme only when an answer is marked", async ({ page }) => {
+  const NAME = "pure-3-basic-differentiation-older-c3-papers";
+  await useTopicalStandIns(page);
+  await page.goto(`/topics/${encodeURIComponent("WMA13:4.1")}?tab=questions`);
+  await page.getByRole("link", { name: /^Basic differentiation \(older C3 papers\)/ }).click();
+  await expect(page.getByText("Questions: 0 of 4 marked")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("is not the copy the app knows")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Question 4, / }).click();
+  await page.waitForURL(/\/workspace\/[^/]+\?q=/);
+
+  // The PDF has eight pages. The questions end on the third, where the mark scheme starts, so that part is covered.
+  const third = page.locator('section[aria-label="Page 3"]');
+  await expect(third).toBeAttached();
+  await expect(page.locator('section[aria-label^="Page "]')).toHaveCount(3);
+  await third.scrollIntoViewIfNeeded();
+  await expect(third.getByText("Answer hidden")).toHaveCount(1);
+  if (SHOT) await page.screenshot({ path: SHOT.replace(".png", "-one-pdf.png") });
+  await page.getByRole("button", { name: "Question 4: Mark" }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Show the mark scheme" }).click();
+  const scheme = panel.getByRole("img", { name: /^The mark scheme/ });
+  await expect(scheme).toHaveCount(1);
+  // The answer to question 4 is 493 by 486.2 points, on page 5 of the same PDF.
+  const box = (await scheme.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(493 / 486.2, 1);
+  await panel.getByRole("button", { name: "Right", exact: true }).click();
+  await expect(panel.getByText("You marked it right")).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Question 4: Right" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.waitForURL(new RegExp(`/booklets/${NAME}`));
+  await expect(page.getByText("Questions: 1 of 4 marked")).toBeVisible();
+  await page.getByRole("button", { name: /^Remove the PDF from this/ }).click();
+  await page.getByRole("button", { name: "Remove the PDF, keep my work" }).click();
+  await expect(page.getByText("The PDF is off this device.")).toBeVisible();
+  await page.getByRole("button", { name: "Download it again" }).click();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 20_000 });
+});
+
+test("a Biology set says which printed questions it leaves out", async ({ page }) => {
+  await useTopicalStandIns(page);
+  await page.goto("/booklets/biology-4-natural-selection-evolution-and-speciation-biology-a-set-1");
+  await expect(page.getByText("Questions: 0 of 4 marked")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Also printed in this set, but not marked here: question 3. It is outside your specification, printed twice, or missing its article or a full mark scheme.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Question 4, / })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 // Free topical questions on other sites that the app cannot open itself, so it links to them.
 // Save My Exams forbids downloads in its terms, and its questions are web pages. The sets of
-// Physics & Maths Tutor for Biology, Chemistry and Physics open in the app: see topical/sets.ts.
+// Physics & Maths Tutor for Biology, Chemistry, Physics and Maths open in the app: see topical/sets.ts.
 // Each address was opened on 30 December 2026, except the one of Maths Genie, which could not be reached.
 
 export interface TopicalLink {

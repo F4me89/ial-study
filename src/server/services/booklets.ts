@@ -6,7 +6,7 @@ import { badRequest, notFound } from "../lib/http";
 import { BOOKLET_READER, difficultyFromStars, type BookletLayout, type BookletQuestion } from "@shared/booklet";
 import { isBookletSource, SELF_MARK_SCORES, type BookletSource, type SelfMark } from "@shared/constants";
 import { madBookletFor, madBookletKey, madBookletName, madBookletFromKey, madBookletTopic, madBookletUrl, type MadBooklet } from "@shared/madasmaths";
-import { topicalKey, topicIdsOf, type TopicalPdf, type TopicalSet } from "@shared/topical/sets";
+import { pdfsOf, topicalKey, topicIdsOf, type TopicalPdf, type TopicalSet } from "@shared/topical/sets";
 import { logEvent } from "./events";
 import { expandTopicIds } from "./flashcards";
 import { recomputeUnit } from "./progress";
@@ -16,8 +16,8 @@ import { recognisePdf, setMegabytes, topicalIndex } from "./topical";
 // Booklets are printed questions from another site, which the student answers and marks here one at a
 // time. There are two kinds. A MadAsMaths booklet is one PDF, and the app reads where each question,
 // answer and worked solution is printed when it is opened (src/shared/booklet.ts), then sends the
-// positions here. A set of questions by topic is a question paper and a mark scheme, and the app knows
-// beforehand where everything is printed (src/shared/topical). The PDFs are downloaded to the student's
+// positions here. A set of questions by topic is a question paper and a mark scheme, or one PDF with the
+// mark scheme at the back, and the app knows beforehand where everything is printed (src/shared/topical). The PDFs are downloaded to the student's
 // own device when they open one. A booklet has one workspace document, which stays open for good.
 
 interface Known {
@@ -31,7 +31,7 @@ interface Known {
   url: string;
 }
 type MadOne = Known & { source: "madasmaths"; mad: MadBooklet };
-type TopicalOne = Known & { source: "topical"; set: TopicalSet; schemeUrl: string; version: string };
+type TopicalOne = Known & { source: "topical"; set: TopicalSet; base: string; version: string };
 type Booklet = MadOne | TopicalOne;
 
 async function bookletFor(file: string): Promise<Booklet> {
@@ -40,7 +40,7 @@ async function bookletFor(file: string): Promise<Booklet> {
   const { base, version, sets } = await topicalIndex();
   const set = sets.find((s) => s.name === file);
   if (!set) throw notFound("Booklet");
-  return { source: "topical", set, version, file, name: set.name, key: topicalKey(set), title: set.title, mb: setMegabytes(set), url: base + set.paper.path, schemeUrl: base + set.scheme.path };
+  return { source: "topical", set, base, version, file, name: set.name, key: topicalKey(set), title: set.title, mb: setMegabytes(set), url: base + set.paper.path };
 }
 
 type ResourceRow = typeof resources.$inferSelect;
@@ -63,8 +63,8 @@ export interface BookletDetail {
   mb: number;
   /** The address of the booklet, or of the set's question paper, on its own site. */
   url: string;
-  /** Its PDFs, with their addresses. A set has two. */
-  pdfs: { name: "booklet" | "question paper" | "mark scheme"; url: string; stored: boolean }[];
+  /** Its PDFs, with their addresses. A set has two, or one with the mark scheme at the back. */
+  pdfs: { name: "PDF" | "question paper" | "mark scheme"; url: string; stored: boolean }[];
   fileId: string | null;
   size: number | null;
   unitId: string | null;
@@ -76,6 +76,8 @@ export interface BookletDetail {
   /** A PDF of the set is not the copy its questions were found in. */
   changed: boolean;
   documentId: string | null;
+  /** The numbers of printed questions that the app leaves out of a set. */
+  skipped: number[];
   questions: {
     id: string;
     number: string;
@@ -104,14 +106,13 @@ export async function bookletDetail(db: Db, storage: FileStorage, file: string, 
   const doc = res && documentOf(db, res.id);
   const latest = res ? latestAttempts(db, res.id) : new Map<string, LatestAttempt>();
   const kept = pdfIds(b, res).map((id) => storage.get(id));
-  const isStored = async (id: string | undefined) => Boolean(id && (await storage.isStored(id)));
-  const pdfs: BookletDetail["pdfs"] =
-    b.source === "topical"
-      ? [
-          { name: "question paper", url: b.url, stored: await isStored(kept[0]?.id) },
-          { name: "mark scheme", url: b.schemeUrl, stored: await isStored(kept[1]?.id) },
-        ]
-      : [{ name: "booklet", url: b.url, stored: await isStored(kept[0]?.id) }];
+  const urls = b.source === "topical" ? pdfsOf(b.set).map((p) => b.base + p.path) : [b.url];
+  const pdfs: BookletDetail["pdfs"] = await Promise.all(
+    urls.map(async (url, i) => {
+      const id = kept[i]?.id;
+      return { name: urls.length === 1 ? "PDF" : i ? "mark scheme" : "question paper", url, stored: Boolean(id && (await storage.isStored(id))) };
+    }),
+  );
   // A set covers more than the topic it was opened from. A MadAsMaths booklet is filed under one topic as a whole.
   const scope = b.source === "topical" && topicId ? new Set(expandTopicIds(db, [topicId])) : null;
   return {
@@ -128,8 +129,9 @@ export async function bookletDetail(db: Db, storage: FileStorage, file: string, 
     unitId: b.source === "topical" ? b.set.unit : (res?.unitId ?? null),
     stored: pdfs.every((p) => p.stored),
     ready: Boolean(res && doc && rows.length && res.indexingStatus === "done" && res.indexingModel === readerOf(b)),
-    changed: b.source === "topical" && [b.set.paper, b.set.scheme].some((p, i) => pdfs[i]!.stored && kept[i]?.size !== p.bytes),
+    changed: b.source === "topical" && pdfsOf(b.set).some((p, i) => pdfs[i]!.stored && kept[i]?.size !== p.bytes),
     documentId: doc?.id ?? null,
+    skipped: (b.source === "topical" && b.set.skipped) || [],
     questions: rows
       .sort((x, y) => (x.layout?.order ?? 0) - (y.layout?.order ?? 0))
       .map((q) => ({
@@ -148,8 +150,8 @@ export async function bookletDetail(db: Db, storage: FileStorage, file: string, 
 /** What the questions were found with. When it changes, they are found again. */
 const readerOf = (b: Booklet) => (b.source === "topical" ? b.version : BOOKLET_READER);
 
-/** The PDFs of a booklet: one, known once it is opened, or a set's question paper and mark scheme. */
-const pdfIds = (b: Booklet, res: ResourceRow | undefined) => (b.source === "topical" ? [b.set.paper.sha256, b.set.scheme.sha256] : res ? [res.fileId] : []);
+/** The PDFs of a booklet: one, known once it is opened, or those of a set. */
+const pdfIds = (b: Booklet, res: ResourceRow | undefined) => (b.source === "topical" ? pdfsOf(b.set).map((p) => p.sha256) : res ? [res.fileId] : []);
 
 type LatestAttempt = ReturnType<typeof attemptRows>[number];
 
@@ -208,7 +210,7 @@ function attachFile(db: Db, b: Booklet, fileId: string, topicId: string | null):
   return resourceOf(db, b)!;
 }
 
-/** Records both PDFs of a set. Their contents are known, so this comes before the download. */
+/** Records the PDFs of a set. Their contents are known, so this comes before the download. */
 function attachSet(db: Db, b: TopicalOne): ResourceRow {
   const add = (pdf: TopicalPdf, sourceUrl: string, originalName: string) => {
     db.insert(files).values({ id: pdf.sha256, mime: "application/pdf", size: pdf.bytes, originalName, storagePath: "", pageCount: pdf.pages, sourceUrl }).onConflictDoNothing().run();
@@ -216,7 +218,7 @@ function attachSet(db: Db, b: TopicalOne): ResourceRow {
     db.update(files).set({ sourceUrl }).where(and(eq(files.id, pdf.sha256), isNull(files.sourceUrl))).run();
   };
   add(b.set.paper, b.url, `${b.name}.pdf`);
-  add(b.set.scheme, b.schemeUrl, `${b.name}-mark-scheme.pdf`);
+  if (b.set.scheme) add(b.set.scheme, b.base + b.set.scheme.path, `${b.name}-mark-scheme.pdf`);
   return attachFile(db, b, b.set.paper.sha256, null);
 }
 
@@ -296,8 +298,9 @@ export async function saveBookletIndex(db: Db, storage: FileStorage, file: strin
 /** Opens a set whose PDFs are here. Does nothing when it is open and the app's index has not changed since. */
 function openSet(db: Db, b: TopicalOne, res: ResourceRow) {
   if (res.indexingStatus === "done" && res.indexingModel === b.version && documentOf(db, res.id)) return;
-  const { paper, scheme } = b.set;
-  const pages = Array.from({ length: paper.pages }, () => ({ width: paper.width, height: paper.height }));
+  const { paper, scheme = paper, ends: [last, schemeTop] = [paper.pages] } = b.set;
+  // With both in one PDF, the document ends where the questions do. The mark scheme shows when an answer is marked.
+  const pages = Array.from({ length: last }, () => ({ width: paper.width, height: paper.height }));
   const list = b.set.questions.map((q): Entry => {
     const [topicId, ...extraTopicIds] = topicIdsOf(b.set, q);
     const [x0, x1] = q.x ?? [0, scheme.width];
@@ -314,6 +317,7 @@ function openSet(db: Db, b: TopicalOne, res: ResourceRow) {
       filed: { unitId: topicId!.split(":")[0]!, topicId: topicId!, extraTopicIds, marks: q.marks },
     };
   });
+  if (schemeTop !== undefined) list.at(-1)!.covers = [{ page: last, x0: 0, y0: schemeTop, x1: paper.width, y1: paper.height }];
   openBooklet(db, b, res, pages, list, null);
 }
 
@@ -387,7 +391,7 @@ function openBooklet(db: Db, b: Booklet, res: ResourceRow, pages: BookletIndex["
     });
     for (const p of pdfPages.values()) db.update(workspacePages).set({ deletedAt: now }).where(eq(workspacePages.id, p.id)).run();
 
-    db.update(files).set({ pageCount: pages.length }).where(eq(files.id, res.fileId)).run();
+    db.update(files).set({ pageCount: b.source === "topical" ? b.set.paper.pages : pages.length }).where(eq(files.id, res.fileId)).run();
     db.update(resources).set({ indexingStatus: "done", indexingModel: readerOf(b), indexingError: null, updatedAt: now }).where(eq(resources.id, res.id)).run();
   })();
   if (isNew) logEvent(db, { type: "document.opened", unitId: res.unitId, topicId, refId: documentId, payload: { kind: "booklet", title: b.title } });

@@ -127,6 +127,9 @@ function Booklet({ file }: { file: string }) {
   const marked = count("right") + count("partly") + count("wrong");
   const canWrite = d.stored && d.ready && d.documentId;
   const missing = d.pdfs.filter((p) => !p.stored);
+  // A set is a question paper and a mark scheme, or one PDF with both.
+  const several = d.pdfs.length > 1;
+  const pdfWord = several ? "the PDFs" : "the PDF";
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
@@ -170,7 +173,7 @@ function Booklet({ file }: { file: string }) {
                   Open {isSet ? `the ${p.name}` : `on ${words.site}`}
                 </a>
               ))}
-              <PickPdf several={isSet} busy={upload.isPending} onPick={(files) => upload.mutate(files)} />
+              <PickPdf several={several} busy={upload.isPending} onPick={(files) => upload.mutate(files)} />
               {LOCAL && !isSet && <LinkButton to="/settings">Set up downloads</LinkButton>}
             </div>
           </Card>
@@ -196,7 +199,7 @@ function Booklet({ file }: { file: string }) {
         )}
         {!d.stored && removed && !download.isPending && !download.error && (
           <Notice tone="info">
-            {isSet ? "The PDFs are" : "The PDF is"} off this device. Your writing and marks are kept.{" "}
+            {several ? "The PDFs are" : "The PDF is"} off this device. Your writing and marks are kept.{" "}
             <button type="button" className="font-medium underline" onClick={() => download.mutate()}>
               Download it again
             </button>
@@ -205,7 +208,7 @@ function Booklet({ file }: { file: string }) {
 
         {d.changed && (
           <Notice tone="warning">
-            One of these PDFs is not the copy the app knows. The site may have changed it. When you mark a question, check that the right answer is shown.
+            {several ? "One of these PDFs" : "This PDF"} is not the copy the app knows. The site may have changed it. When you mark a question, check that the right answer is shown.
           </Notice>
         )}
 
@@ -216,6 +219,11 @@ function Booklet({ file }: { file: string }) {
               {words.howTo}
             </p>
             <Questions questions={d.questions} onOpen={open} disabled={!canWrite} />
+            {d.skipped.length > 0 && (
+              <p className="mt-3 text-xs text-slate-500">
+                Also printed in this set, but not marked here: question{d.skipped.length > 1 && "s"} {new Intl.ListFormat("en-GB").format(d.skipped.map(String))}. {d.skipped.length > 1 ? "They are" : "It is"} outside your specification, printed twice, or missing {d.skipped.length > 1 ? "their" : "its"} article or a full mark scheme.
+              </p>
+            )}
             {marked > 0 && (
               <p className="mt-3 text-xs text-slate-500">
                 {count("right")} right, {count("partly")} partly right, {count("wrong")} wrong.
@@ -233,8 +241,8 @@ function Booklet({ file }: { file: string }) {
               </a>
               . {isSet ? "Some questions are from older papers and can ask for things your specification no longer has." : "Not made by Pearson, and often harder than the exam."}
             </span>
-            <ConfirmButton icon={<Trash2 className="size-4" />} confirmLabel={`Remove ${words.pdf}, keep my work`} loading={remove.isPending} onConfirm={() => remove.mutate()}>
-              Remove {words.pdf} from this {LOCAL ? "iPad" : "app"} ({d.size ? Math.max(1, Math.round(d.size / 1e6)) : d.mb} MB)
+            <ConfirmButton icon={<Trash2 className="size-4" />} confirmLabel={`Remove ${pdfWord}, keep my work`} loading={remove.isPending} onConfirm={() => remove.mutate()}>
+              Remove {pdfWord} from this {LOCAL ? "iPad" : "app"} ({d.size ? Math.max(1, Math.round(d.size / 1e6)) : d.mb} MB)
             </ConfirmButton>
           </div>
         )}
@@ -304,7 +312,7 @@ function PickPdf({ several = false, busy, onPick }: { several?: boolean; busy: b
         accept="application/pdf"
         multiple={several}
         className="hidden"
-        aria-label={several ? "The question paper and the mark scheme" : "The booklet's PDF"}
+        aria-label={several ? "The question paper and the mark scheme" : "The PDF"}
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
