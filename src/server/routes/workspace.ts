@@ -5,16 +5,16 @@ import type { AppContext } from "../app";
 import { badRequest, body, boolish, HttpError, idParam, notFound, params, query } from "../lib/http";
 import { aiUsage, attempts, markings, mistakes, questions, resources, workspaceDocuments } from "../db/schema";
 import { syncRequest } from "@shared/sync";
-import { WORKSPACE_MODES, EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
+import { WORKSPACE_MODES, EXAM_CONDITION_MODES, isBookletSource, type WorkspaceMode } from "@shared/constants";
 import { applySyncOps } from "../services/ink";
 import { createNotebook, createPaperDocument, createQuestionSetDocument, deleteDocument, documentAttempts, finishDocument, getDocumentBundle, listDocuments, refreshPaperQuestions, renameDocument, reopenDocument, submitDocument, touchDocument } from "../services/documents";
 import { exportDocumentPdf } from "../services/pdfExport";
-import { confirmTranscription, markAttempt, transcribeAttempt } from "../ai/features";
+import { confirmTranscription, isBeingRead, markAttempt, transcribeAttempt } from "../ai/features";
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { newId } from "../lib/ids";
 import { logEvent } from "../services/events";
 import { requireSubject, scopeSubject } from "../services/subjectScope";
-import { bookletNameOf, tipsFor } from "../services/questions";
+import { bookletOf, tipsFor } from "../services/questions";
 import { attemptCost } from "../services/aiCosts";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage }: AppContext) {
@@ -112,7 +112,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     );
     const q = db.select().from(questions).where(eq(questions.id, input.questionId)).get();
     if (!q) throw notFound("Question");
-    if (q.source === "madasmaths") throw badRequest("Booklet questions are answered in their booklet.");
+    if (isBookletSource(q.source)) throw badRequest("Booklet questions are answered in their booklet.");
     const id = newId();
     const now = new Date();
     db.insert(attempts)
@@ -137,9 +137,11 @@ export function registerWorkspaceRoutes(app: FastifyInstance, { db, ai, storage 
     const costs = db.select().from(aiUsage).where(eq(aiUsage.attemptId, id)).all();
     return {
       attempt: a,
+      /** The AI is reading the handwriting at this moment. */
+      reading: isBeingRead(id),
       question: { ...q, markSchemeMd: q.source === "official" ? null : q.markSchemeMd },
-      /** Set when the question comes from a MadAsMaths booklet: the name of its page in the app. */
-      booklet: bookletNameOf(resource?.key),
+      /** Set when the question comes from a booklet: the name of its page in the app. */
+      booklet: bookletOf(resource?.key)?.name ?? null,
       /** The paper or question set the answer was written in. */
       document,
       marking,

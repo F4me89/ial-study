@@ -13,6 +13,7 @@ import { Markdown } from "../../components/Markdown";
 import { PdfView } from "../../components/PdfView";
 import { StoredImage } from "../../components/StoredImage";
 import { Button, Card, ErrorNote, Field, Input, LinkButton, Modal, Notice, PageHeader, PageLoading, Segmented, Textarea } from "../../components/ui";
+import { BOOKLET_WORDS, sourceOf } from "../booklets/kinds";
 import { ExaminerTips } from "./ExaminerTips";
 import { QuestionEditor } from "./QuestionEditor";
 
@@ -58,7 +59,7 @@ export function QuestionPage() {
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data) return <ErrorNote className="m-6" error={q.error} />;
-  const { question, unit, topic, resource, markScheme, examinerReport, attempts } = q.data;
+  const { question, unit, topic, resource, markScheme, examinerReport, sourcePages, attempts } = q.data;
   const official = question.source === "official";
   const generated = question.source === "ai_generated";
   if (resource?.booklet) return <BookletQuestion d={q.data} booklet={resource.booklet} />;
@@ -112,7 +113,12 @@ export function QuestionPage() {
       )}
 
       {resource ? (
-        <PdfView fileId={resource.fileId} pageStart={question.pageStart} pageEnd={question.pageEnd} height="70vh" label={official ? "Official question paper" : "Your uploaded paper"} />
+        <>
+          <PdfView fileId={resource.fileId} pageStart={question.pageStart} pageEnd={question.pageEnd} height="70vh" label={official ? "Official question paper" : "Your uploaded paper"} />
+          {sourcePages && (
+            <PdfView className="mt-3" fileId={resource.fileId} pageStart={sourcePages.start} pageEnd={sourcePages.end} height="70vh" label={sourcePages.name.replace(/^./, (c) => c.toUpperCase())} />
+          )}
+        </>
       ) : (
         <Card className="mb-4" actions={generated ? <AiLabel model={question.generationModel} what="AI-generated question" /> : undefined}>
           {generated && <p className="mb-3 text-xs text-slate-500">Written by AI in the style of the unit's exam. It is not an official Pearson question.</p>}
@@ -251,7 +257,7 @@ function Attempts({ list }: { list: QuestionDetail["attempts"] }) {
   );
 }
 
-/** A question from a MadAsMaths booklet. It is answered and marked in the booklet itself. */
+/** A question from a booklet. It is answered and marked in the booklet itself. */
 function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string }) {
   const { question, unit, topic, attempts, documentId } = d;
   const images = question.layout?.questionImages ?? [];
@@ -265,6 +271,7 @@ function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string })
             <UnitTag shortCode={unit.shortCode} subjectId={unit.subjectId} />
             <SourceBadge source={question.source} />
             {question.layout?.stars && <span>difficulty {question.layout.stars}</span>}
+            {question.source === "topical" && <span>{plural(question.marks, "mark")}</span>}
             {topic && (
               <Link to={`/topics/${encodeURIComponent(topic.id)}`} className="underline">
                 {topic.code} {topic.title}
@@ -274,7 +281,7 @@ function BookletQuestion({ d, booklet }: { d: QuestionDetail; booklet: string })
         }
         actions={
           <LinkButton variant="primary" to={documentId ? `/workspace/${documentId}?q=${question.id}` : `/booklets/${booklet}`}>
-            Open it in the booklet
+            Open it in the {BOOKLET_WORDS[sourceOf(question)].noun}
           </LinkButton>
         }
       />

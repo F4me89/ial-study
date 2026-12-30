@@ -62,6 +62,7 @@ export function PaperPage() {
   const hasOpen = docs.some((d) => d.status === "in_progress");
   const totalMarks = questions.reduce((s, x) => s + x.marks, 0);
   const fromPearson = Boolean(r.catalogueKey);
+  const firstPage = isPaper && fromPearson && unit?.assessment?.leftOut && questions.length ? Math.min(...questions.map((x) => x.pageStart ?? 1)) : undefined;
   // Catalogue papers come indexed. AI indexing is offered only for the few Pearson PDFs without a text layer.
   const offerAiIndex = !fromPearson || questions.length === 0;
 
@@ -96,13 +97,14 @@ export function PaperPage() {
       {r.notes && <p className="mb-4 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-400">{r.notes}</p>}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
-        <div className="min-w-0 max-lg:order-2 lg:row-span-2">{file ? <PdfView fileId={file.id} height="80vh" label={file.originalName} /> : <Notice tone="warning">The file for this document is missing.</Notice>}</div>
+        <div className="min-w-0 max-lg:order-2 lg:row-span-2">{file ? <PdfView fileId={file.id} pageStart={firstPage} height="80vh" label={file.originalName} /> : <Notice tone="warning">The file for this document is missing.</Notice>}</div>
 
         {/* Above the paper on a tablet held upright, beside it otherwise. */}
         <div className="space-y-4 max-lg:order-1">
           {isPaper && <YourWork docs={docs} />}
           {isPaper && (
             <Card title={docs.length ? "Start a new copy" : "Answer this paper"}>
+              {fromPearson && unit?.assessment?.leftOut && questions.length > 0 && <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">{unit.assessment.leftOut} is left out. Your copy starts after it.</p>}
               {questions.length === 0 && <p className="mb-3 text-sm text-amber-800 dark:text-amber-300">Index the questions first (below). You can write on the paper without them, but answers can only be marked question by question.</p>}
               <div className="grid gap-2 sm:max-lg:grid-cols-2">
                 <Button variant={hasOpen ? "secondary" : "primary"} icon={<Timer className="size-4" />} loading={start.isPending && start.variables?.mode === "timed"} onClick={() => start.mutate({ mode: "timed", minutes: duration })}>
@@ -192,7 +194,7 @@ export function PaperPage() {
                 <>
                   <p className="mt-4 text-xs text-slate-500">
                     {plural(questions.length, "question")}, {plural(totalMarks, "mark")}
-                    {unit?.assessment?.marks && totalMarks !== unit.assessment.marks ? ` (the paper should total ${unit.assessment.marks}: check for missing or misread questions)` : ""}.
+                    {unit?.assessment?.marks && (unit.assessment.choice ? totalMarks < unit.assessment.marks : totalMarks !== unit.assessment.marks) ? ` (the paper should total ${unit.assessment.marks}: check for missing or misread questions)` : ""}.
                   </p>
                   <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
                     {questions.map((x) => (
@@ -204,7 +206,7 @@ export function PaperPage() {
                             {x.marks} · p{x.pageStart}
                             {x.pageEnd !== x.pageStart ? `–${x.pageEnd}` : ""}
                             {x.msPageStart ? ` · MS p${x.msPageStart}` : ""}
-                            {x.answerPageStart ? ` · answer book p${x.answerPageStart}` : ""}
+                            {x.answerPageStart ? ` · ${unit?.assessment?.sources ?? "answer book"} p${x.answerPageStart}` : ""}
                           </span>
                         </Link>
                       </li>

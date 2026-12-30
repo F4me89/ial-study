@@ -3,12 +3,18 @@ import { furtherMathematics } from "./further-mathematics";
 import { history } from "./history";
 import { business } from "./business";
 import { biology } from "./biology";
+import { chemistry } from "./chemistry";
+import { physics } from "./physics";
+import { englishLiterature } from "./english-literature";
+import { french } from "./french";
+import { geography } from "./geography";
+import { german } from "./german";
 import type { SubjectDef, SubjectId, TopicDef, UnitDef } from "./types";
 
 export * from "./types";
-export { HISTORY_FORBIDDEN_COMBINATIONS } from "./history";
+export * from "./options";
 
-export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology];
+export const SUBJECTS: SubjectDef[] = [mathematics, furtherMathematics, history, business, biology, chemistry, physics, englishLiterature, german, french, geography];
 
 export const ALL_UNITS: UnitDef[] = SUBJECTS.flatMap((s) => s.units);
 
@@ -38,7 +44,7 @@ export interface FlatTopic {
   depth: number;
   sortOrder: number;
   toConfirm: boolean;
-  /** History option code ("1C") for topics inside an option. */
+  /** Option code ("1C") for topics inside an option. */
   optionCode: string | null;
   kind: "topic" | "subtopic" | "option";
   note: string | null;
@@ -63,7 +69,7 @@ function flattenTopicList(
       code: t.code,
       title: t.title,
       summary: t.summary ?? null,
-      points: [],
+      points: t.points ?? [],
       formulas: [],
       themes: [],
       depth,
@@ -95,9 +101,11 @@ function flattenTopicList(
   });
 }
 
-/** Flattens a unit's topics (and History options) into database rows with stable IDs. */
+/** Flattens a unit's topics (and options) into database rows with stable IDs. */
 export function flattenUnitTopics(unit: UnitDef): FlatTopic[] {
   const out: FlatTopic[] = [];
+  // What everyone studies comes first, then the options.
+  flattenTopicList(unit, unit.topics, null, 0, null, out);
   if (unit.options?.length) {
     for (const opt of unit.options) {
       const optId = topicId(unit.id, opt.code);
@@ -121,7 +129,6 @@ export function flattenUnitTopics(unit: UnitDef): FlatTopic[] {
       flattenTopicList(unit, opt.topics, optId, 1, opt.code, out);
     }
   }
-  flattenTopicList(unit, unit.topics, null, 0, null, out);
   return out;
 }
 
@@ -146,5 +153,3 @@ export function assertCurriculumIntegrity(): void {
     }
   }
 }
-
-export const SUBJECT_ORDER: SubjectId[] = ["mathematics", "further-mathematics", "history", "business", "biology"];

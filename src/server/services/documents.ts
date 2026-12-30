@@ -3,16 +3,17 @@ import type { Db } from "../db/client";
 import { attempts, files, inkStrokes, learningSessions, questions, resources, units, workspaceDocuments, workspacePages } from "../db/schema";
 import { newId } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
+import { getUnit } from "@shared/curriculum";
 import { PAGE_SIZES } from "@shared/ink";
-import { WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
+import { isBookletSource, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { pdfPageInfo, type FileStorage } from "./storage";
 import { documentPages, documentStrokes } from "./ink";
 import { logEvent } from "./events";
 import { documentInSubject, documentSubject, requireSubject, scopeSubject } from "./subjectScope";
-import { bookletNameOf } from "./questions";
+import { bookletOf } from "./questions";
 
-// Handwriting workspace documents: a past paper, a set of questions, a MadAsMaths booklet (made in
-// services/booklets.ts) or a free notebook.
+// Handwriting workspace documents: a past paper, a set of questions, a booklet from another site (made
+// in services/booklets.ts) or a free notebook.
 // Pages are PDF pages (from any uploaded file), question pages (question text rendered by the
 // app with space to write), or blank, lined and grid answer pages.
 
@@ -31,19 +32,22 @@ async function pagesOf(storage: FileStorage, fileId: string) {
 
 type PaperQuestion = typeof questions.$inferSelect;
 
-/** True when a question is printed, or answered in the answer book, on a page. */
+/** What the extra pages of a unit's questions are when they are only for reading, for example "source booklet". */
+const sourcesOf = (unitId: string | null) => (unitId ? getUnit(unitId)?.assessment.sources : undefined);
+
+/** True when a question or its answer book is on a page. */
 function questionsCover(q: PaperQuestion, page: number): boolean {
   return (
-    (q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
+    (!sourcesOf(q.unitId) && q.answerPageStart != null && page >= q.answerPageStart && page <= (q.answerPageEnd ?? q.answerPageStart)) ||
     (q.pageStart != null && page >= q.pageStart && page <= (q.pageEnd ?? q.pageStart))
   );
 }
 
-/** The question printed on a page of a paper: its answer-book pages first, then its question pages. */
+/** The question printed on a page of a paper: its question pages first, then its answer book or its sources. */
 function questionOnPage(paperQuestions: PaperQuestion[], page: number) {
   return (
-    paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart)) ??
-    paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && page >= x.pageStart && page <= x.pageEnd)
+    paperQuestions.find((x) => x.pageStart != null && x.pageEnd != null && page >= x.pageStart && page <= x.pageEnd) ??
+    paperQuestions.find((x) => x.answerPageStart != null && page >= x.answerPageStart && page <= (x.answerPageEnd ?? x.answerPageStart))
   );
 }
 
@@ -73,6 +77,9 @@ export async function createPaperDocument(
   const mode = checkMode(input.mode);
   const info = await pagesOf(storage, res.fileId);
   const paperQuestions = db.select().from(questions).where(and(eq(questions.resourceId, res.id), eq(questions.archived, false))).all();
+  // The languages leave out the listening section, which comes before the first indexed question.
+  const leftOut = res.catalogueKey && res.unitId && getUnit(res.unitId)?.assessment.leftOut;
+  const firstPage = leftOut && paperQuestions.length ? Math.min(...paperQuestions.map((q) => q.pageStart ?? 1)) : 1;
   const id = newId();
   const now = new Date();
   db.$client.transaction(() => {
@@ -92,6 +99,7 @@ export async function createPaperDocument(
       })
       .run();
     info.forEach((p, i) => {
+      if (p.page < firstPage) return;
       const q = questionOnPage(paperQuestions, p.page);
       db.insert(workspacePages)
         .values({ id: newId(), documentId: id, kind: "pdf", fileId: res.fileId, pdfPage: p.page, questionId: q?.id ?? null, label: `Page ${p.page}`, width: p.width, height: p.height, sortKey: (i + 1) * 1000 })
@@ -146,7 +154,7 @@ export async function createQuestionSetDocument(
   const byId = new Map(rows.map((q) => [q.id, q]));
   const ordered = input.questionIds.map((qid) => byId.get(qid)).filter((q): q is NonNullable<typeof q> => Boolean(q));
   if (ordered.length !== input.questionIds.length) throw notFound("One or more questions");
-  if (ordered.some((q) => q.source === "madasmaths")) throw badRequest("Booklet questions are answered in their booklet.");
+  if (ordered.some((q) => isBookletSource(q.source))) throw badRequest("Booklet questions are answered in their booklet.");
   const unitIds = [...new Set(ordered.map((q) => q.unitId))];
   const subjectId = requireSubject(db, { unitIds });
 
@@ -163,12 +171,14 @@ export async function createQuestionSetDocument(
       }
       if (q.answerPageStart != null) {
         // Decision Mathematics: the answers go in the printed answer book, which has the diagrams and tables to work on.
+        // Other papers: the pages are only for reading, such as the poem in English Literature, so the answer still needs a page.
+        const sources = sourcesOf(q.unitId);
         const last = Math.min(q.answerPageEnd ?? q.answerPageStart, info.length);
         for (let p = q.answerPageStart; p <= last; p++) {
           const pi = info[p - 1];
-          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} answer book p.${p}`, width: pi.width, height: pi.height });
+          pagePlan.push({ id: newId(), kind: "pdf", fileId: resource.fileId, pdfPage: p, questionId: q.id, label: `Q${q.questionNumber ?? ""} ${sources ?? "answer book"} p.${p}`, width: pi.width, height: pi.height });
         }
-        continue;
+        if (!sources) continue;
       }
     } else {
       pagePlan.push({ id: newId(), kind: "question", questionId: q.id, label: q.title.slice(0, 80), width: PAGE_SIZES.A4.width, height: PAGE_SIZES.A4.height });
@@ -267,7 +277,7 @@ export function getDocumentBundle(db: Db, id: string) {
         contentMd: q.source === "official" ? null : q.contentMd,
         hasMarkScheme: Boolean(q.markSchemeMd || q.markSchemeResourceId),
       })),
-    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial, booklet: bookletNameOf(resource.catalogueKey) } : null,
+    resource: resource ? { id: resource.id, title: resource.title, fileId: resource.fileId, isOfficial: resource.isOfficial, booklet: bookletOf(resource.catalogueKey)?.name ?? null } : null,
     attempts: docAttempts,
   };
 }
@@ -297,12 +307,17 @@ export function listDocuments(db: Db, opts: { subjectId?: string | null; status?
         .orderBy(desc(attempts.createdAt))
         .all()
     : [];
+  const bookletIds = docs.flatMap((d) => (d.kind === "booklet" && d.resourceId ? [d.resourceId] : []));
+  const booklets = bookletIds.length ? db.select({ id: resources.id, key: resources.catalogueKey }).from(resources).where(inArray(resources.id, bookletIds)).all() : [];
+  const sourceOf = new Map(booklets.map((r) => [r.id, bookletOf(r.key)?.source ?? null]));
   return docs.map((d) => {
     const latest = new Map<string, (typeof rows)[number]>();
     for (const r of rows) if (r.documentId === d.id && !latest.has(r.questionId)) latest.set(r.questionId, r);
     const marked = [...latest.values()].filter((r) => r.status === "marked");
     return {
       ...d,
+      /** The site a booklet comes from. null for every other document. */
+      bookletSource: (d.resourceId && sourceOf.get(d.resourceId)) || null,
       answered: latest.size,
       marked: marked.length,
       marksAwarded: marked.reduce((n, r) => n + (r.marksAwarded ?? 0), 0),

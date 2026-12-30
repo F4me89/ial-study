@@ -24,6 +24,7 @@ import {
   TranscriptionSchema,
   type LessonOutput,
 } from "./prompts/tasks";
+import { getSubject } from "@shared/curriculum";
 import { subjectMarkingGuidance, unitContext } from "./prompts/common";
 import { extractPdfPages, type FileStorage } from "../services/storage";
 import { createCards, type NewCardInput } from "../services/flashcards";
@@ -33,6 +34,7 @@ import { refreshFinishedStatus, sharedPages } from "../services/documents";
 import { logEvent } from "../services/events";
 import { activityRecord, factualSummary, sessionActivity, completeSession } from "../services/sessions";
 import type { Transcription } from "../db/schema";
+import { getUnit } from "@shared/curriculum";
 
 // AI features built on AiService. Each one reads what it needs from the database, makes one
 // request, validates the answer and stores it with the model that produced it.
@@ -67,19 +69,37 @@ async function pdfBlock(storage: FileStorage, fileId: string, from?: number | nu
   return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") }, title };
 }
 
+/** The pages a question needs beside its own, for example the poem it is about. */
+async function sourceBlocks(storage: FileStorage, fileId: string, q: typeof questions.$inferSelect): Promise<ContentBlock[]> {
+  const sources = getUnit(q.unitId)?.assessment.sources;
+  if (!sources || q.answerPageStart == null) return [];
+  const doc = await pdfBlock(storage, fileId, q.answerPageStart, q.answerPageEnd, `The ${sources} for question ${q.questionNumber ?? ""}`);
+  return doc ? [doc, { type: "text", text: `Above: pages of the ${sources} that question ${q.questionNumber ?? ""} is about.` }] : [];
+}
+
 /** The most marks the AI may give a question that has none printed. */
 const MAX_ESTIMATED_MARKS = 30;
 
 /** The question and its marking basis, as content blocks. */
 async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.$inferSelect) {
   const blocks: ContentBlock[] = [];
-  let basis: "official" | "ai_generated" | "general_criteria" | "user" | "worked_solution" = "general_criteria";
+  let basis: "official" | "ai_generated" | "general_criteria" | "user" | "worked_solution" | "printed_scheme" = "general_criteria";
   if (q.layout) {
-    // A MadAsMaths booklet: the pictures were taken from the student's copy when the answer was handed in.
+    // A booklet from another site: the pictures were taken from the student's copy when the answer was handed in.
     const asked = await imageBlocks(storage, q.layout.questionImages ?? []);
     if (!asked.length) throw new HttpError(409, "The app needs the page of the booklet to mark this. Open the booklet and choose AI marks it there.", "booklet_pictures_missing");
-    blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} as printed in a MadAsMaths booklet by Dr Trifon Madas ("${q.title}"). It is not a Pearson question. White areas cover the printed answers.` });
     const solved = await imageBlocks(storage, q.layout.solutionImages ?? []);
+    if (q.source === "topical") {
+      blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) as printed in a set of Edexcel past paper questions by topic, collected by Physics & Maths Tutor ("${q.title}").` });
+      if (solved.length) {
+        blocks.push(...solved, { type: "text", text: "Above: the mark scheme printed for this question in the set. Mark against it point by point." });
+        basis = "printed_scheme";
+      } else {
+        blocks.push({ type: "text", text: "The set prints no mark scheme for this question. Work it out in full yourself before you mark, and say in \"criteriaApplied\" that the marking rests on your own solution." });
+      }
+      return { blocks, basis };
+    }
+    blocks.push(...asked, { type: "text", text: `Above: question ${q.questionNumber ?? ""} as printed in a MadAsMaths booklet by Dr Trifon Madas ("${q.title}"). It is not a Pearson question. White areas cover the printed answers.` });
     if (solved.length) {
       blocks.push(...solved, {
         type: "text",
@@ -97,6 +117,7 @@ async function questionBlocks(db: Db, storage: FileStorage, q: typeof questions.
     if (res) {
       const doc = await pdfBlock(storage, res.fileId, q.pageStart, q.pageEnd, `Question ${q.questionNumber ?? ""} from ${res.title}`);
       if (doc) blocks.push(doc, { type: "text", text: `Above: question ${q.questionNumber ?? ""} (${q.marks} marks) from ${origin(res)}.` });
+      blocks.push(...(await sourceBlocks(storage, res.fileId, q)));
     }
     if (q.markSchemeResourceId) {
       const ms = db.select().from(resources).where(eq(resources.id, q.markSchemeResourceId)).get();
@@ -129,7 +150,23 @@ function sharedPageNote(db: Db, a: typeof attempts.$inferSelect, q: typeof quest
 
 // ---------------------------------------------------------------------------------------------
 
-export async function transcribeAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string) {
+type Reading = { transcription: Transcription; blank: boolean };
+
+/** Readings running now. A stored "pending" only says that the handwriting has not been read yet. */
+const readings = new Map<string, Promise<Reading>>();
+
+export const isBeingRead = (attemptId: string) => readings.has(attemptId);
+
+/** Reads the handwriting of an answer. Asking again while it is being read waits for the same reading. */
+export function transcribeAttempt(db: Db, ai: AiService, storage: FileStorage, attemptId: string): Promise<Reading> {
+  const running = readings.get(attemptId);
+  if (running) return running;
+  const reading = readHandwriting(db, ai, storage, attemptId).finally(() => readings.delete(attemptId));
+  readings.set(attemptId, reading);
+  return reading;
+}
+
+async function readHandwriting(db: Db, ai: AiService, storage: FileStorage, attemptId: string): Promise<Reading> {
   const a = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
   if (!a) throw notFound("Attempt");
   if (!a.imageFileIds.length) throw badRequest("This attempt has no page images to read. Submit it again from the workspace.");
@@ -207,11 +244,11 @@ export async function markAttempt(db: Db, ai: AiService, storage: FileStorage, a
   const unit = unitOf(db, q.unitId);
   const unitTopics = db.select({ id: topics.id, code: topics.code }).from(topics).where(eq(topics.unitId, unit.id)).all();
   const { blocks, basis } = await questionBlocks(db, storage, q);
-  // Booklets print no marks. The first marking sets the total, and later ones use the same one.
+  // MadAsMaths booklets print no marks. The first marking sets the total, and later ones use the same one.
   const setsTotal = !q.marks;
   const total = setsTotal
     ? `The booklet prints no marks. Decide how many marks an Edexcel paper would give the whole question (1 to ${MAX_ESTIMATED_MARKS}), put that in "marksAvailable", and mark the answer out of it.`
-    : `Mark this answer out of ${q.marks}.${q.layout ? " The booklet prints no marks: this total was set the first time the question was marked." : ""}`;
+    : `Mark this answer out of ${q.marks}.${q.layout?.marksEstimated ? " The booklet prints no marks: this total was set the first time the question was marked." : ""}`;
   const answerText = [
     hasTranscript ? `Student's handwritten answer (transcription confirmed by the student):\n\n${a.transcription!.lines.map((l) => `${l.part ? `${l.part} ` : ""}${l.text}`).join("\n")}` : "",
     hasTranscript && a.transcription!.diagrams.length ? `Diagrams the student drew: ${a.transcription!.diagrams.join("; ")}` : "",
@@ -358,6 +395,7 @@ export async function generateQuestions(
   const prompt = [
     unitContext(unit.id, { topicCodes: topicRows.map((t) => t.code), selectedOption: unit.selectedOption }),
     "",
+    `Question style: ${getSubject(unit.subjectId)?.questionStyle ?? ""}`,
     `Write ${count} new practice question${count === 1 ? "" : "s"} on: ${focus}.`,
     input.difficulty ? `Target difficulty: ${input.difficulty} on a 1 to 5 scale.` : "Mix difficulties, mostly examination standard.",
     input.style ? `Student's request: ${input.style}` : "",
@@ -411,6 +449,7 @@ export async function generateLesson(db: Db, ai: AiService, topicId: string, opt
     topic.formulas.length ? `Formulas listed for this topic: ${topic.formulas.map((f) => `$${f}$`).join(", ")}` : "",
     topic.themes.length ? `Themes: ${topic.themes.join("; ")}` : "",
     topic.toConfirm ? "Note: this topic's details are still to be confirmed against the official specification. Mention that briefly in the overview." : "",
+    getSubject(unit.subjectId)?.lessonStyle ? `Lesson style: ${getSubject(unit.subjectId)!.lessonStyle}` : "",
     opts.request ? `The student asked for: ${opts.request}` : "",
   ]
     .filter(Boolean)

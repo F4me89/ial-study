@@ -17,8 +17,15 @@ def doc(d, textdir):
     return {"file": d["file"], "path": d["url"][len(BASE):], "bytes": meta["bytes"], "pages": meta["pages"], "sha256": meta["sha256"]}
 
 
-def main():
-    final = json.load(open(sys.argv[1])); sittings = json.load(open(sys.argv[2])); textdir = sys.argv[3]; out = sys.argv[4]
+ORDER = {"January": 1, "June": 6, "October": 10, "November": 11}
+
+
+def sort_key(r):
+    return (r["unit"], r.get("option") or "", -r["year"], -ORDER.get(r["series"], 0), r.get("variant") or "")
+
+
+def rows_for(final, sittings, textdir):
+    """Catalogue rows of the public sittings, and the locked ones."""
     parsed = {}
     for rec in final:
         k = rec["key"]
@@ -74,16 +81,27 @@ def main():
         stats["questions"] += len(qs)
         stats["mark schemes"] += 1 if ms else 0
         stats["examiner reports"] += 1 if er else 0
-    order = {"January": 1, "June": 6, "October": 10, "November": 11}
-    rows.sort(key=lambda r: (r["unit"], r.get("option") or "", -r["year"], -order.get(r["series"], 0), r.get("variant") or ""))
-    version = datetime.date.today().isoformat() + "." + str(stats["questions"])
-    cat = {"version": version, "base": BASE, "sittings": rows, "locked": locked}
+    rows.sort(key=sort_key)
+    stats["locked sittings"] = len(locked)
+    return rows, locked, stats
+
+
+def write(cat, out):
+    """Writes the catalogue with a new version, and version.ts next to it."""
+    questions = sum(len(r["questions"]) for r in cat["sittings"])
+    cat = {"version": datetime.date.today().isoformat() + f".{questions}", "base": BASE, "sittings": cat["sittings"], "locked": cat["locked"]}
     json.dump(cat, open(out, "w"), ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(os.path.dirname(out), "version.ts"), "w") as f:
         f.write("// Written by scripts/pearson/build_catalogue.py with catalogue.json. The app seeds the catalogue\n"
                 "// into the database again when this changes, without loading the large file on every start.\n"
-                f'export const CATALOGUE_VERSION = "{version}";\n')
-    stats["locked sittings"] = len(locked)
+                f'export const CATALOGUE_VERSION = "{cat["version"]}";\n')
+    return cat["version"]
+
+
+def main():
+    final = json.load(open(sys.argv[1])); sittings = json.load(open(sys.argv[2])); textdir = sys.argv[3]; out = sys.argv[4]
+    rows, locked, stats = rows_for(final, sittings, textdir)
+    version = write({"sittings": rows, "locked": locked}, out)
     print(version, dict(stats), os.path.getsize(out), "bytes")
 
 

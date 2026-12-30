@@ -6,7 +6,7 @@ import { Card, Disclosure } from "../../components/ui";
 // One file per unit, loaded when a topic of that unit is opened. No AI is involved.
 const FILES = import.meta.glob<string>("../../../shared/sheets/*.md", { query: "?raw", import: "default" });
 
-export function useSheets(unitId: string, topicCode: string): CheatSheet[] | undefined {
+export function useSheets(unitId: string, topicCode: string, subtopicCodes: string[]): CheatSheet[] | undefined {
   const q = useQuery({
     queryKey: ["cheat-sheets", unitId],
     queryFn: async () => {
@@ -15,7 +15,7 @@ export function useSheets(unitId: string, topicCode: string): CheatSheet[] | und
     },
     staleTime: Infinity,
   });
-  return q.error ? [] : q.data && sheetsFor(q.data, topicCode);
+  return q.error ? [] : q.data && sheetsFor(q.data, topicCode, subtopicCodes);
 }
 
 function SheetBody({ sheet }: { sheet: CheatSheet }) {

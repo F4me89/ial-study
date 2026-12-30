@@ -4,24 +4,48 @@ import { attempts, files, inkStrokes, questions, resources, topics, workspaceDoc
 import { newId } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { BOOKLET_READER, difficultyFromStars, type BookletLayout, type BookletQuestion } from "@shared/booklet";
-import { SELF_MARK_SCORES, type SelfMark } from "@shared/constants";
+import { isBookletSource, SELF_MARK_SCORES, type BookletSource, type SelfMark } from "@shared/constants";
 import { madBookletFor, madBookletKey, madBookletName, madBookletFromKey, madBookletTopic, madBookletUrl, type MadBooklet } from "@shared/madasmaths";
+import { topicalKey, topicIdsOf, type TopicalPdf, type TopicalSet } from "@shared/topical/sets";
 import { logEvent } from "./events";
+import { expandTopicIds } from "./flashcards";
 import { recomputeUnit } from "./progress";
 import type { FileStorage } from "./storage";
+import { recognisePdf, setMegabytes, topicalIndex } from "./topical";
 
-// MadAsMaths booklets. The PDF is downloaded to the student's own device when they open it. The
-// app reads where each question, answer and worked solution is printed (src/shared/booklet.ts) and
-// sends the positions here. A booklet has one workspace document, which stays open for good: its
-// questions are answered and marked one at a time.
+// Booklets are printed questions from another site, which the student answers and marks here one at a
+// time. There are two kinds. A MadAsMaths booklet is one PDF, and the app reads where each question,
+// answer and worked solution is printed when it is opened (src/shared/booklet.ts), then sends the
+// positions here. A set of questions by topic is a question paper and a mark scheme, and the app knows
+// beforehand where everything is printed (src/shared/topical). The PDFs are downloaded to the student's
+// own device when they open one. A booklet has one workspace document, which stays open for good.
 
-export function bookletFor(file: string): MadBooklet {
-  const b = madBookletFor(file);
-  if (!b) throw notFound("Booklet");
-  return b;
+interface Known {
+  /** What the API calls it by: its path on madasmaths.com, or the name of a set. */
+  file: string;
+  /** Its name in the address of its page. */
+  name: string;
+  key: string;
+  title: string;
+  mb: number;
+  url: string;
+}
+type MadOne = Known & { source: "madasmaths"; mad: MadBooklet };
+type TopicalOne = Known & { source: "topical"; set: TopicalSet; schemeUrl: string; version: string };
+type Booklet = MadOne | TopicalOne;
+
+async function bookletFor(file: string): Promise<Booklet> {
+  const mad = madBookletFor(file);
+  if (mad) return { source: "madasmaths", mad, file, name: madBookletName(mad), key: madBookletKey(mad), title: mad.title, mb: mad.mb, url: madBookletUrl(mad) };
+  const { base, version, sets } = await topicalIndex();
+  const set = sets.find((s) => s.name === file);
+  if (!set) throw notFound("Booklet");
+  return { source: "topical", set, version, file, name: set.name, key: topicalKey(set), title: set.title, mb: setMegabytes(set), url: base + set.paper.path, schemeUrl: base + set.scheme.path };
 }
 
-const resourceOf = (db: Db, b: MadBooklet) => db.select().from(resources).where(eq(resources.catalogueKey, madBookletKey(b))).get();
+type ResourceRow = typeof resources.$inferSelect;
+
+const resourceOf = (db: Db, b: Booklet) => db.select().from(resources).where(eq(resources.catalogueKey, b.key)).get();
 
 const documentOf = (db: Db, resourceId: string) =>
   db
@@ -32,45 +56,79 @@ const documentOf = (db: Db, resourceId: string) =>
     .get();
 
 export interface BookletDetail {
+  source: BookletSource;
   file: string;
   name: string;
   title: string;
   mb: number;
-  /** Its address on madasmaths.com. */
+  /** The address of the booklet, or of the set's question paper, on its own site. */
   url: string;
+  /** Its PDFs, with their addresses. A set has two. */
+  pdfs: { name: "booklet" | "question paper" | "mark scheme"; url: string; stored: boolean }[];
   fileId: string | null;
   size: number | null;
   unitId: string | null;
   topicId: string | null;
-  /** The PDF is on this device. */
+  /** Every PDF is on this device. */
   stored: boolean;
   /** The questions have been found, and neither the PDF nor the way it is read has changed since. */
   ready: boolean;
+  /** A PDF of the set is not the copy its questions were found in. */
+  changed: boolean;
   documentId: string | null;
-  questions: { id: string; number: string; section: string | null; stars: string | null; page: number; latest: LatestAttempt | null }[];
+  questions: {
+    id: string;
+    number: string;
+    section: string | null;
+    stars: string | null;
+    /** The printed total. null when the booklet prints none. */
+    marks: number | null;
+    page: number;
+    /** It is on the topic the booklet was opened from, or on one below it. */
+    here: boolean;
+    latest: LatestAttempt | null;
+  }[];
 }
 
 /** The state of a booklet on this device, with its questions and the latest mark for each. */
-export async function bookletDetail(db: Db, storage: FileStorage, file: string): Promise<BookletDetail> {
-  const b = bookletFor(file);
-  const base = { file: b.file, name: madBookletName(b), title: b.title, mb: b.mb, url: madBookletUrl(b) };
+export async function bookletDetail(db: Db, storage: FileStorage, file: string, topicId: string | null = null): Promise<BookletDetail> {
+  const b = await bookletFor(file);
   const res = resourceOf(db, b);
-  if (!res) return { ...base, fileId: null, size: null, topicId: null, unitId: null, stored: false, ready: false, documentId: null, questions: [] };
-  const doc = documentOf(db, res.id);
-  const rows = db
-    .select()
-    .from(questions)
-    .where(and(eq(questions.resourceId, res.id), eq(questions.archived, false)))
-    .all();
-  const latest = latestAttempts(db, res.id);
+  const rows = res
+    ? db
+        .select()
+        .from(questions)
+        .where(and(eq(questions.resourceId, res.id), eq(questions.archived, false)))
+        .all()
+    : [];
+  const doc = res && documentOf(db, res.id);
+  const latest = res ? latestAttempts(db, res.id) : new Map<string, LatestAttempt>();
+  const kept = pdfIds(b, res).map((id) => storage.get(id));
+  const isStored = async (id: string | undefined) => Boolean(id && (await storage.isStored(id)));
+  const pdfs: BookletDetail["pdfs"] =
+    b.source === "topical"
+      ? [
+          { name: "question paper", url: b.url, stored: await isStored(kept[0]?.id) },
+          { name: "mark scheme", url: b.schemeUrl, stored: await isStored(kept[1]?.id) },
+        ]
+      : [{ name: "booklet", url: b.url, stored: await isStored(kept[0]?.id) }];
+  // A set covers more than the topic it was opened from. A MadAsMaths booklet is filed under one topic as a whole.
+  const scope = b.source === "topical" && topicId ? new Set(expandTopicIds(db, [topicId])) : null;
   return {
-    ...base,
-    fileId: res.fileId,
-    size: storage.get(res.fileId)?.size ?? null,
-    topicId: rows[0]?.topicId ?? null,
-    unitId: res.unitId,
-    stored: await storage.isStored(res.fileId),
-    ready: Boolean(doc && rows.length && res.indexingStatus === "done" && res.indexingModel === BOOKLET_READER),
+    source: b.source,
+    file: b.file,
+    name: b.name,
+    title: b.title,
+    mb: b.mb,
+    url: b.url,
+    pdfs,
+    fileId: res?.fileId ?? null,
+    size: res ? kept.reduce((n, f) => n + (f?.size ?? 0), 0) : null,
+    topicId: b.source === "topical" ? topicId : (rows[0]?.topicId ?? null),
+    unitId: b.source === "topical" ? b.set.unit : (res?.unitId ?? null),
+    stored: pdfs.every((p) => p.stored),
+    ready: Boolean(res && doc && rows.length && res.indexingStatus === "done" && res.indexingModel === readerOf(b)),
+    changed: b.source === "topical" && [b.set.paper, b.set.scheme].some((p, i) => pdfs[i]!.stored && kept[i]?.size !== p.bytes),
     documentId: doc?.id ?? null,
     questions: rows
       .sort((x, y) => (x.layout?.order ?? 0) - (y.layout?.order ?? 0))
@@ -79,11 +137,19 @@ export async function bookletDetail(db: Db, storage: FileStorage, file: string):
         number: q.questionNumber ?? "",
         section: q.layout?.section ?? null,
         stars: q.layout?.stars ?? null,
+        marks: q.layout?.marksEstimated ? null : q.marks || null,
         page: q.pageStart ?? 1,
+        here: !scope || [q.topicId, ...q.extraTopicIds].some((t) => t !== null && scope.has(t)),
         latest: latest.get(q.id) ?? null,
       })),
   };
 }
+
+/** What the questions were found with. When it changes, they are found again. */
+const readerOf = (b: Booklet) => (b.source === "topical" ? b.version : BOOKLET_READER);
+
+/** The PDFs of a booklet: one, known once it is opened, or a set's question paper and mark scheme. */
+const pdfIds = (b: Booklet, res: ResourceRow | undefined) => (b.source === "topical" ? [b.set.paper.sha256, b.set.scheme.sha256] : res ? [res.fileId] : []);
 
 type LatestAttempt = ReturnType<typeof attemptRows>[number];
 
@@ -109,7 +175,7 @@ function attemptRows(db: Db, resourceId: string) {
     .all();
 }
 
-/** Booklets opened on this device, for showing progress beside the links. */
+/** MadAsMaths booklets opened on this device, for showing progress beside the links. */
 export function listBooklets(db: Db) {
   return db
     .select({
@@ -129,46 +195,76 @@ export function listBooklets(db: Db) {
     });
 }
 
-/** Records the PDF for a booklet: the first copy, or a newer one than the questions were read from. */
-function attachFile(db: Db, b: MadBooklet, fileId: string, topicId: string | null) {
+/** Records the PDF for a booklet: the first copy, or a newer one than the questions were found in. */
+function attachFile(db: Db, b: Booklet, fileId: string, topicId: string | null): ResourceRow {
   const res = resourceOf(db, b);
   if (res) {
     if (res.fileId !== fileId) db.update(resources).set({ fileId, indexingStatus: "none", updatedAt: new Date() }).where(eq(resources.id, res.id)).run();
-    return;
+  } else {
+    const topic = b.source === "madasmaths" ? madBookletTopic(b.mad, topicId) : null;
+    const unitId = b.source === "madasmaths" ? topic!.split(":")[0] : b.set.unit;
+    db.insert(resources).values({ id: newId(), kind: "booklet", unitId, title: b.title, isOfficial: false, fileId, catalogueKey: b.key, notes: topic }).run();
   }
-  const topic = madBookletTopic(b, topicId);
-  db.insert(resources)
-    .values({ id: newId(), kind: "booklet", unitId: topic.split(":")[0], title: b.title, isOfficial: false, fileId, catalogueKey: madBookletKey(b), notes: topic })
-    .run();
+  return resourceOf(db, b)!;
 }
 
-/** Makes sure the booklet's PDF is on this device. Downloads it the first time. */
+/** Records both PDFs of a set. Their contents are known, so this comes before the download. */
+function attachSet(db: Db, b: TopicalOne): ResourceRow {
+  const add = (pdf: TopicalPdf, sourceUrl: string, originalName: string) => {
+    db.insert(files).values({ id: pdf.sha256, mime: "application/pdf", size: pdf.bytes, originalName, storagePath: "", pageCount: pdf.pages, sourceUrl }).onConflictDoNothing().run();
+    // The student may have uploaded the same PDF before.
+    db.update(files).set({ sourceUrl }).where(and(eq(files.id, pdf.sha256), isNull(files.sourceUrl))).run();
+  };
+  add(b.set.paper, b.url, `${b.name}.pdf`);
+  add(b.set.scheme, b.schemeUrl, `${b.name}-mark-scheme.pdf`);
+  return attachFile(db, b, b.set.paper.sha256, null);
+}
+
+/** Makes sure the booklet's PDFs are on this device. Downloads them the first time. */
 export async function downloadBooklet(db: Db, storage: FileStorage, file: string, topicId: string | null) {
-  const b = bookletFor(file);
+  const b = await bookletFor(file);
+  if (b.source === "topical") {
+    const res = attachSet(db, b);
+    // When one of the two fails, the other is kept, and the next try fetches only what is missing.
+    const tries = await Promise.allSettled(pdfIds(b, res).map(async (id) => (await storage.isStored(id)) || storage.download(id)));
+    const failed = tries.find((t) => t.status === "rejected");
+    if (failed) throw failed.reason;
+    openSet(db, b, res);
+    return bookletDetail(db, storage, file, topicId);
+  }
   const res = resourceOf(db, b);
   if (res) {
     if (!(await storage.isStored(res.fileId))) await storage.download(res.fileId);
   } else {
-    const f = await storage.saveFrom(madBookletUrl(b), `${madBookletName(b)}.pdf`);
+    const f = await storage.saveFrom(b.url, `${b.name}.pdf`);
     attachFile(db, b, f.id, topicId);
   }
   return bookletDetail(db, storage, file);
 }
 
-/** The student's own copy, saved from madasmaths.com, for when the app cannot download it. */
-export async function uploadBooklet(db: Db, storage: FileStorage, file: string, data: Buffer, topicId: string | null) {
-  const b = bookletFor(file);
-  const f = await storage.keep(data, madBookletUrl(b), `${madBookletName(b)}.pdf`);
+/** The student's own copy, saved from the booklet's site, for when the app cannot download it. */
+export async function uploadBooklet(db: Db, storage: FileStorage, file: string, pdf: { data: Buffer; filename: string }, topicId: string | null) {
+  const b = await bookletFor(file);
+  if (b.source === "topical") {
+    const res = attachSet(db, b);
+    await storage.attach(await recognisePdf(b.set, pdf.data, pdf.filename), pdf.data);
+    const detail = await bookletDetail(db, storage, file, topicId);
+    if (!detail.stored) return detail;
+    openSet(db, b, res);
+    return bookletDetail(db, storage, file, topicId);
+  }
+  const f = await storage.keep(pdf.data, b.url, `${b.name}.pdf`);
   attachFile(db, b, f.id, topicId);
   return bookletDetail(db, storage, file);
 }
 
-/** Frees the space the PDF takes. Questions, handwriting and marks stay, and it downloads again when opened. */
-export async function removeBooklet(db: Db, storage: FileStorage, file: string) {
-  const res = resourceOf(db, bookletFor(file));
+/** Frees the space the PDFs take. Questions, handwriting and marks stay, and it downloads again when opened. */
+export async function removeBooklet(db: Db, storage: FileStorage, file: string, topicId: string | null) {
+  const b = await bookletFor(file);
+  const res = resourceOf(db, b);
   if (!res) throw notFound("Booklet");
-  await storage.forget(res.fileId);
-  return bookletDetail(db, storage, file);
+  for (const id of pdfIds(b, res)) await storage.forget(id);
+  return bookletDetail(db, storage, file, topicId);
 }
 
 export interface BookletIndex {
@@ -177,13 +273,10 @@ export interface BookletIndex {
   questions: BookletQuestion[];
 }
 
-/**
- * Saves where the questions are printed and opens the booklet's workspace document. Running it
- * again (a newer PDF, or a better reader) keeps the ids of questions already known, so answers
- * and marks stay with them.
- */
+/** Saves where the app found the questions of a MadAsMaths booklet, and opens the booklet. */
 export async function saveBookletIndex(db: Db, storage: FileStorage, file: string, index: BookletIndex) {
-  const b = bookletFor(file);
+  const b = await bookletFor(file);
+  if (b.source !== "madasmaths") throw badRequest("The app already knows where the questions of this set are.");
   const res = resourceOf(db, b);
   if (!res) throw notFound("Booklet");
   if (res.fileId !== index.fileId) throw badRequest("The booklet has changed since it was read. Open it again.");
@@ -195,7 +288,44 @@ export async function saveBookletIndex(db: Db, storage: FileStorage, file: strin
     for (const p of [...q.parts, ...q.answers, ...q.solutions, ...q.covers]) if (p.page > index.pages.length) throw badRequest(`Question ${q.number} is on page ${p.page}, but the PDF has ${index.pages.length} pages.`);
 
   // The topic was chosen when the booklet was first opened. It decides what the marks count towards.
-  const topicId = [res.notes, b.topics[0]].find((t) => t && db.select({ id: topics.id }).from(topics).where(and(eq(topics.id, t), eq(topics.unitId, res.unitId!))).get()) ?? null;
+  const topicId = [res.notes, b.mad.topics[0]].find((t) => t && db.select({ id: topics.id }).from(topics).where(and(eq(topics.id, t), eq(topics.unitId, res.unitId!))).get()) ?? null;
+  openBooklet(db, b, res, index.pages, index.questions, topicId);
+  return bookletDetail(db, storage, file);
+}
+
+/** Opens a set whose PDFs are here. Does nothing when it is open and the app's index has not changed since. */
+function openSet(db: Db, b: TopicalOne, res: ResourceRow) {
+  if (res.indexingStatus === "done" && res.indexingModel === b.version && documentOf(db, res.id)) return;
+  const { paper, scheme } = b.set;
+  const pages = Array.from({ length: paper.pages }, () => ({ width: paper.width, height: paper.height }));
+  const list = b.set.questions.map((q): Entry => {
+    const [topicId, ...extraTopicIds] = topicIdsOf(b.set, q);
+    const [x0, x1] = q.x ?? [0, scheme.width];
+    return {
+      number: String(q.n),
+      stars: null,
+      section: null,
+      parts: q.at.map(([page, top, bottom]) => ({ page, top, bottom })),
+      answers: [],
+      solutions: q.answer.map(([page, y0, y1]) => ({ page, x0, x1, y0, y1 })),
+      covers: [],
+      solutionFileId: scheme.sha256,
+      // A set can hold questions on another unit's topics. Each counts towards its own unit.
+      filed: { unitId: topicId!.split(":")[0]!, topicId: topicId!, extraTopicIds, marks: q.marks },
+    };
+  });
+  openBooklet(db, b, res, pages, list, null);
+}
+
+/** A question to save. In a set, its marks are printed and the app knows its topics. */
+type Entry = BookletQuestion & Pick<BookletLayout, "solutionFileId"> & { filed?: Pick<QuestionRow, "unitId" | "topicId" | "extraTopicIds" | "marks"> };
+
+/**
+ * Saves the questions and opens the booklet's workspace document. Running it again (a newer PDF, a
+ * better reader or a newer index) keeps the ids of questions already known, so answers and marks
+ * stay with them.
+ */
+function openBooklet(db: Db, b: Booklet, res: ResourceRow, pages: BookletIndex["pages"], list: Entry[], topicId: string | null) {
   const now = new Date();
   const known = db.select().from(questions).where(eq(questions.resourceId, res.id)).all();
   const left = new Set(known);
@@ -204,23 +334,23 @@ export async function saveBookletIndex(db: Db, storage: FileStorage, file: strin
     const close = (k: (typeof known)[number]) => Math.abs((k.layout?.parts[0]?.top ?? 0) - q.parts[0].top);
     const here = same.filter((k) => k.pageStart === q.parts[0].page).sort((x, y) => close(x) - close(y));
     // Printed numbers can repeat, so a question that moved is matched only when its number is unique.
-    return here[0] ?? (same.length === 1 && index.questions.filter((x) => x.number === q.number).length === 1 ? same[0] : undefined);
+    return here[0] ?? (same.length === 1 && list.filter((x) => x.number === q.number).length === 1 ? same[0] : undefined);
   };
   const ids: string[] = [];
   let documentId = documentOf(db, res.id)?.id ?? null;
   const isNew = !documentId;
 
   db.$client.transaction(() => {
-    index.questions.forEach((q, order) => {
-      const { number, ...where } = q;
+    list.forEach((q, order) => {
+      const { number, filed, ...where } = q;
       const old = match(q);
       if (old) left.delete(old);
       // Pictures kept for the AI belong to the old positions, so they are taken again when needed.
       const layout: BookletLayout = { ...where, order, ...(old?.layout?.marksEstimated ? { marksEstimated: true } : {}) };
-      const values = { questionNumber: number, pageStart: q.parts[0].page, pageEnd: q.parts[q.parts.length - 1].page, title: `${b.title} Q${number}`.slice(0, 300), difficulty: difficultyFromStars(q.stars) ?? 3, layout, archived: false };
+      const values = { questionNumber: number, pageStart: q.parts[0].page, pageEnd: q.parts[q.parts.length - 1].page, title: `${b.title} Q${number}`.slice(0, 300), difficulty: difficultyFromStars(q.stars) ?? 3, layout, archived: false, ...filed };
       if (old) db.update(questions).set(values).where(eq(questions.id, old.id)).run();
       const id = old?.id ?? newId();
-      if (!old) db.insert(questions).values({ id, unitId: res.unitId!, topicId, source: "madasmaths", resourceId: res.id, marks: 0, ...values }).run();
+      if (!old) db.insert(questions).values({ id, unitId: res.unitId!, topicId, source: b.source, resourceId: res.id, marks: 0, ...values }).run();
       ids.push(id);
     });
     for (const k of left) {
@@ -245,7 +375,7 @@ export async function saveBookletIndex(db: Db, storage: FileStorage, file: strin
         .all()
         .map((p) => [p.pdfPage, p]),
     );
-    index.pages.forEach((size, i) => {
+    pages.forEach((size, i) => {
       const old = pdfPages.get(i + 1);
       pdfPages.delete(i + 1);
       const values = { fileId: res.fileId, width: size.width, height: size.height, deletedAt: null };
@@ -257,11 +387,10 @@ export async function saveBookletIndex(db: Db, storage: FileStorage, file: strin
     });
     for (const p of pdfPages.values()) db.update(workspacePages).set({ deletedAt: now }).where(eq(workspacePages.id, p.id)).run();
 
-    db.update(files).set({ pageCount: index.pages.length }).where(eq(files.id, res.fileId)).run();
-    db.update(resources).set({ indexingStatus: "done", indexingModel: BOOKLET_READER, indexingError: null, updatedAt: now }).where(eq(resources.id, res.id)).run();
+    db.update(files).set({ pageCount: pages.length }).where(eq(files.id, res.fileId)).run();
+    db.update(resources).set({ indexingStatus: "done", indexingModel: readerOf(b), indexingError: null, updatedAt: now }).where(eq(resources.id, res.id)).run();
   })();
   if (isNew) logEvent(db, { type: "document.opened", unitId: res.unitId, topicId, refId: documentId, payload: { kind: "booklet", title: b.title } });
-  return bookletDetail(db, storage, file);
 }
 
 export interface BookletAnswer {
@@ -350,7 +479,7 @@ function keepImages(db: Db, q: QuestionRow, input: { questionImageIds?: string[]
 export function saveQuestionImages(db: Db, questionId: string, input: { questionImageIds: string[]; solutionImageIds: string[] }) {
   const q = db.select().from(questions).where(eq(questions.id, questionId)).get();
   if (!q) throw notFound("Question");
-  if (q.source !== "madasmaths") throw badRequest("Only booklet questions keep pictures.");
+  if (!isBookletSource(q.source)) throw badRequest("Only booklet questions keep pictures.");
   checkImages(db, [...input.questionImageIds, ...input.solutionImageIds]);
   keepImages(db, q, input);
 }
@@ -360,7 +489,7 @@ export function selfMarkAttempt(db: Db, attemptId: string, mark: SelfMark) {
   const a = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
   if (!a) throw notFound("Attempt");
   const q = db.select().from(questions).where(eq(questions.id, a.questionId)).get()!;
-  if (q.source !== "madasmaths") throw badRequest("You can mark your own answers to booklet questions only.");
+  if (!isBookletSource(q.source)) throw badRequest("You can mark your own answers to booklet questions only.");
   const score = SELF_MARK_SCORES[mark];
   db.update(attempts).set({ selfMark: mark, markedBy: "student", score, status: "marked", error: null }).where(eq(attempts.id, attemptId)).run();
   logEvent(db, { type: "attempt.marked", sessionId: a.sessionId, unitId: q.unitId, topicId: q.topicId, refId: a.id, payload: { score, by: "student" } });

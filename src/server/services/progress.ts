@@ -210,7 +210,6 @@ export function unitSummary(db: Db, unitId: string): UnitProgressSummary {
   }
   const total = leaves.length;
   const good = counts.understood + counts.applied + counts.mastered;
-  const hasOptions = [...tree.byId.values()].some((t) => t.kind === "option");
   return {
     unitId,
     total,
@@ -219,7 +218,7 @@ export function unitSummary(db: Db, unitId: string): UnitProgressSummary {
     mastery: total ? counts.mastered / total : 0,
     recentAccuracy: accDen ? accNum / accDen : null,
     attempts: attemptsTotal,
-    optionNotSelected: hasOptions && !tree.selectedOption,
+    optionNotSelected: tree.options.missing.length > 0,
   };
 }
 

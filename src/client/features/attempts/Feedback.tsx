@@ -22,6 +22,7 @@ const BASIS_TEXT: Record<string, string> = {
   official: "Marked against the official Pearson mark scheme.",
   ai_generated: "Marked against the AI-written mark scheme for this AI practice question. That scheme is not official.",
   user: "Marked against the mark scheme you wrote for this question.",
+  printed_scheme: "Marked against the mark scheme printed in the set from Physics & Maths Tutor.",
   worked_solution: "Marked against the worked solution in the MadAsMaths booklet. The booklet prints no marks, so the AI chose the total. It is not an official mark scheme.",
   general_criteria: "No mark scheme was available, so this was marked against general criteria for the unit. Treat the marks as a rough guide.",
 };

@@ -78,7 +78,8 @@ export function SubmissionPage() {
     setRunning(true);
     for (const a of outstanding) {
       if (a.transcriptionStatus === "needs_review") continue;
-      if (a.transcriptionStatus !== "pending") {
+      // Handwriting that is not read yet is "pending", or "none" after a reading that failed.
+      if (a.transcriptionStatus === "confirmed" || (a.transcriptionStatus === "none" && !a.handwritten)) {
         await mark(a.id);
         continue;
       }

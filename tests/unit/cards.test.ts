@@ -26,8 +26,8 @@ describe.each(unitIds)("flashcards in %s", (unitId) => {
   const sides = cards.flatMap((c) => [c.front, c.back]);
 
   it("cover every topic", () => {
-    const codes = flattenUnitTopics(ALL_UNITS.find((u) => u.id === unitId)!).map((t) => t.code);
-    const leaves = codes.filter((c) => !codes.some((o) => o.startsWith(`${c}.`)));
+    const topics = flattenUnitTopics(ALL_UNITS.find((u) => u.id === unitId)!);
+    const leaves = topics.filter((t) => !topics.some((o) => o.parentId === t.id)).map((t) => t.code);
     expect(leaves.filter((c) => !cards.some((k) => k.topicCode === c))).toEqual([]);
     expect(cards.filter((k) => !leaves.includes(k.topicCode)).map((k) => k.topicCode)).toEqual([]);
   });

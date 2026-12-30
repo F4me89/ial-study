@@ -87,7 +87,7 @@ export async function exportArchive(db: Db, backupsDir: string, uploadsDir: stri
   mkdirSync(backupsDir, { recursive: true });
   const snapshot = path.join(backupsDir, `export-${Date.now()}.tmp`);
   await db.$client.backup(snapshot);
-  // Pearson's PDFs and MadAsMaths booklets are left out: they are not the student's to copy around, and they download again when opened.
+  // PDFs from Pearson, MadAsMaths and Physics & Maths Tutor are left out: they are not the student's to copy around, and they download again when opened.
   const pearson = new Set(
     db
       .select({ p: files.storagePath })

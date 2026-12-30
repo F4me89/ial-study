@@ -7,7 +7,7 @@ import { useAiReady, useStudyUnits, useSubjectId, useUnitLookup } from "../../li
 import { useScreenContext, useUi } from "../../lib/store";
 import { plural } from "../../lib/format";
 import type { DocumentBundle, QuestionList } from "../../lib/types";
-import { SERIES, WORKSPACE_MODE_LABELS, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
+import { isBookletSource, SERIES, WORKSPACE_MODE_LABELS, WORKSPACE_MODES, type WorkspaceMode } from "@shared/constants";
 import { ScorePill, SourceBadge, UnitTag } from "../../components/badges";
 import { Button, Card, Checkbox, Disclosure, EmptyState, ErrorNote, Field, Input, LinkButton, Modal, PageHeader, PageLoading, Segmented, Select } from "../../components/ui";
 import { PracticeDialog, type PracticePreset } from "./PracticeDialog";
@@ -152,6 +152,7 @@ export function QuestionBankPage() {
                   <option value="ai_generated">AI-generated practice</option>
                   <option value="user">Written by you</option>
                   <option value="madasmaths">MadAsMaths booklets you opened</option>
+                  <option value="topical">Topical sets you opened</option>
                 </Select>
               )}
             </Field>
@@ -288,7 +289,7 @@ export function QuestionBankPage() {
                   type="checkbox"
                   aria-label={`Select ${q.title}`}
                   // Booklet questions are answered in their booklet, one at a time.
-                  disabled={q.source === "madasmaths"}
+                  disabled={isBookletSource(q.source)}
                   className="mt-1 size-5 shrink-0 accent-indigo-600"
                   checked={picked.has(q.id)}
                   onChange={(e) => toggle([q], e.target.checked)}

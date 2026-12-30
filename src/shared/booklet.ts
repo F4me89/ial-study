@@ -66,6 +66,8 @@ export interface BookletLayout extends Omit<BookletQuestion, "number"> {
   solutionImages?: string[];
   /** The booklet prints no marks: the total came from the AI. */
   marksEstimated?: boolean;
+  /** The PDF the solutions are printed in, when it is not the booklet itself. */
+  solutionFileId?: string;
 }
 
 /** Changes when the rules below do, so that booklets already on the device are read again. */

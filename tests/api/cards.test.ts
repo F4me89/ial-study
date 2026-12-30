@@ -142,3 +142,13 @@ describe("History", () => {
     await t.req("PATCH", "/api/units/WHI01", { selectedOption: null });
   });
 });
+
+describe("English Literature", () => {
+  it("shows cards for the set texts the student chose, and essay skills before that", async () => {
+    const groups = async () => new Set((await get("/api/flashcards?unitId=WET04&limit=500")).cards.map((c: any) => c.topicId.split(":")[1].split(".")[0]));
+    expect(await groups()).toEqual(new Set(["S"]));
+    await t.req("PATCH", "/api/units/WET04", { selectedOption: "KL,RO" });
+    expect(await groups()).toEqual(new Set(["S", "KL", "RO"]));
+    await t.req("PATCH", "/api/units/WET04", { selectedOption: null });
+  });
+});

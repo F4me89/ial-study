@@ -135,7 +135,7 @@ function UnitPapers({
   locked: CatalogueInfo["locked"];
 }) {
   const qc = useQueryClient();
-  const option = !allOptions && unit?.selectedOption ? unit.selectedOption : null;
+  const option = !allOptions && items.some(optionOf) ? (unit?.selectedOption ?? null) : null;
   const inOption = (r: ResourceListItem) => !option || !optionOf(r) || optionOf(r) === option;
   const scoped = items.filter(inOption);
   const shown = scoped.filter((r) => kind === "all" || r.kind === kind);

@@ -5,8 +5,10 @@ import { badRequest, body, idParam, params, query } from "../lib/http";
 import { SELF_MARKS } from "@shared/constants";
 import { tutorTurnsForDocument } from "../ai/tutor";
 import { answerBookletQuestion, bookletDetail, downloadBooklet, listBooklets, removeBooklet, saveBookletIndex, saveQuestionImages, selfMarkAttempt, uploadBooklet } from "../services/booklets";
+import { topicalSetsOn } from "../services/topical";
 import { readUpload } from "./questions";
 
+/** A MadAsMaths booklet's path on its site, or the name of a set of questions by topic. */
 const file = z.string().min(5).max(200);
 const topicId = z.string().max(40).nullable().optional();
 const fileId = z.string().regex(/^[a-f0-9]{64}$/);
@@ -19,7 +21,13 @@ const box = z.object({ page, x0: at, y0: at, x1: at, y1: at });
 export function registerBookletRoutes(app: FastifyInstance, { db, storage }: AppContext) {
   app.get("/api/booklets", async () => listBooklets(db));
 
-  app.get("/api/booklet", async (req) => bookletDetail(db, storage, query(req, z.object({ file })).file));
+  /** Sets of questions by topic that have questions on this one. */
+  app.get("/api/topical", async (req) => topicalSetsOn(db, query(req, z.object({ topicId: z.string().max(40) })).topicId));
+
+  app.get("/api/booklet", async (req) => {
+    const input = query(req, z.object({ file, topicId }));
+    return bookletDetail(db, storage, input.file, input.topicId ?? null);
+  });
 
   app.post("/api/booklet/download", async (req) => {
     const input = body(req, z.object({ file, topicId }));
@@ -30,7 +38,7 @@ export function registerBookletRoutes(app: FastifyInstance, { db, storage }: App
     const up = await readUpload(req);
     const input = z.object({ file, topicId: z.string().max(40).optional() }).safeParse(up.fields);
     if (!input.success) throw badRequest("Say which booklet this PDF is.");
-    return uploadBooklet(db, storage, input.data.file, up.data, input.data.topicId || null);
+    return uploadBooklet(db, storage, input.data.file, up, input.data.topicId || null);
   });
 
   // The questions are found in the page by the PDF reader, which only runs in the browser.
@@ -59,7 +67,10 @@ export function registerBookletRoutes(app: FastifyInstance, { db, storage }: App
     return saveBookletIndex(db, storage, input.file, input);
   });
 
-  app.post("/api/booklet/remove", async (req) => removeBooklet(db, storage, body(req, z.object({ file })).file));
+  app.post("/api/booklet/remove", async (req) => {
+    const input = body(req, z.object({ file, topicId }));
+    return removeBooklet(db, storage, input.file, input.topicId ?? null);
+  });
 
   // ------------------------------------------------------------------ answers, one question at a time
   const images = z.array(fileId).max(20);

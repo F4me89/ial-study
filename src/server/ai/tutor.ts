@@ -4,6 +4,7 @@ import { attempts, markings, questions, resources, topics, tutorConversations, t
 import { newId, sha256 } from "../lib/ids";
 import { badRequest, notFound } from "../lib/http";
 import { EXAM_CONDITION_MODES, type WorkspaceMode } from "@shared/constants";
+import { getUnit } from "@shared/curriculum";
 import { buildTutorSystemPrompt, renderTurnContext } from "./prompts/tutor";
 import { isSystemRoleUnsupported, isThinkingHistoryError, type AiService, type ApiMessage, type ApiResponse, type CacheControl, type ContentBlock } from "./service";
 import { focusDigest, profileDigest } from "../services/profile";
@@ -130,18 +131,20 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
     if (q) {
       focusKey = `q:${q.id}`;
       const unit = db.select({ shortCode: units.shortCode }).from(units).where(eq(units.id, q.unitId)).get();
-      const source = { official: "official paper uploaded by the student", ai_generated: "AI-generated practice question", user: "written by the student", madasmaths: "a MadAsMaths booklet by Dr Trifon Madas" }[q.source];
+      const source = { official: "official paper uploaded by the student", ai_generated: "AI-generated practice question", user: "written by the student", madasmaths: "a MadAsMaths booklet by Dr Trifon Madas", topical: "Edexcel past paper question from a set by topic, collected by Physics & Maths Tutor" }[q.source];
       parts.push(`Question on screen: ${unit?.shortCode} ${q.questionNumber ? `question ${q.questionNumber}` : ""} "${q.title}", ${q.marks ? `${q.marks} marks` : "no marks printed"}, source ${source}.`);
       if (q.layout) {
         const asked = q.layout.questionImages ?? [];
         const solved = q.layout.solutionImages ?? [];
+        const [printed, solution, them] =
+          q.source === "topical" ? ["in the set", "the mark scheme printed for this question in the set", "it"] : ["in the booklet, with its answers covered", "the booklet's printed answers and worked solution", "them"];
         for (const fileId of asked) blocks.push({ type: "image_ref", fileId, about: "question" });
-        if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed in the booklet, with its answers covered.]` });
+        if (asked.length) blocks.push({ type: "text", text: `[Above: question ${q.questionNumber ?? ""} as printed ${printed}.]` });
         for (const fileId of solved) blocks.push({ type: "image_ref", fileId, about: "question" });
         if (solved.length)
           blocks.push({
             type: "text",
-            text: "[Above: the booklet's printed answers and worked solution, for your reference only. The student cannot see them on the page. Do not reveal them unless the student asks for the solution or has made a real attempt.]",
+            text: `[Above: ${solution}, for your reference only. The student cannot see ${them} on the page. Do not reveal ${them} unless the student asks for the solution or has made a real attempt.]`,
           });
       }
       if (q.source !== "official" && q.contentMd) parts.push(`Question text:\n${q.contentMd}`);
@@ -156,6 +159,11 @@ async function focusFor(db: Db, storage: FileStorage, ctx: ScreenContext, examCo
         if (f) {
           const pages = await extractPdfPages(f.data, q.pageStart, q.pageEnd ?? q.pageStart);
           if (pages) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pages.toString("base64") }, title: `Question ${q.questionNumber ?? ""} pages` });
+          const sources = getUnit(q.unitId)?.assessment.sources;
+          if (sources && q.answerPageStart != null) {
+            const source = await extractPdfPages(f.data, q.answerPageStart, q.answerPageEnd ?? q.answerPageStart);
+            if (source) blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: source.toString("base64") }, title: `The ${sources} for question ${q.questionNumber ?? ""}` });
+          }
         }
       }
     }

@@ -27,10 +27,10 @@ import {
 } from "lucide-react";
 import type { BBox, InkTool } from "@shared/ink";
 import { questionAt } from "@shared/booklet";
-import { madBookletNamed } from "@shared/madasmaths";
 import { EXAM_CONDITION_MODES, WORKSPACE_MODE_LABELS, type WorkspaceMode } from "@shared/constants";
 import { api, errorMessage, qs, uploadFile } from "../../lib/api";
 import type { BookletDetail } from "../../lib/types";
+import { BOOKLET_WORDS, bookletFile } from "../booklets/kinds";
 import { MarkPanel } from "../booklets/MarkPanel";
 import { addedPages, openBooklet, workingPictures, type BookletItem, type Paper } from "../booklets/pictures";
 import { MarkButton, type Latest } from "../booklets/status";
@@ -61,8 +61,8 @@ const TIMER_SAVE_EVERY_SEC = 30;
 const FINGER_KEY = "ink.drawWithFinger";
 const NO_ANSWER: Answer = { typed: "", whole: false };
 
-/** What follows a question in the list: its marks, or a booklet's stars. */
-const weight = (q: DocQuestion) => (q.layout ? (q.layout.stars ? ` (${q.layout.stars})` : "") : q.marks != null ? ` (${q.marks})` : "");
+/** What follows a question in the list: its marks, or a MadAsMaths booklet's stars. */
+const weight = (q: DocQuestion) => (q.source === "madasmaths" ? (q.layout?.stars ? ` (${q.layout.stars})` : "") : q.marks != null ? ` (${q.marks})` : "");
 
 function clock(sec: number) {
   const s = Math.max(0, Math.floor(Math.abs(sec)));
@@ -156,7 +156,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     }
     return out;
   }, [visiblePages, qById]);
-  // A MadAsMaths booklet: questions sit in bands on shared pages and are marked one at a time.
+  // A booklet from another site: questions sit in bands on shared pages and are marked one at a time.
   const isBooklet = document_.kind === "booklet";
   const booklet = useMemo(() => (isBooklet ? openBooklet(meta.questions) : null), [isBooklet, meta.questions]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -268,8 +268,8 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
     return { ...paperNow.current, strokes: doc.getStrokes, pdf: pdfFor };
   }, [doc.getStrokes, pdfFor]);
   const marking = useMarking(documentId, paper);
-  const bookletFile = meta.resource?.booklet ? madBookletNamed(meta.resource.booklet)?.file : undefined;
-  const standings = useQuery({ queryKey: ["booklet", bookletFile], queryFn: () => api.get<BookletDetail>(`/api/booklet${qs({ file: bookletFile })}`), enabled: Boolean(booklet && bookletFile) });
+  const file = meta.resource?.booklet ? bookletFile(meta.resource.booklet) : undefined;
+  const standings = useQuery({ queryKey: ["booklet", file], queryFn: () => api.get<BookletDetail>(`/api/booklet${qs({ file })}`), enabled: Boolean(booklet && file) });
   const latestOf = useMemo(() => new Map<string, Latest>(standings.data?.questions.map((q) => [q.id, q.latest])), [standings.data]);
   const [markingId, setMarkingId] = useState<string | null>(null);
   const closeMarking = useCallback(() => setMarkingId(null), []);
@@ -514,7 +514,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
 
   const back = () => {
     if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
-    else navigate(document_.sessionId ? `/sessions/${document_.sessionId}` : meta.resource?.booklet ? `/booklets/${meta.resource.booklet}` : document_.resourceId ? `/papers/${document_.resourceId}` : "/");
+    else navigate(document_.sessionId ? `/sessions/${document_.sessionId}` : meta.resource?.booklet ? `/booklets/${meta.resource.booklet}${qs({ topic: search.get("topic") })}` : document_.resourceId ? `/papers/${document_.resourceId}` : "/");
   };
 
   const questionStarts = useMemo(() => {
@@ -532,7 +532,7 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold">{document_.title}</h1>
             <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-              {isBooklet ? "MadAsMaths booklet by Dr Trifon Madas" : (WORKSPACE_MODE_LABELS[mode] ?? mode)}
+              {booklet ? BOOKLET_WORDS[booklet.source].inWorkspace : (WORKSPACE_MODE_LABELS[mode] ?? mode)}
               {!isBooklet && meta.resource && (meta.resource.isOfficial ? " · Official Pearson paper" : " · Your upload")}
             </div>
           </div>
@@ -743,7 +743,8 @@ function Workspace({ documentId, doc, loaded }: { documentId: string; doc: Retur
                     />
                     {page.kind === "pdf" &&
                       headingsOn.get(page.pdfPage ?? 0)?.map((b) => (
-                        <div key={b.id} className="absolute right-2 flex items-center gap-1.5" style={{ top: Math.max(4, (b.layout.parts[0]!.top * pageWidth) / page.width) }}>
+                        // An exam question runs to the right margin, so there the two buttons sit under each other to leave the print clear.
+                        <div key={b.id} className={clsx("absolute right-2 flex gap-1.5", b.source === "topical" ? "flex-col items-end" : "items-center")} style={{ top: Math.max(4, (b.layout.parts[0]!.top * pageWidth) / page.width) }}>
                           <MarkButton label={questionLabel(b)} latest={latestOf.get(b.id) ?? null} job={marking.jobs[b.id]} onClick={() => setMarkingId(b.id)} />
                           <button
                             type="button"

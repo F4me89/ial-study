@@ -66,6 +66,19 @@ describe("asking for a list", () => {
   });
 });
 
+describe("choosing which subjects are visible", () => {
+  it("saves the list, and refuses an empty one and unknown subjects", async () => {
+    expect((await get("/api/settings")).body["study.visibleSubjects"]).toBeUndefined();
+    const set = (value: unknown) => t.req<any>("PATCH", "/api/settings", { "study.visibleSubjects": value });
+    expect((await set([])).status).toBe(400);
+    expect((await set(["alchemy"])).status).toBe(400);
+    expect((await set(["biology", "history"])).status).toBe(200);
+    expect((await get("/api/settings")).body["study.visibleSubjects"]).toEqual(["biology", "history"]);
+    // Hiding a subject only leaves it out of the menu. Its work stays.
+    expect((await get("/api/flashcards?subjectId=mathematics")).body.total).toBeGreaterThan(0);
+  });
+});
+
 describe("the one suggested topic on Home", () => {
   const suggested = async (subject: string) => (await get(`/api/dashboard?subjectId=${subject}`)).body.suggestedTopic;
 

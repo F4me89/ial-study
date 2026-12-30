@@ -1,3 +1,4 @@
+import { mathematics as config } from "../subjects/mathematics";
 import type { SubjectDef, UnitDef } from "./types";
 
 // Pearson Edexcel International Advanced Level in Mathematics (YMA01), specification first
@@ -1078,20 +1079,4 @@ export const M1: UnitDef = {
   ],
 };
 
-export const mathematics: SubjectDef = {
-  id: "mathematics",
-  name: "Mathematics",
-  qualification: "Pearson Edexcel International Advanced Level in Mathematics",
-  qualificationCode: "YMA01",
-  asCode: "XMA01",
-  specification: "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics (first teaching September 2018)",
-  specificationUrl:
-    "https://qualifications.pearson.com/en/qualifications/edexcel-international-advanced-levels/mathematics-2018.html",
-  structure: [
-    "Six units: P1, P2, P3, P4 and two applied units.",
-    "Permitted applied pairs: M1 and S1, M1 and D1, M1 and M2, S1 and D1, S1 and S2.",
-    "Configured applied pair: S1 and M1.",
-    "International AS (XMA01): P1, P2 and one applied unit.",
-  ],
-  units: [P1, P2, P3, P4, S1, M1],
-};
+export const mathematics: SubjectDef = { ...config, units: [P1, P2, P3, P4, S1, M1] };

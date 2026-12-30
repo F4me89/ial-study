@@ -76,6 +76,9 @@ test("writing offline is kept on the device and sent when the connection returns
   await pen.stroke(wave(box.x + 60, box.y + 150));
   await expectStrokes(surface, 1);
   await expectServerStrokes(page, id, 1);
+  // The service worker downloads the app once. If the connection drops halfway, it starts again on
+  // the next visit, so let it finish first.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 
   await context.setOffline(true);
   await pen.stroke(wave(box.x + 60, box.y + 220));
@@ -92,7 +95,6 @@ test("writing offline is kept on the device and sent when the connection returns
 
   // The service worker keeps the app itself, and the device copy keeps the document, so the
   // workspace opens with no connection at all.
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await context.setOffline(true);

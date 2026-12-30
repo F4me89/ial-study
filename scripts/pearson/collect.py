@@ -1,10 +1,12 @@
 # Collects Pearson's document index for the app's IAL units into records.json (metadata only).
 import json, re, sys, urllib.parse, urllib.request, os, collections
+sys.path.insert(0, os.path.dirname(__file__))
+from units import SUBJECTS
 OUT = sys.argv[1]
 S = "https://qualifications.pearson.com/services/pearson/algolia/GET.servlet"
-UNITS = "WBI11 WBI12 WBI13 WBI14 WBI15 WBI16 WBS11 WBS12 WBS13 WBS14 WDM11 WFM01 WFM02 WFM03 WHI01 WHI02 WHI03 WHI04 WMA11 WMA12 WMA13 WMA14 WME01 WME02 WST01 WST02".split()
 TYPES = ["Question-paper", "Mark-scheme", "Mark-Scheme", "Examiner-report", "Examiner-Report"]
-SUBJ = ["Mathematics", "History", "Business", "Biology"]
+# All of the app's subjects, or the ones named after the output file.
+SUBJ = sys.argv[2:] or list(SUBJECTS)
 
 def q(fqs):
     params = [("fq", f) for f in fqs]

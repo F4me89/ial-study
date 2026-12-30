@@ -4,6 +4,7 @@ import type { Db } from "../db/client";
 import { files, resources } from "../db/schema";
 import { sha256 } from "../lib/ids";
 import { badRequest, HttpError, notFound } from "../lib/http";
+import { PMT_HOST } from "@shared/topical/sets";
 
 // Content-addressed file storage. A file's id is the SHA-256 of its bytes, so uploading the
 // same PDF twice stores it once, and cached copies never go stale. The bytes live in a backend:
@@ -53,20 +54,23 @@ export const defaultFetcher: Fetcher = async (url) => {
   }
 };
 
+const isMad = (url: string) => new URL(url).hostname === "madasmaths.com";
+const isPmt = (url: string) => new URL(url).hostname === PMT_HOST;
+
 /** The address of a Pearson paper or MadAsMaths booklet on the student's own relay (see relay/). */
 export function viaRelay(relay: string, url: string): string {
-  const { hostname, pathname } = new URL(url);
-  return relay + (hostname === "madasmaths.com" ? "/madasmaths" : "") + pathname;
+  return relay + (isMad(url) ? "/madasmaths" : "") + new URL(url).pathname;
 }
 
 /**
  * Downloads through the student's relay when one is saved. Safari adds a Priority header that makes
- * Pearson's replies unreadable to the app, so on an iPad the direct request usually fails.
+ * Pearson's replies unreadable to the app, so on an iPad the direct request usually fails. Physics &
+ * Maths Tutor lets an app read its files, so those come straight from the site.
  */
 export function relayFetcher(relay: () => string | null): Fetcher {
   return async (url) => {
     const base = relay();
-    if (!base) return defaultFetcher(url);
+    if (!base || isPmt(url)) return defaultFetcher(url);
     let first: Awaited<ReturnType<Fetcher>> | null = null;
     let problem = "";
     try {
@@ -104,7 +108,7 @@ export class RelayFailure extends Error {}
 
 const UPLOAD_HINT = "You can open it on Pearson's website, save it to Files, then choose Upload the PDF here.";
 const MAD_HINT = "You can open it on madasmaths.com, save it to Files, then choose Upload the PDF here.";
-const isMad = (url: string) => new URL(url).hostname === "madasmaths.com";
+const PMT_HINT = "You can open it on physicsandmathstutor.com, save it to Files, then choose Upload the PDFs here.";
 
 /** Explains a download whose reply could not be read. */
 function unreadable(url: string, name: string, err: unknown): string {
@@ -115,6 +119,10 @@ function unreadable(url: string, name: string, err: unknown): string {
     if (reachable === false) return `This device could not reach madasmaths.com to download ${name}${detail}. Check the internet connection. ${MAD_HINT}`;
     if (reachable === true) return `madasmaths.com does not let an app read its files, so ${name} needs your relay. Set it up in Settings under Pearson papers. ${MAD_HINT}`;
     return `Could not download ${name} from madasmaths.com${detail}. Check the internet connection and try again. ${MAD_HINT}`;
+  }
+  if (isPmt(url)) {
+    if (reachable === false) return `This device could not reach physicsandmathstutor.com to download ${name}${detail}. Check the internet connection. A school-managed iPad, a content blocker or a VPN can also block it. ${PMT_HINT}`;
+    return `Could not download ${name} from physicsandmathstutor.com${detail}. Check the internet connection and try again. ${PMT_HINT}`;
   }
   const message =
     err instanceof RelayFailure
@@ -130,6 +138,7 @@ function unreadable(url: string, name: string, err: unknown): string {
 /** Explains a reply that is not the PDF. */
 function notThePdf(url: string, name: string, res: { ok: boolean; status: number; data: Uint8Array }): string {
   const why = res.ok ? "the reply was not a PDF" : `status ${res.status}`;
+  if (isPmt(url)) return `physicsandmathstutor.com did not return ${name} (${why}). The file may have moved. ${PMT_HINT}`;
   if (!isMad(url)) return `Pearson did not return ${name} (${why}). Pearson may have moved or restricted it. ${UPLOAD_HINT}`;
   const said = String.fromCharCode(...res.data.subarray(0, 60));
   if (said.startsWith("This relay only fetches Pearson"))
@@ -200,17 +209,19 @@ export class FileStorage {
       throw badRequest(`That PDF has ${pages} pages, but ${row.originalName} has ${row.pageCount}. Check that you chose ${row.originalName}.`);
     const storagePath = await this.backend.write(id, row.mime, data);
     this.db.update(files).set({ storagePath, size: data.length }).where(eq(files.id, id)).run();
-    if (sha256(data) !== id)
-      this.db
-        .update(resources)
-        .set(
-          row.sourceUrl && isMad(row.sourceUrl)
-            ? { indexingStatus: "none" }
-            : { notes: "This copy differs from the one the question index was made from. Check that the question pages line up." },
-        )
-        .where(eq(resources.fileId, id))
-        .run();
+    if (sha256(data) !== id) this.noteChange(id, row.sourceUrl, "This copy differs from the one the question index was made from. Check that the question pages line up.");
     return { id, stored: true };
+  }
+
+  /**
+   * The file is not the copy its questions were found in. A MadAsMaths booklet is read again when it
+   * opens. For a paper the student is told that the page numbers may be off. A set of questions by
+   * topic needs nothing here: its page compares the size with the one in the app's index.
+   */
+  private noteChange(id: string, sourceUrl: string | null, note: string) {
+    if (sourceUrl && isPmt(sourceUrl)) return;
+    const patch = sourceUrl && isMad(sourceUrl) ? { indexingStatus: "none" as const } : { notes: note };
+    this.db.update(resources).set(patch).where(eq(resources.fileId, id)).run();
   }
 
   /** True when the bytes are stored on this device (or server), so the file opens without a download. */
@@ -250,14 +261,7 @@ export class FileStorage {
     const storagePath = await this.backend.write(id, row.mime, data);
     const changed = sha256(asBuffer(data)) !== id;
     this.db.update(files).set({ storagePath, size: data.length }).where(eq(files.id, id)).run();
-    if (changed) {
-      // The file was replaced after its questions were indexed. A booklet is read again when it opens;
-      // for a paper the student is told that the page numbers may be off.
-      const patch = isMad(row.sourceUrl)
-        ? { indexingStatus: "none" as const }
-        : { notes: "Pearson has updated this document since the question index was made. Check that the question pages line up." };
-      this.db.update(resources).set(patch).where(eq(resources.fileId, id)).run();
-    }
+    if (changed) this.noteChange(id, row.sourceUrl, "Pearson has updated this document since the question index was made. Check that the question pages line up.");
     return data;
   }
 

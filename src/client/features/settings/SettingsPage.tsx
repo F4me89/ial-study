@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CheckCircle2, Download, HardDrive, KeyRound, ShieldCheck, XCircle } from "lucide-react";
 import { api, qs } from "../../lib/api";
-import { useAiStatus, useSettings, useSubject } from "../../lib/queries";
+import { useAiStatus, useSettings, useSubject, useSubjectId } from "../../lib/queries";
+import { DEFAULT_SUBJECTS, SUBJECT_CONFIGS } from "@shared/subjects";
+import { SubjectDot } from "../../components/badges";
 import { useScreenContext } from "../../lib/store";
 import { queueCount, requestPersistentStorage, storageEstimate } from "../../lib/db";
 import { flush, useSync } from "../../lib/sync";
@@ -43,7 +45,7 @@ export function SettingsPage() {
         <Preferences settings={settings.data ?? {}} />
         <Card title="Units, options and exam dates">
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Choose which units you take, your History options and exam dates under Topics, with the "Units and exam dates" button. Further Pure units and History options marked as unconfirmed should be checked against the specification.
+            Choose which units you take, your options or set texts and exam dates under Topics, with the "Units and exam dates" button. Further Pure units and options marked as unconfirmed should be checked against the specification.
           </p>
           <Link to="/topics" className="mt-2 inline-block text-sm text-indigo-700 underline dark:text-indigo-300">
             Open Topics
@@ -249,11 +251,37 @@ function Preferences({ settings }: { settings: Settings }) {
     setDraft((d) => ({ ...d, [key]: value }));
     save.mutate({ [key]: value } as Settings);
   };
+  const visible = draft["study.visibleSubjects"] ?? DEFAULT_SUBJECTS;
+  const current = useSubjectId();
   const retention = draft["flashcards.retention"] ?? 0.9;
   const newPerDay = draft["flashcards.newPerDay"] ?? 20;
 
   return (
     <>
+      <Card title="Subjects">
+        <p className="mb-2 text-sm text-slate-600 dark:text-slate-400">The subjects you can switch between. Hiding one deletes nothing: your work in it is there when you show it again.</p>
+        <ul className="grid gap-x-6 sm:grid-cols-2">
+          {SUBJECT_CONFIGS.map((s) => {
+            const on = visible.includes(s.id) || s.id === current;
+            return (
+              <li key={s.id} className="flex items-center gap-3 py-1.5">
+                <SubjectDot subjectId={s.id} />
+                <span className="flex-1 text-sm">
+                  {s.name}
+                  {s.id === current && <span className="text-slate-500"> (in use)</span>}
+                </span>
+                <Toggle
+                  label={`Show ${s.name}`}
+                  checked={on}
+                  disabled={s.id === current}
+                  onChange={(show) => set("study.visibleSubjects", SUBJECT_CONFIGS.map((x) => x.id as string).filter((id) => (id === s.id ? show : visible.includes(id) || id === current)))}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
       <Card title="Display">
         <Field label="Theme">
           {() => (

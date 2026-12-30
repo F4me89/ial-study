@@ -14,6 +14,7 @@ import { Button, Card, ConfirmButton, ErrorNote, LinkButton, Modal, Notice, Page
 import { ExaminerTips } from "../questions/ExaminerTips";
 import { TranscriptionReview } from "./TranscriptionReview";
 import { Feedback } from "./Feedback";
+import { BOOKLET_WORDS, capital, sourceOf } from "../booklets/kinds";
 import { Result, SelfMarkButtons } from "../booklets/MarkPanel";
 import { StoredImage } from "../../components/StoredImage";
 import { LOCAL } from "../../lib/mode";
@@ -32,7 +33,7 @@ export function AttemptPage() {
     queryKey: ["attempt", attemptId],
     queryFn: () => api.get<AttemptDetail>(`/api/attempts/${attemptId}`),
     // Another tab or the submission page may be reading the handwriting: check again while it runs.
-    refetchInterval: (query) => (query.state.data?.attempt.transcriptionStatus === "pending" ? 4000 : false),
+    refetchInterval: (query) => (query.state.data?.reading ? 4000 : false),
   });
   const a = q.data?.attempt;
   const question = q.data?.question;
@@ -44,9 +45,10 @@ export function AttemptPage() {
     attemptId,
   });
 
+  /** Done when this page shows the new state, so a step that has finished never looks undone for a moment. */
   const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: ["attempt", attemptId] });
     refresh();
+    return qc.invalidateQueries({ queryKey: ["attempt", attemptId] });
   };
   const transcribe = useMutation({ mutationFn: () => api.post(`/api/attempts/${attemptId}/transcribe`), onSettled: invalidate });
   const self = useMutation({ mutationFn: (m: SelfMark) => api.post(`/api/attempts/${attemptId}/self-mark`, { mark: m }), onSuccess: invalidate });
@@ -60,14 +62,22 @@ export function AttemptPage() {
     },
   });
 
-  // Typed answers submitted with "mark now" are marked as soon as the page opens.
-  const autoMarked = useRef(false);
+  const handwritten = Boolean(a?.imageFileIds.length);
+  const reading = transcribe.isPending || Boolean(q.data?.reading);
+  /** Handwriting the AI has not read: "pending" from the workspace, "none" from a booklet or after a reading that failed. */
+  const unread = handwritten && !reading && (a?.transcriptionStatus === "none" || a?.transcriptionStatus === "pending");
+  const canMark = a?.transcriptionStatus === "confirmed" || (a?.transcriptionStatus === "none" && Boolean(a.typedAnswer));
+
+  // Opened with "mark it": handwriting is read at once, for the student to check. A typed answer is marked at once.
+  const started = useRef(false);
   useEffect(() => {
-    if (!a || autoMarked.current || params.get("mark") !== "1") return;
-    autoMarked.current = true;
+    if (!a || ai.loading || started.current || params.get("mark") !== "1") return;
+    started.current = true;
     setParams({}, { replace: true });
-    if (ai.ready && a.status === "submitted" && (a.transcriptionStatus === "none" || a.transcriptionStatus === "confirmed") && (a.typedAnswer || a.transcriptionStatus === "confirmed")) mark.mutate(false);
-  }, [a, ai.ready, params, setParams, mark]);
+    if (!ai.ready || a.status !== "submitted") return;
+    if (unread) transcribe.mutate();
+    else if (canMark) mark.mutate(false);
+  }, [a, ai.loading, ai.ready, params, setParams, unread, canMark, transcribe, mark]);
 
   if (q.isLoading) return <PageLoading />;
   if (q.error || !q.data || !a || !question) return <ErrorNote className="m-6" error={q.error} />;
@@ -76,9 +86,8 @@ export function AttemptPage() {
   /** Where this question is answered again. */
   const answerAgain = booklet ? (a.documentId ? `/workspace/${a.documentId}?q=${question.id}` : `/booklets/${booklet}`) : `/questions/${question.id}`;
   const solutionImages = question.layout?.solutionImages ?? [];
+  const words = BOOKLET_WORDS[sourceOf(question)];
   const unit = units.get(question.unitId);
-  const handwritten = a.imageFileIds.length > 0;
-  const canMark = a.transcriptionStatus === "confirmed" || (a.transcriptionStatus === "none" && Boolean(a.typedAnswer));
   /** Confirming the reading goes straight on to marking, unless there is a marking already. */
   const markNext = ai.ready && a.transcriptionStatus === "needs_review" && !marking;
   const strong = ai.status?.strongModel ?? "";
@@ -150,7 +159,7 @@ export function AttemptPage() {
                   <>
                     {" "}
                     <Link to={booklet ? answerAgain : `/workspace/${a.documentId}`} className="underline">
-                      {booklet ? "Open the booklet" : "Open the workspace"}
+                      {booklet ? `Open the ${words.noun}` : "Open the workspace"}
                     </Link>
                   </>
                 )}
@@ -170,7 +179,7 @@ export function AttemptPage() {
 
         {handwritten && !(booklet && a.selfMark && a.transcriptionStatus === "none") && (
           <Card title="What the AI read">
-            {a.transcriptionStatus === "none" && (
+            {unread && (
               <>
                 <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Before marking, the AI reads your handwriting and shows you what it read. You correct anything that is wrong. Only what you confirm is marked.</p>
                 <Button variant="primary" icon={<ScanText className="size-4" />} loading={transcribe.isPending} disabled={!ai.ready} onClick={() => transcribe.mutate()}>
@@ -179,16 +188,18 @@ export function AttemptPage() {
                 {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI is not configured. Your answer is saved and can be read once an API key is set.</p>}
               </>
             )}
-            {a.transcriptionStatus === "pending" && (
-              <p className="animate-pulse-soft text-sm text-slate-600 dark:text-slate-400">{transcribe.isPending ? "Reading your handwriting. This takes up to a minute." : "Reading your handwriting…"}</p>
+            {reading && (
+              <p className="animate-pulse-soft text-sm text-slate-600 dark:text-slate-400" role="status">
+                Reading your handwriting. This takes up to a minute.
+              </p>
             )}
-            {(a.transcriptionStatus === "needs_review" || a.transcriptionStatus === "confirmed") && a.transcription && (
+            {!reading && (a.transcriptionStatus === "needs_review" || a.transcriptionStatus === "confirmed") && a.transcription && (
               <TranscriptionReview
                 attemptId={attemptId}
                 transcription={a.transcription}
                 confirmed={a.transcriptionStatus === "confirmed"}
                 confirmLabel={markNext ? "This is what I wrote. Mark it" : undefined}
-                onConfirmed={() => (markNext ? mark.mutate(false) : invalidate())}
+                onConfirmed={() => (markNext ? mark.mutate(false) : void invalidate())}
               />
             )}
             {a.error && !transcribe.isPending && !mark.isPending && <p className="mt-3 text-sm text-rose-700 dark:text-rose-300">The last step failed: {a.error}</p>}
@@ -198,14 +209,14 @@ export function AttemptPage() {
       </div>
 
       {solutionImages.length > 0 && (
-        <Card title="The booklet's solution" className="mt-5">
+        <Card title={capital(words.solution)} className="mt-5">
           <Button icon={showSolution ? <EyeOff className="size-4" /> : <Eye className="size-4" />} onClick={() => setShowSolution((v) => !v)}>
-            {showSolution ? "Hide the solution" : "Show the solution"}
+            {showSolution ? words.showSolution.replace("Show", "Hide") : words.showSolution}
           </Button>
           {showSolution && (
             <div className="mt-3 max-w-3xl space-y-3">
               {solutionImages.map((id, i) => (
-                <StoredImage key={id} fileId={id} alt={`The booklet's solution, part ${i + 1}`} className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" />
+                <StoredImage key={id} fileId={id} alt={`${capital(words.solution)}, part ${i + 1}`} className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" />
               ))}
             </div>
           )}
@@ -217,7 +228,7 @@ export function AttemptPage() {
           <SelfMarkButtons value={a.selfMark} disabled={self.isPending} onPick={(m) => self.mutate(m)} />
           {a.status === "marked" && (
             <div className="mt-3">
-              <Result attempt={a} />
+              <Result attempt={a} estimated={question.source === "madasmaths"} />
             </div>
           )}
           <ErrorNote error={self.error} className="mt-2" />
@@ -238,7 +249,7 @@ export function AttemptPage() {
             {(canMark || !(booklet && a.selfMark)) && <Button variant="primary" icon={<ClipboardCheck className="size-4" />} loading={mark.isPending} disabled={!ai.ready || !canMark} onClick={() => mark.mutate(false)}>
               Mark my answer
             </Button>}
-            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? "the booklet's solution" : "the mark scheme"}. This can take a minute.</p>}
+            {mark.isPending && <p className="mt-2 text-sm text-slate-500">Marking against {booklet ? words.solution : "the mark scheme"}. This can take a minute.</p>}
             {!ai.ready && <p className="mt-2 text-xs text-slate-500">AI marking needs an Anthropic API key{LOCAL ? ", which you add in Settings" : " on the server"}. You can still {booklet ? "mark it yourself" : "compare your answer with the mark scheme on the question page"}.</p>}
           </>
         ) : (

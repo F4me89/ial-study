@@ -1,3 +1,4 @@
+import { business as config } from "../subjects/business";
 import type { SubjectDef, UnitDef } from "./types";
 
 // Pearson Edexcel International Advanced Level in Business (YBS11), specification first taught
@@ -985,18 +986,4 @@ export const Business4: UnitDef = {
   ],
 };
 
-export const business: SubjectDef = {
-  id: "business",
-  name: "Business",
-  qualification: "Pearson Edexcel International Advanced Level in Business",
-  qualificationCode: "YBS11",
-  asCode: "XBS11",
-  specification: "International Advanced Level Business (first teaching September 2018)",
-  specificationUrl: "https://qualifications.pearson.com/en/qualifications/edexcel-international-advanced-levels/business-2018.html",
-  structure: [
-    "Four externally examined units. International AS: Units 1 and 2. International A Level: Units 1 to 4.",
-    "Each unit is a 2-hour, 80-mark paper based on sources, sat in January, June and October.",
-    "Assessment objectives: AO1 knowledge, AO2 application, AO3 analysis, AO4 evaluation.",
-  ],
-  units: [Business1, Business2, Business3, Business4],
-};
+export const business: SubjectDef = { ...config, units: [Business1, Business2, Business3, Business4] };

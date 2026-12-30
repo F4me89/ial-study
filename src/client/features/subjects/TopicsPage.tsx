@@ -14,6 +14,7 @@ import { Button, Card, ConfirmButton, Disclosure, ErrorNote, Field, IconButton, 
 import { MadPapers } from "./MadAsMaths";
 import { UnitSettings } from "./UnitSettings";
 import { PracticeDialog } from "../questions/PracticeDialog";
+import { subjectConfig } from "@shared/subjects";
 
 /** The topics of one unit, with a row of units on top. /topics opens the unit last looked at. */
 export function TopicsPage() {
@@ -94,7 +95,7 @@ function UnitTopics({ unitId, onSettings }: { unitId: string; onSettings: () => 
       {summary.optionNotSelected && (
         <Notice tone="warning">
           <button type="button" className="font-medium underline" onClick={onSettings}>
-            Choose the option you study
+            Choose {subjectConfig(unit.subjectId)?.optionsPhrase ?? "the option you study"}
           </button>
           . Until then, every option is listed.
         </Notice>
@@ -276,7 +277,7 @@ function AddTopicDialog({ open, onClose, unitId, topics }: { open: boolean; onCl
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-slate-600 dark:text-slate-400">For example a History key topic copied from your own copy of the specification. Topics you add are marked as yours.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">For example a topic copied from your own copy of the specification. Topics you add are marked as yours.</p>
         <Field label="Title">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
         <Field label="Inside">
           {(id) => (

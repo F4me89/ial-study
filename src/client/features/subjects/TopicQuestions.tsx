@@ -12,13 +12,14 @@ import { PracticeDialog } from "../questions/PracticeDialog";
 import { GenerateDialog } from "../questions/GenerateDialog";
 import { RelayNotice, SaveOffline } from "../papers/offline";
 import { MadBooklets } from "./MadAsMaths";
+import { TopicalSets } from "./TopicalSets";
 import { MistakesTab } from "./TopicPage";
 import { topicalLinks } from "@shared/topicalLinks";
 
 type Sort = "year" | "marks";
 const FIRST = 20;
 
-/** Every question on a topic: Pearson's own first, then the student's, then the ones the AI wrote. */
+/** Every question on a topic: sets of them from another site, Pearson's own, then the student's, then the ones the AI wrote. */
 export function QuestionsTab({ d }: { d: TopicDetail }) {
   const { ready } = useAiReady();
   const [practice, setPractice] = useState(false);
@@ -32,6 +33,8 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
 
   return (
     <div className="space-y-5">
+      <TopicalSets topicId={d.topic.id} />
+
       <Card
         title="Past paper questions"
         actions={n > 1 ? <Segmented value={sort} onChange={setSort} options={[{ value: "year", label: "Newest" }, { value: "marks", label: "Most marks" }]} /> : undefined}
@@ -59,7 +62,7 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
       </Card>
 
       <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
-      <OtherSites unitId={d.unit.id} code={d.topic.code} />
+      <OtherSites unitId={d.unit.id} code={d.topic.code} subtopics={d.children.map((c) => c.code)} />
 
       {Boolean(own.data?.total) && (
         <Card title="Your own questions">
@@ -153,9 +156,9 @@ function Rows({ list, official = false }: { list: QuestionList; official?: boole
   );
 }
 
-/** Tells apart two papers of one sitting: a regional paper, or a History option. */
+/** Tells apart two papers of one sitting: a regional paper, or an option with its own paper. */
 function variantOf(paperCode: string | null, title: string | null): string {
-  const option = /^WHI\d\d\/(\d[A-D])$/.exec(paperCode ?? "")?.[1];
+  const option = /\/(\d[A-Z])$/.exec(paperCode ?? "")?.[1];
   return `${option ? ` · Paper ${option}` : ""}${title?.includes("(regional)") ? " · Regional paper" : ""}`;
 }
 
@@ -182,9 +185,9 @@ function Offline({ topicId }: { topicId: string }) {
   );
 }
 
-/** Topical questions on other free sites. The app links to them and copies nothing. */
-function OtherSites({ unitId, code }: { unitId: string; code: string }) {
-  const links = topicalLinks(unitId, code);
+/** Topical questions on other free sites that the app cannot open itself. It links to them. */
+function OtherSites({ unitId, code, subtopics }: { unitId: string; code: string; subtopics: string[] }) {
+  const links = topicalLinks(unitId, code, subtopics);
   if (!links.length) return null;
   return (
     <p className="text-sm text-slate-500">

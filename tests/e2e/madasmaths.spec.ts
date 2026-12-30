@@ -87,7 +87,7 @@ test("a MadAsMaths booklet opens in the app, hides its answers, and is marked by
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 20_000 });
 });
 
-test("practice papers are links to MadAsMaths", async ({ page }) => {
+test("practice papers are links to MadAsMaths", async ({ page, errors }) => {
   await page.goto("/units/WMA14");
   const link = page.getByRole("link", { name: /C4 papers/ });
   await expect(link).toHaveAttribute("href", /^https:\/\/madasmaths\.com\/archive_iygb_practice_papers_c4/);
@@ -95,6 +95,8 @@ test("practice papers are links to MadAsMaths", async ({ page }) => {
   await page.goto("/units/WBI11");
   await expect(page.getByRole("button", { name: /^About the Unit 1 exam/ })).toBeVisible();
   await expect(page.getByText("MadAsMaths practice papers")).toHaveCount(0);
+  // The server knows which booklets there are, so the page asks it and gets a 404.
+  errors.allow(/status of 404/);
   await page.goto("/booklets/not_a_booklet");
   await expect(page.getByText("The app does not list a booklet at this address.")).toBeVisible();
 });

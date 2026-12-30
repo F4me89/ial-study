@@ -1,3 +1,4 @@
+import { history as config } from "../subjects/history";
 import type { SubjectDef, UnitDef } from "./types";
 import { HISTORY_OPTIONS } from "./history-options";
 
@@ -9,13 +10,6 @@ const SPEC_NOTE = "Checked against the Pearson Edexcel IAL History specification
 
 // The specification says all four units are sat in January and June (October series ended in 2020).
 const HISTORY_SERIES = ["January", "June"];
-
-/** Option pairs the specification does not allow together. */
-export const HISTORY_FORBIDDEN_COMBINATIONS: { a: { unitId: string; option: string }; b: { unitId: string; option: string } }[] = [
-  { a: { unitId: "WHI01", option: "1B" }, b: { unitId: "WHI02", option: "1C" } },
-  { a: { unitId: "WHI01", option: "1C" }, b: { unitId: "WHI03", option: "1C" } },
-  { a: { unitId: "WHI03", option: "1B" }, b: { unitId: "WHI04", option: "1A" } },
-];
 
 const historyTeaching = [
   "Answer the question set: build an argument that reaches a clear, supported judgement.",
@@ -40,6 +34,7 @@ export const HistoryUnit1: UnitDef = {
     paperCode: "WHI01/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Two 25-mark essays from a choice of four. The essays test understanding of the period in depth (AO1) and the evaluation of historical interpretations (AO3).",
     series: HISTORY_SERIES,
@@ -68,6 +63,7 @@ export const HistoryUnit2: UnitDef = {
     paperCode: "WHI02/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory two-part question (10 and 15 marks) on two sources in a source booklet (AO2). Section B: one 25-mark essay from a choice of three (AO1).",
     series: HISTORY_SERIES,
@@ -96,6 +92,7 @@ export const HistoryUnit3: UnitDef = {
     paperCode: "WHI03/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory 25-mark essay analysing and evaluating two sources from a source booklet (AO2). Section B: one 25-mark essay from a choice of two, on the significance of historical explanations across the period (AO1).",
     series: HISTORY_SERIES,
@@ -124,6 +121,7 @@ export const HistoryUnit4: UnitDef = {
     paperCode: "WHI04/01",
     durationMinutes: 120,
     marks: 50,
+    choice: true,
     format:
       "Section A: one compulsory 25-mark question evaluating two contrasting extracts from a source booklet (AO1 and AO3). Section B: one 25-mark essay from a choice of two (AO1).",
     series: HISTORY_SERIES,
@@ -141,20 +139,4 @@ export const HistoryUnit4: UnitDef = {
   options: HISTORY_OPTIONS.WHI04,
 };
 
-export const history: SubjectDef = {
-  id: "history",
-  name: "History",
-  qualification: "Pearson Edexcel International Advanced Level in History",
-  qualificationCode: "YHI01",
-  asCode: "XHI01",
-  specification: "International Advanced Level History (first teaching September 2015)",
-  specificationUrl: "https://qualifications.pearson.com/en/qualifications/edexcel-international-advanced-levels/history-2015.html",
-  structure: [
-    "Four externally assessed units. International AS (XHI01): Units 1 and 2. International A Level (YHI01): Units 1 to 4.",
-    "Each unit offers four options (1A to 1D). One option is studied per unit; choose yours on the Subjects page.",
-    "Forbidden combinations: Unit 1 option 1B with Unit 2 option 1C; Unit 1 option 1C with Unit 3 option 1C; Unit 3 option 1B with Unit 4 option 1A.",
-    "All four units are sat in January and June.",
-    "Assessment objectives: AO1 knowledge, analysis and judgement; AO2 analysis and evaluation of source material; AO3 analysis and evaluation of historical interpretations.",
-  ],
-  units: [HistoryUnit1, HistoryUnit2, HistoryUnit3, HistoryUnit4],
-};
+export const history: SubjectDef = { ...config, units: [HistoryUnit1, HistoryUnit2, HistoryUnit3, HistoryUnit4] };

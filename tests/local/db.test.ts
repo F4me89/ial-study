@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { exportBytes, openLocalDb } from "../../src/local/db";
 import { units, settings } from "../../src/server/db/schema";
+import { ALL_UNITS } from "../../src/shared/curriculum";
 
 describe("in-browser database", () => {
   it("creates the schema, seeds the curriculum and survives a save and reopen", async () => {
     const { db, sqlite } = await openLocalDb(null);
     const all = db.select().from(units).all();
-    expect(all.length).toBe(26);
+    expect(all.length).toBe(ALL_UNITS.length);
     db.update(units).set({ status: "included" }).where(eq(units.id, "WFM02")).run();
     db.insert(settings).values({ key: "x", value: { a: 1 }, updatedAt: new Date() }).run();
     const before = sqlite.totalChanges();

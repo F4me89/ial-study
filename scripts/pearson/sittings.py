@@ -1,7 +1,8 @@
 # Groups Pearson documents into sittings for the app's units. Output: sittings.json
-import json, re, sys, collections, urllib.parse
+import json, os, re, sys, collections, urllib.parse
+sys.path.insert(0, os.path.dirname(__file__))
+from units import UNITS, current
 recs = json.load(open(sys.argv[1]))
-UNITS = set("WBI11 WBI12 WBI13 WBI14 WBI15 WBI16 WBS11 WBS12 WBS13 WBS14 WDM11 WFM01 WFM02 WFM03 WHI01 WHI02 WHI03 WHI04 WMA11 WMA12 WMA13 WMA14 WME01 WME02 WST01 WST02".split())
 MONTHS = {"january": "January", "june": "June", "october": "October", "may": "June", "november": "November"}
 KIND = {"question-paper": "question_paper", "mark-scheme": "mark_scheme", "examiner-report": "examiner_report"}
 BASE = "https://qualifications.pearson.com"
@@ -26,8 +27,7 @@ for r in recs:
         skipped["no series"] += 1
         continue
     month, year = series
-    first = 2016 if unit.startswith("WHI") else 2019
-    if year < first:
+    if not current(unit, year, month):
         skipped["old spec"] += 1
         continue
     option = None
@@ -53,9 +53,11 @@ for r in recs:
     locked = "/content/dam/secure/" in r["url"]
     doc = {"title": r["title"].strip(), "file": fn, "url": BASE + urllib.parse.quote(r["url"]), "locked": locked, "size": r.get("size"), "notes": r.get("description", "")}
     prev = s["docs"].get(kind)
-    # Prefer a public copy, then an "updated" one.
+    # Prefer a public copy of the paper that was sat (not a listening transcript, a pre-release or an unused
+    # version), then an "updated" one, then the final mark scheme (rms) over the first one (msc).
     def rank(d):
-        return (0 if not d["locked"] else 1, 0 if "updated" in d["file"].lower() or "updated" in d["title"].lower() else 1, "mock" in d["title"].lower())
+        name = (d["file"] + " " + d["title"]).lower()
+        return (d["locked"], bool(re.search(r"transcript|pre-?release|unused|mock", name)), "updated" not in name, "_msc_" in name)
     if prev is None or rank(doc) < rank(prev):
         if prev is not None:
             s.setdefault("alternatives", []).append(prev)

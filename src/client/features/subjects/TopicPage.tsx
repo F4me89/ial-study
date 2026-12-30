@@ -103,7 +103,7 @@ export function TopicPage() {
 
 /** What to know, with the lesson, notes and old chats folded away underneath. */
 function SheetTab({ d, onPractise }: { d: TopicDetail; onPractise: () => void }) {
-  const sheets = useSheets(d.unit.id, d.topic.code);
+  const sheets = useSheets(d.unit.id, d.topic.code, d.children.map((c) => c.code));
   if (!sheets) return <PageLoading />;
   return (
     <div className="space-y-4">
@@ -194,7 +194,7 @@ function Lesson({ d }: { d: TopicDetail }) {
   }, [d.lesson, d.topic.id, d.unit.id, enc, qc, sessionId]);
 
   if (d.topic.kind === "option") {
-    return <p className="text-sm text-slate-600">This is a History option. Open one of its key topics for lessons.</p>;
+    return <p className="text-sm text-slate-600">This is an option. Open one of its topics for lessons.</p>;
   }
 
   if (!d.lesson) {

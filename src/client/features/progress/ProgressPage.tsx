@@ -14,6 +14,7 @@ import { MasteryBar } from "../../components/MasteryBar";
 import { Button, Card, ErrorNote, PageHeader, PageLoading, Select, Stat } from "../../components/ui";
 import { ProgressTabs } from "./ProgressTabs";
 import { PracticeDialog, type PracticePreset } from "../questions/PracticeDialog";
+import { subjectConfig, type SubjectConfig } from "@shared/subjects";
 
 export function ProgressPage() {
   const navigate = useNavigate();
@@ -120,7 +121,7 @@ export function ProgressPage() {
                     </div>
                     {u.optionNotSelected ? (
                       <p className="text-sm text-amber-700 dark:text-amber-400">
-                        Choose your option for this unit under <Link to={`/units/${u.unitId}`} className="underline">Topics</Link> to track its topics.
+                        Choose {subjectConfig(subjectId)?.optionsPhrase ?? "the option you study"} for this unit under <Link to={`/units/${u.unitId}`} className="underline">Topics</Link> to track its topics.
                       </p>
                     ) : (
                       <>
@@ -174,7 +175,7 @@ export function ProgressPage() {
 
           <MistakesSection unitFilter={unitFilter} repeated={repeated} />
 
-          {(!unitFilter || p.units.find((u) => u.unitId === unitFilter)?.subjectId === "history") && <EssayTrend data={p.essayTrend} />}
+          {subjectConfig(subjectId)?.essayMarks && <EssayTrend data={p.essayTrend} subject={subjectConfig(subjectId)!} />}
         </div>
 
         <div className="space-y-5">
@@ -345,14 +346,14 @@ function MistakesSection({ unitFilter, repeated }: { unitFilter: string; repeate
   );
 }
 
-function EssayTrend({ data }: { data: Profile["essayTrend"] }) {
+function EssayTrend({ data, subject }: { data: Profile["essayTrend"]; subject: SubjectConfig }) {
   return (
-    <Card title="History essays">
+    <Card title={`${subject.name} essays`}>
       {data.length === 0 ? (
-        <p className="text-sm text-slate-500">No marked History essays yet (questions worth 20 marks or more).</p>
+        <p className="text-sm text-slate-500">No marked {subject.name} essays yet (questions worth {subject.essayMarks} marks or more).</p>
       ) : (
         <>
-          <div className="flex h-32 items-end gap-1.5" role="img" aria-label="Scores of recent History essays, oldest first">
+          <div className="flex h-32 items-end gap-1.5" role="img" aria-label={`Scores of recent ${subject.name} essays, oldest first`}>
             {data.map((e) => (
               <Link key={e.attemptId} to={`/attempts/${e.attemptId}`} className="group flex h-full flex-1 flex-col justify-end" title={`${e.questionTitle}: ${e.marksAwarded}/${e.marksAvailable}`}>
                 <span className="w-full rounded-t-md bg-amber-500 group-hover:bg-amber-600" style={{ height: `${Math.max(4, (e.score ?? 0) * 100)}%` }} />

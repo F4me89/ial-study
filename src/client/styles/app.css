@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Each subject's colours are in its config, outside the client folder that Tailwind reads by itself. */
+@source "../../shared/subjects";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

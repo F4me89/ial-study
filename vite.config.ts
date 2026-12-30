@@ -81,8 +81,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         // The iPad-only build also needs the SQLite engine (wasm) and the PDF export font offline.
         globPatterns: local ? ["**/*.{js,css,html,svg,png,woff2,mjs,wasm,ttf}"] : ["**/*.{js,css,html,svg,png,woff2,mjs}"],
-        // The server build never loads the in-page server or the catalogue it seeds, so it does not cache them.
-        globIgnores: local ? ["pdfjs/**"] : ["**/boot-*.js", "**/catalogue-*.js"],
+        // The server build never loads the in-page server, the catalogue it seeds or its index of topical sets, so it does not cache them.
+        globIgnores: local ? ["pdfjs/**"] : ["**/boot-*.js", "**/catalogue-*.js", "**/topical-*.js"],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         runtimeCaching: [
           {

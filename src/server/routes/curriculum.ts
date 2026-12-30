@@ -1,55 +1,21 @@
 import type { FastifyInstance } from "fastify";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../app";
 import { body, idParam, notFound, params, query, badRequest, HttpError } from "../lib/http";
 import { flashcards, notes, questions, subjects, topicContent, topicProgress, topics, units, mistakes, tutorConversations } from "../db/schema";
-import { getUnit, HISTORY_FORBIDDEN_COMBINATIONS, SUBJECTS } from "@shared/curriculum";
+import { getUnit, optionGroups, optionProblem, SUBJECTS } from "@shared/curriculum";
 import { newId } from "../lib/ids";
 import { unitSummary, recomputeUnit } from "../services/progress";
 import { TopicTree } from "../services/topicTree";
 import { logEvent } from "../services/events";
 import { createCards, formulaCardsForTopics } from "../services/flashcards";
-import { listQuestions } from "../services/questions";
+import { listQuestions, notInBooklet } from "../services/questions";
 import { cachedLesson, generateLesson, addLessonFlashcards } from "../ai/features";
 
-/** Checks the unit choices against the qualification rules and returns plain warnings. */
-function structureWarnings(rows: { id: string; subjectId: string; shortCode: string; kind: string; status: string; selectedOption: string | null }[]) {
-  const warnings: string[] = [];
-  const inc = (subjectId: string) => rows.filter((u) => u.subjectId === subjectId && u.status !== "excluded");
-  const maths = inc("mathematics");
-  const pure = maths.filter((u) => u.kind === "pure").length;
-  const applied = maths.filter((u) => u.kind !== "pure").map((u) => u.shortCode).sort().join("+");
-  if (maths.length) {
-    if (pure !== 4) warnings.push(`Mathematics: the IAL needs P1, P2, P3 and P4 (${pure} selected).`);
-    const allowed = ["M1+S1", "D1+M1", "M1+M2", "D1+S1", "S1+S2"];
-    if (!allowed.includes(applied)) warnings.push(`Mathematics: applied units ${applied || "none"} are not one of the permitted pairs (M1+S1, M1+D1, M1+M2, S1+D1, S1+S2).`);
-  }
-  const fm = inc("further-mathematics");
-  if (fm.length) {
-    const codes = new Set(fm.map((u) => u.shortCode));
-    if (!codes.has("FP1")) warnings.push("Further Mathematics: FP1 is compulsory.");
-    if (!codes.has("FP2") && !codes.has("FP3")) warnings.push("Further Mathematics: FP2 or FP3 is required.");
-    const unsure = fm.filter((u) => u.kind === "pure" && u.status === "optional").map((u) => u.shortCode);
-    if (unsure.length) {
-      warnings.push(
-        `Further Mathematics: confirm whether you are taking ${unsure.join(" and ")}. The qualification is FP1, FP2 or FP3, and four more units, six in total. Units used for Mathematics cannot count again. Set each unit to Taking or Not taking.`,
-      );
-    }
-    if (fm.length !== 6) {
-      const note = fm.length === 5 ? " If your sixth unit is M3 or S3, which this app does not cover, you can ignore this." : "";
-      warnings.push(`Further Mathematics: the IAL is six units (${fm.length} selected).${note}`);
-    }
-  }
-  const chosen = new Map(rows.filter((u) => u.subjectId === "history" && u.status !== "excluded" && u.selectedOption).map((u) => [u.id, u]));
-  for (const { a, b } of HISTORY_FORBIDDEN_COMBINATIONS) {
-    const ua = chosen.get(a.unitId);
-    const ub = chosen.get(b.unitId);
-    if (ua?.selectedOption === a.option && ub?.selectedOption === b.option) {
-      warnings.push(`History: ${ua.shortCode} option ${a.option} and ${ub.shortCode} option ${b.option} cannot be taken together. The specification forbids this combination.`);
-    }
-  }
-  return warnings;
+/** Checks the unit choices against the qualification rules and returns plain warnings, each starting with its subject. */
+function structureWarnings(rows: (typeof units.$inferSelect)[]) {
+  return SUBJECTS.flatMap((s) => (s.checkUnits?.(rows.filter((u) => u.subjectId === s.id && u.status !== "excluded")) ?? []).map((w) => `${s.name}: ${w}`));
 }
 
 export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppContext) {
@@ -73,7 +39,8 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
                 statusNote: d?.statusNote ?? null,
                 verificationNote: d?.verificationNote ?? null,
                 assessment: d?.assessment,
-                options: d?.options?.map((o) => ({ code: o.code, title: o.title, verification: o.verification })) ?? [],
+                options: d?.options?.map((o) => ({ code: o.code, title: o.title, group: o.group ?? "", heading: o.heading ?? null, verification: o.verification })) ?? [],
+                optionGroups: d ? optionGroups(d) : [],
                 progress: unitSummary(db, u.id),
               };
             }),
@@ -94,7 +61,7 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
     const filed = db
       .select({ topicId: questions.topicId, extra: questions.extraTopicIds })
       .from(questions)
-      .where(and(eq(questions.unitId, id), eq(questions.archived, false), ne(questions.source, "madasmaths")))
+      .where(and(eq(questions.unitId, id), eq(questions.archived, false), notInBooklet))
       .all()
       .map((q) => [q.topicId, ...q.extra]);
     const questionsOn = (scope: Set<string>) => filed.filter((ids) => ids.some((t) => t && scope.has(t))).length;
@@ -139,13 +106,14 @@ export function registerCurriculumRoutes(app: FastifyInstance, { db, ai }: AppCo
       req,
       z.object({
         status: z.enum(["included", "optional", "excluded"]).optional(),
-        selectedOption: z.string().max(8).nullable().optional(),
+        selectedOption: z.string().max(40).nullable().optional(),
         examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       }),
     );
     if (patch.selectedOption) {
       const def = getUnit(id);
-      if (!def?.options?.some((o) => o.code === patch.selectedOption)) throw badRequest(`${unit.shortCode} has no option ${patch.selectedOption}.`);
+      const problem = def ? optionProblem(def, patch.selectedOption) : `${unit.shortCode} has no options.`;
+      if (problem) throw badRequest(problem);
     }
     db.update(units).set(patch).where(eq(units.id, id)).run();
     if (patch.selectedOption !== undefined) recomputeUnit(db, id);

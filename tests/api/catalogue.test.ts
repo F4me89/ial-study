@@ -11,6 +11,8 @@ import catalogueJson from "../../src/shared/pearson/catalogue.json";
 
 const CAT = catalogueJson as unknown as Catalogue;
 const maths = CAT.sittings.find((s) => s.unit === "WMA11" && s.ms && s.er && s.questions.some((q) => q.er && q.ms))!;
+const literature = CAT.sittings.filter((s) => ["WET03", "WET04"].includes(s.unit) && s.year === 2024 && s.series === "June");
+const german = CAT.sittings.find((s) => s.unit === "WGN04" && s.year === 2024 && s.series === "June")!;
 const d1 = CAT.sittings.find((s) => s.unit === "WDM11" && s.questions.some((q) => q.as))!;
 
 let t: TestApp;
@@ -24,8 +26,8 @@ async function blankPdf(pages: number) {
 
 beforeAll(async () => {
   t = await makeTestApp();
-  seedPearsonCatalogue(t.db, { version: "test", base: CAT.base, sittings: [maths, d1], locked: [{ unit: "WMA11", series: "June", year: 2026 }] });
-  const pagesByUrl = new Map([maths, d1].flatMap((s) => [s.qp, s.ms, s.er].filter((d) => d !== undefined).map((d) => [CAT.base + d.path, d.pages])));
+  seedPearsonCatalogue(t.db, { version: "test", base: CAT.base, sittings: [maths, d1, german, ...literature], locked: [{ unit: "WMA11", series: "June", year: 2026 }] });
+  const pagesByUrl = new Map([maths, d1, german, ...literature].flatMap((s) => [s.qp, s.ms, s.er].filter((d) => d !== undefined).map((d) => [CAT.base + d.path, d.pages])));
   (t.ctx.storage as FileStorage).fetcher = async (url) => {
     fetched.push(url);
     const pages = pagesByUrl.get(url);
@@ -160,5 +162,70 @@ describe("Pearson catalogue", () => {
     const full = await t.req<any>("POST", "/api/documents", { kind: "paper", resourceId: paper.id, mode: "practice" });
     const onBook = (full.body.pages as any[]).find((p) => p.pdfPage === q.as);
     expect(onBook.questionId).toBe(row.id);
+  });
+
+  it("adds the poem from the source booklet to a Literature question, with a page to write on", async () => {
+    const sitting = literature.find((s) => s.unit === "WET04")!;
+    const q = sitting.questions.find((x) => x.as && x.ae! > x.as)!;
+    const list = await t.req<any>("GET", "/api/questions?unitId=WET04&limit=200");
+    const row = list.body.questions.find((x: any) => x.questionNumber === q.n);
+    expect((await t.req<any>("GET", `/api/questions/${row.id}`)).body.sourcePages).toEqual({ name: "source booklet", start: q.as, end: q.ae });
+    const doc = await t.req<any>("POST", "/api/documents", { kind: "questions", questionIds: [row.id], mode: "practice" });
+    const pages = doc.body.pages as any[];
+    expect(pages.map((p) => p.pdfPage ?? p.kind)).toEqual([q.ps, ...Array.from({ length: q.ae! - q.as! + 1 }, (_, i) => q.as! + i), "lined"]);
+    expect(pages[1].label).toBe(`Q${q.n} source booklet p.${q.as}`);
+  });
+
+  it("leaves the listening section out of a German paper", async () => {
+    const first = Math.min(...german.questions.map((q) => q.ps));
+    expect(first).toBeGreaterThan(5);
+    const paper = await paperOf("WGN04");
+    const doc = (await t.req<any>("POST", "/api/documents", { kind: "paper", resourceId: paper.id, mode: "timed", durationMinutes: 105 })).body;
+    expect(doc.pages[0]).toMatchObject({ label: `Page ${first}`, pdfPage: first });
+    expect(doc.pages).toHaveLength(german.qp.pages - first + 1);
+    // The questions about the reading texts keep their pages, although question 8 needs the texts too.
+    const on = (page: number) => doc.pages.find((p: any) => p.pdfPage === page).questionId;
+    const id = (n: string) => doc.questions.find((x: any) => x.questionNumber === n).id;
+    for (const q of german.questions.slice(0, 4)) expect(on(q.ps), q.n).toBe(id(q.n));
+  });
+
+  it("shows the reading texts with question 8 of German Unit 4", async () => {
+    const q = german.questions.find((x) => x.n === "8")!;
+    const list = await t.req<any>("GET", "/api/questions?unitId=WGN04&limit=200");
+    const row = list.body.questions.find((x: any) => x.questionNumber === "8");
+    expect((await t.req<any>("GET", `/api/questions/${row.id}`)).body.sourcePages).toEqual({ name: "reading texts", start: q.as, end: q.ae });
+    const doc = await t.req<any>("POST", "/api/documents", { kind: "questions", questionIds: [row.id], mode: "practice" });
+    expect(doc.body.pages.map((p: any) => p.label)).toContain(`Q8 reading texts p.${q.as}`);
+
+    // One topic, text or film: the reading questions stay, and only its two essays show.
+    expect(list.body.questions).toHaveLength(28);
+    await t.req("PATCH", "/api/units/WGN04", { selectedOption: "BA" });
+    const shown = (await t.req<any>("GET", "/api/questions?unitId=WGN04&limit=200")).body.questions.map((x: any) => x.questionNumber).sort();
+    expect(shown).toEqual(["17(a)", "17(b)", "5", "6", "7", "8"]);
+    expect(await t.req<any>("PATCH", "/api/units/WGN04", { selectedOption: "BA,AL" })).toMatchObject({ status: 400 });
+    await t.req("PATCH", "/api/units/WGN04", { selectedOption: null });
+  });
+
+  it("shows only questions on the set texts the student chose", async () => {
+    const shown = async (unit: string) => (await t.req<any>("GET", `/api/questions?unitId=${unit}&limit=200`)).body.questions.map((x: any) => Number(x.questionNumber)).sort((a: number, b: number) => a - b);
+    // Nothing is chosen for the student. Until they choose, every question shows.
+    const units = (await t.req<any>("GET", "/api/curriculum")).body.subjects.find((s: any) => s.id === "english-literature").units;
+    expect(units.map((u: any) => u.selectedOption)).toEqual([null, null, null, null]);
+    expect(await shown("WET03")).toHaveLength(9);
+
+    await t.req("PATCH", "/api/units/WET03", { selectedOption: "GE,MK" });
+    expect(await shown("WET03")).toEqual([1, 2, 3]);
+    await t.req("PATCH", "/api/units/WET03", { selectedOption: "NL,HT" });
+    expect(await shown("WET03")).toEqual([1, 6, 7]);
+    const warnings = async () => (await t.req<any>("GET", "/api/curriculum")).body.warnings.filter((w: string) => w.startsWith("English Literature"));
+    expect(await warnings()).toEqual([]);
+    await t.req("PATCH", "/api/units/WET03", { selectedOption: "NL,WH" });
+    expect(await warnings()).toEqual(["English Literature: Unit 3: the two prose texts must come from the same theme."]);
+    expect(await t.req<any>("PATCH", "/api/units/WET03", { selectedOption: "NL,HT,FR" })).toMatchObject({ status: 400 });
+    await t.req("PATCH", "/api/units/WET03", { selectedOption: null });
+
+    await t.req("PATCH", "/api/units/WET04", { selectedOption: "KL,RO" });
+    expect(await shown("WET04")).toEqual([7, 8, 11, 12]);
+    await t.req("PATCH", "/api/units/WET04", { selectedOption: null });
   });
 });

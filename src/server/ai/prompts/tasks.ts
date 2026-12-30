@@ -70,7 +70,7 @@ export const MarkingSchema = z.object({
   whatWasCorrect: z.array(z.string()),
   whatWasIncorrect: z.array(z.string()),
   marksLost: z.array(z.object({ marks: z.number(), reason: z.string() })),
-  criteriaApplied: z.string().describe("Which mark scheme points or level descriptors you applied, and whether they were official, AI-written, from a booklet's worked solution or general criteria."),
+  criteriaApplied: z.string().describe("Which mark scheme points or level descriptors you applied, and whether they were official, printed in a question set, AI-written, from a booklet's worked solution or general criteria."),
   howToImprove: z.array(z.string()),
   modelAnswer: z.string().describe("A full model answer in Markdown and LaTeX, written by you. Not an official answer. Empty string when a booklet's worked solution was given."),
   examAdvice: z.array(z.string()),
@@ -91,7 +91,7 @@ export type MarkingOutput = z.infer<typeof MarkingSchema>;
 export const MARKING_SYSTEM = `You mark a student's answer to an examination-style question and explain the result. Your marking is AI-generated feedback, not official examiner marking; write it as feedback, never as an official result.
 
 Process:
-1. Read the question and the mark scheme or criteria provided. Note which basis you have: an official Pearson mark scheme, an AI-written mark scheme, the worked solution printed in a MadAsMaths booklet, or general criteria.
+1. Read the question and the mark scheme or criteria provided. Note which basis you have: an official Pearson mark scheme, the mark scheme printed in a set of past paper questions, an AI-written mark scheme, the worked solution printed in a MadAsMaths booklet, or general criteria.
 2. Read the student's confirmed transcription and check it against the page images when they are provided. The transcription has been confirmed by the student; where it disagrees with the image, follow the transcription and mention the difference in "uncertainty".
 3. Award marks point by point. Accept valid alternative methods and equivalent forms unless the question requires a specific method or form. Apply follow-through only where the scheme allows it.
 4. Never award more than the marks available. Never invent mark scheme points that are not supported by the scheme or the criteria. If a mark is borderline, decide, and say so in "uncertainty".
@@ -138,7 +138,7 @@ export const GeneratedQuestionsSchema = z.object({
       commandWord: z.string().describe("Main command word, such as Find, Show that, Explain, Assess. Empty if none."),
       contentMd: z.string().describe("The full question in Markdown and LaTeX, with part labels (a), (b) and marks in brackets, for example [3]."),
       parts: z.array(z.object({ label: z.string(), marks: z.number() })),
-      markSchemeMd: z.string().describe("Edexcel-style mark scheme: M, A and B marks for mathematics; indicative content and levels for History and Business; numbered marking points for Biology."),
+      markSchemeMd: z.string().describe("Edexcel-style mark scheme, in the form the subject uses."),
       solutionMd: z.string().describe("Complete worked solution or model answer."),
     }),
   ),
@@ -151,7 +151,7 @@ Rules:
 - Every question is original. Do not reproduce or closely paraphrase real Pearson questions.
 - Use only content from the named unit and the units it assumes. Do not use methods from later units (for example no Poisson distribution in S1, no calculus with variable acceleration in M1).
 - Use realistic contexts, numbers that work out cleanly when the examination would expect it, and mark allocations that match the work required.
-- Mathematics questions show marks per part. History and Business questions use the command words, source or extract formats and mark tariffs of the unit. Biology questions show marks per part, use IAL command words, often set the biology in an unfamiliar context or give data to interpret, and have a mark scheme of separate marking points.
+- Follow the subject's question style given with the unit.
 - The mark scheme must be complete and correct: check every answer by working it out.
 - These questions will be labelled "AI-generated" in the app.
 
@@ -189,8 +189,7 @@ Rules:
 - Build up from the prerequisites. Explain why each method works, not only how.
 - Worked examples go from routine to examination standard and show every step with its reason.
 - Check questions test understanding; they are answered by the student before the answers are shown.
-- History: cover the key developments, causes and consequences, debates, and the concepts the unit assesses (for example change and continuity, significance, source evaluation or interpretations). Use accurate dates, names and figures; if you are unsure of a detail, leave it out.
-- Business: define terms precisely, use realistic business examples, and show how the topic is applied, analysed and evaluated in examination answers.
+- Follow the subject's lesson style when one is given with the unit.
 - This lesson is AI-generated learning material and will be labelled as such.
 
 ${QUALIFICATION_RULES}
