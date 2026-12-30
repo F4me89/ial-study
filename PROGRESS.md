@@ -1,5 +1,11 @@
 # Progress
 
+## Cheaper tutor
+
+- **Long chats are shortened.** Every message sends the chat so far, so a long chat costs more with each message. The tutor now writes itself a summary and goes on with that and the last two exchanges. This happens at about 60,000 tokens, or at 20,000 when the last reply is about an hour old or the model has changed. You still see the whole chat. The reply after that takes a few seconds longer.
+- **The tutor can have its own model** in Settings, under "Tutor model". Claude Haiku 5.5 is in the list. Reading the chat from the cache costs a tenth of Sonnet's price, and everything else a twentieth.
+- Not checked: how well the real tutor remembers a chat after the summary, and how well Haiku explains. The AI was a stand-in in the tests.
+
 ## Six more subjects
 
 Built on the branch `add-subjects`. [NOTES.md](NOTES.md) lists what is missing.

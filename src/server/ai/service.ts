@@ -28,11 +28,14 @@ export interface AiStatus {
   model: string;
   /** The model chosen for marking, or null when marking uses the main model. */
   markingModel: string | null;
+  /** The model chosen for the tutor, or null when the tutor uses the main model. */
+  tutorModel: string | null;
   /** The stronger model behind the "Re-mark" button. */
   strongModel: string;
   refusalFallback: "off" | "default";
   check: ModelCheck | null;
   markingCheck: ModelCheck | null;
+  tutorCheck: ModelCheck | null;
   message: string;
 }
 
@@ -137,7 +140,8 @@ export interface StructuredResult<T> {
 }
 
 const MODEL_CHECK_KEY = "ai.modelCheck";
-const MARKING_CHECK_KEY = "ai.markingModelCheck";
+/** The kinds of request that can have a model of their own, and where the last check of it is kept. */
+const OWN_MODEL_CHECKS = { marking: "ai.markingModelCheck", tutor: "ai.tutorModelCheck" } as const;
 
 export class AiService {
   private current: ClaudeClient | null;
@@ -171,10 +175,18 @@ export class AiService {
     return this.config.model;
   }
 
-  /** The model for one kind of request. Marking can have its own if the student chose one, and "Re-mark" uses the stronger model. */
+  /** The model for one kind of request. Marking and the tutor can have their own if the student chose one, and "Re-mark" uses the stronger model. */
   modelFor(feature: Feature): string {
     if (feature === "remark") return this.config.strongModel;
-    return (feature === "marking" && this.config.markingModel) || this.config.model;
+    return (feature === "marking" && this.config.markingModel) || (feature === "tutor" && this.config.tutorModel) || this.config.model;
+  }
+
+  /** The model that marking or the tutor has to itself, and the last check of it. null: it uses the main model. */
+  private ownModel(feature: keyof typeof OWN_MODEL_CHECKS): { model: string | null; check: ModelCheck | null } {
+    const model = this.modelFor(feature);
+    if (model === this.model) return { model: null, check: null };
+    const check = getSetting<ModelCheck | null>(this.db, OWN_MODEL_CHECKS[feature], null);
+    return { model, check: check?.model === model ? check : null };
   }
 
   get configured() {
@@ -188,26 +200,36 @@ export class AiService {
   status(): AiStatus {
     const check = getSetting<ModelCheck | null>(this.db, MODEL_CHECK_KEY, null);
     const relevant = check && check.model === this.model ? check : null;
-    const markingModel = this.modelFor("marking") === this.model ? null : this.modelFor("marking");
-    const lastMarking = markingModel ? getSetting<ModelCheck | null>(this.db, MARKING_CHECK_KEY, null) : null;
-    const markingCheck = lastMarking && lastMarking.model === markingModel ? lastMarking : null;
+    const marking = this.ownModel("marking");
+    const tutor = this.ownModel("tutor");
     let message: string;
     if (!this.configured) message = `No API key is configured. ${this.config.apiKeyHelp} AI features are switched off until then.`;
     else if (!relevant) message = `Model ${this.model} has not been checked yet.`;
     else if (relevant.ok) message = `Model ${this.model} is available${relevant.displayName ? ` (${relevant.displayName})` : ""}.`;
     else message = `Model ${this.model} could not be used: ${relevant.error}`;
-    return { configured: this.configured, model: this.model, markingModel, strongModel: this.config.strongModel, refusalFallback: this.config.refusalFallback, check: relevant, markingCheck, message };
+    return {
+      configured: this.configured,
+      model: this.model,
+      markingModel: marking.model,
+      tutorModel: tutor.model,
+      strongModel: this.config.strongModel,
+      refusalFallback: this.config.refusalFallback,
+      check: relevant,
+      markingCheck: marking.check,
+      tutorCheck: tutor.check,
+      message,
+    };
   }
 
   /** Checks the configured model IDs against the Models API. Does not try any other model. */
   async verifyModel(): Promise<ModelCheck> {
-    const marking = this.modelFor("marking");
-    const [main, forMarking] = await Promise.all([this.checkModel(this.model), marking === this.model ? null : this.checkModel(marking)]);
+    const own = (Object.keys(OWN_MODEL_CHECKS) as (keyof typeof OWN_MODEL_CHECKS)[]).filter((f) => this.ownModel(f).model);
+    const [main, ...others] = await Promise.all([this.model, ...own.map((f) => this.modelFor(f))].map((m) => this.checkModel(m)));
     if (this.client) {
       setSetting(this.db, MODEL_CHECK_KEY, main);
-      if (forMarking) setSetting(this.db, MARKING_CHECK_KEY, forMarking);
+      own.forEach((f, i) => setSetting(this.db, OWN_MODEL_CHECKS[f], others[i]));
     }
-    return main;
+    return main!;
   }
 
   private async checkModel(model: string): Promise<ModelCheck> {

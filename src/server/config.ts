@@ -29,6 +29,8 @@ export interface AppConfig {
   model: string;
   /** The model that marks answers. null: the same model as everything else. */
   markingModel: string | null;
+  /** The model that answers in the tutor chat. null: the same model as everything else. */
+  tutorModel: string | null;
   /** The stronger model behind the "Re-mark" button. */
   strongModel: string;
   /** "off": a declined request stays declined. "default": opt in to Anthropic's server-side fallback. */
@@ -59,6 +61,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
     model: process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
     markingModel: process.env.CLAUDE_MARKING_MODEL?.trim() || null,
+    tutorModel: process.env.CLAUDE_TUTOR_MODEL?.trim() || null,
     strongModel: process.env.CLAUDE_STRONG_MODEL?.trim() || DEFAULT_STRONG_MODEL,
     refusalFallback: process.env.AI_REFUSAL_FALLBACK === "default" ? "default" : "off",
     efforts: {

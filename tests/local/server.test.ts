@@ -152,6 +152,12 @@ describe("iPad-only server", () => {
     expect(JSON.parse(kv.getItem("ial.local.ai")!).markingModel).toBe("claude-opus-5-6");
     status = await (await call(server, "PATCH", "/api/local/ai", { markingModel: null })).json();
     expect(status.markingModel).toBeNull();
+    status = await (await call(server, "PATCH", "/api/local/ai", { tutorModel: "claude-haiku-5-5" })).json();
+    expect(status).toMatchObject({ model: "claude-sonnet-5-5", tutorModel: "claude-haiku-5-5", markingModel: null });
+    expect([server.ctx.ai.modelFor("tutor"), server.ctx.ai.modelFor("marking")]).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(JSON.parse(kv.getItem("ial.local.ai")!).tutorModel).toBe("claude-haiku-5-5");
+    status = await (await call(server, "PATCH", "/api/local/ai", { tutorModel: null })).json();
+    expect(status.tutorModel).toBeNull();
     status = await (await call(server, "PATCH", "/api/local/ai", { apiKey: null })).json();
     expect(status.configured).toBe(false);
     server.close();

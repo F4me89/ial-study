@@ -17,6 +17,7 @@ import { recomputeUnit } from "../services/progress";
 // The tutor conversation. History is append-only: the system prompt is stored with the
 // conversation, assistant turns are replayed exactly as returned (thinking blocks included),
 // and per-turn context goes in a mid-conversation system message after the student's message.
+// A long chat starts afresh with a summary: the stored messages stay, and only what is sent changes.
 
 export interface ScreenContext {
   screen: string;
@@ -195,7 +196,18 @@ type StoredBlock = { type: string; text?: string; fileId?: string; about?: "ques
 type Turn = { user: MessageRow; context?: MessageRow; assistant?: MessageRow; content: StoredBlock[] };
 type Picture = "question" | "working";
 
-/** Groups rows into turns. Failed or declined turns are left out entirely, except the last one, which is being sent. */
+/** What the first message after a chat was shortened starts with. */
+const RECAP = "<earlier_chat>";
+
+const recapIn = (r: MessageRow): string | null => {
+  const first = (r.content as StoredBlock[] | null)?.[0]?.text;
+  return first?.startsWith(RECAP) ? first : null;
+};
+
+/**
+ * Groups rows into turns. Failed or declined turns are left out entirely, except the last one, which is
+ * being sent. Turns from before the chat was last shortened are left out too: the summary stands for them.
+ */
 function turnsOf(rows: MessageRow[]): Turn[] {
   const all: Turn[] = [];
   for (const r of rows) {
@@ -203,7 +215,8 @@ function turnsOf(rows: MessageRow[]): Turn[] {
     else if (r.role === "context" && all.length) all[all.length - 1].context ??= r;
     else if (r.role === "assistant" && all.length) all[all.length - 1].assistant ??= r;
   }
-  return all.filter((t, i) => i === all.length - 1 || (t.assistant && !t.assistant.error && !t.user.error));
+  const good = all.filter((t, i) => i === all.length - 1 || (t.assistant && !t.assistant.error && !t.user.error));
+  return good.slice(Math.max(0, good.findLastIndex((t) => recapIn(t.user))));
 }
 
 /** What a stored block shows: the printed question, the student's working, or neither (plain text). */
@@ -323,6 +336,84 @@ export async function hydrateImages(messages: ApiMessage[], storage: FileStorage
   });
 }
 
+/**
+ * A chat is shortened when the last request had this many tokens. While it is cached, a message reads
+ * it at a small part of the price. Once the hour is over or the model has changed, all of it would be
+ * paid for and cached again, so a much shorter chat is worth shortening then. The first limit is also
+ * well below the 100,000 tokens where Haiku gets five times as expensive.
+ */
+const SHORTEN_AT = { cached: 60_000, uncached: 20_000 };
+const CACHED_FOR_MS = 55 * 60_000;
+/** The last exchanges go along word for word, next to the summary. */
+const KEEP_EXCHANGES = 2;
+/** Older text than this is not read for the summary, so that the request stays small. */
+const MAX_TRANSCRIPT = 200_000;
+
+const RECAP_REQUEST = `This message is from the app, not from the student. The chat has become long. From now on you will see a summary instead of it. Write that summary now, as notes to yourself, in at most 250 words:
+- what the student is working on (name the topic and the questions)
+- what the student has shown they understand
+- each mistake they made, and whether they have corrected it
+- the hints or solutions you already gave
+- values, results and definitions that are still needed
+- anything that is still open, such as a question you asked
+Use only what is in the chat. Do not add facts or judgements. Write the notes and nothing else.`;
+
+/**
+ * Shortens a chat that has become long, and returns what the next message starts with: a summary by the
+ * tutor's own model and the last exchanges. Returns null when the chat is short, or when the summary
+ * could not be written. The chat then goes on in full.
+ */
+async function recapFor(ai: AiService, storage: FileStorage, systemPrompt: string, rows: MessageRow[], about: { questionId?: string | null; attemptId?: string | null }, signal?: AbortSignal): Promise<string | null> {
+  const ask = { role: "user", text: RECAP_REQUEST, content: [{ type: "text", text: RECAP_REQUEST }] } as unknown as MessageRow;
+  const turns = turnsOf([...rows, ask]).slice(0, -1);
+  const last = turns.at(-1)?.assistant;
+  if (!last) return null;
+  // The message this was written for failed. The summary is still right.
+  const unused = rows.findLast((r) => r.role === "user" && r.createdAt > last.createdAt && recapIn(r));
+  if (unused) return recapIn(unused);
+
+  const u = (last.usage ?? {}) as NonNullable<ApiResponse["usage"]>;
+  const size = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+  const model = ai.modelFor("tutor");
+  const cached = last.model === model && Date.now() - last.createdAt.getTime() < CACHED_FOR_MS;
+  if (size < (cached ? SHORTEN_AT.cached : SHORTEN_AT.uncached)) return null;
+
+  const said = (list: Turn[]) => list.map((t) => `Student: ${t.user.text}\n\nTutor: ${t.assistant!.text}`).join("\n\n");
+  try {
+    const res = await ai.streamText({
+      feature: "tutor",
+      about,
+      maxTokens: 4000,
+      signal,
+      onText: () => undefined,
+      ...(cached
+        ? {
+            // The same request as before with one more message, so that the chat is read from the cache.
+            effortKey: "tutor" as const,
+            system: [{ type: "text" as const, text: systemPrompt, cache_control: TUTOR_CACHE }],
+            messages: await hydrateImages(buildHistory([...rows, ask], { systemRole: !noSystemRole.has(model), stripThinking: false }), storage),
+            cache: TUTOR_CACHE,
+          }
+        : {
+            // Only the words. The pictures and printed pages would cost more than the summary saves.
+            effortKey: "light" as const,
+            system: "You are a tutor. You will get a chat between you and a student.",
+            messages: [{ role: "user" as const, content: `<chat>\n${[recapIn(turns[0]!.user), said(turns)].filter(Boolean).join("\n\n").slice(-MAX_TRANSCRIPT)}\n</chat>\n\n${RECAP_REQUEST}` }],
+          }),
+    });
+    const notes = res.content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text ?? "")
+      .join("")
+      .trim();
+    if (res.stop_reason === "refusal" || !notes) return null;
+    return `${RECAP}\nThe app shortened this chat. These are your own notes on it:\n\n${notes}\n\nThe last messages, word for word:\n\n${said(turns.slice(-KEEP_EXCHANGES))}\n</earlier_chat>`;
+  } catch {
+    // The message itself is sent next, and says what is wrong.
+    return null;
+  }
+}
+
 export interface SendResult {
   userMessageId: string;
   assistantMessageId: string;
@@ -370,7 +461,10 @@ export async function sendTutorMessage(
   if (!conv.subjectId) db.update(tutorConversations).set({ subjectId }).where(eq(tutorConversations.id, conversationId)).run();
 
   const rows = db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conversationId)).orderBy(asc(tutorMessages.createdAt)).all();
-  const sent = alreadySent(rows);
+  const about = { questionId: input.context.questionId, attemptId: input.context.attemptId };
+  const recap = await recapFor(ai, storage, conv.systemPrompt, rows, about, input.signal);
+  // After a summary the tutor no longer has the earlier question, working or profile, so they go along again.
+  const sent = alreadySent(recap ? [] : rows);
   const examConditions = EXAM_CONDITION_MODES.includes((input.context.mode ?? "") as WorkspaceMode);
   const focus = await focusFor(db, storage, input.context, examConditions);
   const digest = profileDigest(db, subjectId);
@@ -393,7 +487,7 @@ export async function sendTutorMessage(
   });
 
   // The printed question is attached when it comes on screen, not with every message about it.
-  const userContent: unknown[] = [];
+  const userContent: unknown[] = recap ? [{ type: "text", text: recap }] : [];
   if (focus.focusKey && focus.focusKey !== sent.questionShown) userContent.push(...focus.documentBlocks);
   for (const fileId of images) {
     const f = storage.get(fileId);
@@ -426,7 +520,8 @@ export async function sendTutorMessage(
 
   const allRows = db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conversationId)).orderBy(asc(tutorMessages.createdAt)).all();
   const system: ContentBlock[] = [{ type: "text", text: conv.systemPrompt, cache_control: TUTOR_CACHE }];
-  let systemRole = !noSystemRole.has(ai.model);
+  const model = ai.modelFor("tutor");
+  let systemRole = !noSystemRole.has(model);
   let stripThinking = false;
   let res: ApiResponse | null = null;
   let streamed = "";
@@ -438,7 +533,7 @@ export async function sendTutorMessage(
         system,
         messages: await hydrateImages(buildHistory(allRows, { systemRole, stripThinking }), storage),
         cache: TUTOR_CACHE,
-        about: { questionId: input.context.questionId, attemptId: input.context.attemptId },
+        about,
         maxTokens: 16000,
         signal: input.signal,
         onText: (d) => {
@@ -448,7 +543,7 @@ export async function sendTutorMessage(
       });
     } catch (err) {
       if (!streamed && systemRole && isSystemRoleUnsupported(err)) {
-        noSystemRole.add(ai.model);
+        noSystemRole.add(model);
         systemRole = false;
         continue;
       }

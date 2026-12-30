@@ -81,6 +81,11 @@ test("the API key is kept on the device and checked before it is saved", async (
   if (process.env.SHOT_AI) await page.screenshot({ path: process.env.SHOT_AI });
   await page.reload();
   await expect(page.getByLabel("Marking model")).toHaveValue("claude-opus-5-6");
+  await page.getByLabel("Tutor model").selectOption("claude-haiku-5-5");
+  await expect(page.getByText("available to it")).toContainText("claude-sonnet-5-5, claude-haiku-5-5 and claude-opus-5-6 are");
+  await page.reload();
+  await expect(page.getByLabel("Tutor model")).toHaveValue("claude-haiku-5-5");
+  await page.getByLabel("Tutor model").selectOption({ label: "Same as the main model" });
   await page.getByLabel("Marking model").selectOption({ label: "Same as the main model" });
   await page.getByLabel("Main model").selectOption({ label: "Another model ID" });
   await page.getByLabel("Model ID", { exact: true }).fill("claude-sonnet-5");
