@@ -19,7 +19,7 @@ import { topicalLinks } from "@shared/topicalLinks";
 type Sort = "year" | "marks";
 const FIRST = 20;
 
-/** Every question on a topic: Pearson's own first, then the student's, then the ones the AI wrote. */
+/** Every question on a topic: sets of them from another site, Pearson's own, then the student's, then the ones the AI wrote. */
 export function QuestionsTab({ d }: { d: TopicDetail }) {
   const { ready } = useAiReady();
   const [practice, setPractice] = useState(false);
@@ -33,6 +33,8 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
 
   return (
     <div className="space-y-5">
+      <TopicalSets topicId={d.topic.id} />
+
       <Card
         title="Past paper questions"
         actions={n > 1 ? <Segmented value={sort} onChange={setSort} options={[{ value: "year", label: "Newest" }, { value: "marks", label: "Most marks" }]} /> : undefined}
@@ -59,7 +61,6 @@ export function QuestionsTab({ d }: { d: TopicDetail }) {
         )}
       </Card>
 
-      <TopicalSets topicId={d.topic.id} />
       <MadBooklets unitId={d.unit.id} topicId={d.topic.id} topicCode={d.topic.code} />
       <OtherSites unitId={d.unit.id} code={d.topic.code} subtopics={d.children.map((c) => c.code)} />
 

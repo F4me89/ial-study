@@ -7,7 +7,7 @@ import { plural } from "../../lib/format";
 import type { TopicalSetItem } from "../../lib/types";
 import { Button, Card, ErrorNote } from "../../components/ui";
 
-const FIRST = 8;
+const FIRST = 5;
 
 /** Sets of past paper questions by topic that open in the app. Shows nothing for topics without any. */
 export function TopicalSets({ topicId }: { topicId: string }) {
@@ -35,8 +35,8 @@ export function TopicalSets({ topicId }: { topicId: string }) {
         </Button>
       )}
       <p className="mt-3 text-xs text-slate-500">
-        Edexcel past paper questions with mark schemes, collected by topic by Physics & Maths Tutor. The number is how many are on this topic. A set opens here in the app: write in it, then mark each question yourself or with AI. It downloads
-        from physicsandmathstutor.com the first time.
+        Edexcel past paper questions with mark schemes, collected by Physics & Maths Tutor. The number shows how many are on this topic. A set opens here in the app: write in it, then mark each question yourself or with AI. It downloads from
+        physicsandmathstutor.com the first time.
       </p>
     </Card>
   );
