@@ -52,6 +52,7 @@ interface AiPrefs {
   apiKey: string | null;
   model: string;
   markingModel: string | null;
+  tutorModel: string | null;
   strongModel: string;
   refusalFallback: "off" | "default";
 }
@@ -59,9 +60,9 @@ interface AiPrefs {
 function readPrefs(kv: KeyValue): AiPrefs {
   try {
     const v = JSON.parse(kv.getItem(AI_KEY) ?? "{}") as Partial<AiPrefs>;
-    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, markingModel: v.markingModel || null, strongModel: v.strongModel || DEFAULT_STRONG_MODEL, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
+    return { apiKey: v.apiKey ?? null, model: v.model || DEFAULT_MODEL, markingModel: v.markingModel || null, tutorModel: v.tutorModel || null, strongModel: v.strongModel || DEFAULT_STRONG_MODEL, refusalFallback: v.refusalFallback === "default" ? "default" : "off" };
   } catch {
-    return { apiKey: null, model: DEFAULT_MODEL, markingModel: null, strongModel: DEFAULT_STRONG_MODEL, refusalFallback: "off" };
+    return { apiKey: null, model: DEFAULT_MODEL, markingModel: null, tutorModel: null, strongModel: DEFAULT_STRONG_MODEL, refusalFallback: "off" };
   }
 }
 
@@ -140,6 +141,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     anthropicApiKey: prefs.apiKey,
     model: prefs.model,
     markingModel: prefs.markingModel,
+    tutorModel: prefs.tutorModel,
     strongModel: prefs.strongModel,
     refusalFallback: prefs.refusalFallback,
     efforts: { tutor: "medium", marking: "medium", remark: "high", transcription: "medium", generation: "high", light: "low" },
@@ -197,6 +199,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     return {
       model: config.model,
       markingModel: config.markingModel,
+      tutorModel: config.tutorModel,
       strongModel: config.strongModel,
       refusalFallback: config.refusalFallback,
       keySaved: Boolean(p.apiKey),
@@ -215,6 +218,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
         apiKey: z.string().trim().max(400).nullable().optional(),
         model: modelId.optional(),
         markingModel: modelId.nullable().optional(),
+        tutorModel: modelId.nullable().optional(),
         strongModel: modelId.optional(),
         refusalFallback: z.enum(["off", "default"]).optional(),
       }),
@@ -228,6 +232,7 @@ export async function startLocalServer(opts: StartOptions): Promise<LocalServer>
     }
     if (input.model) p.model = config.model = input.model;
     if (input.markingModel !== undefined) p.markingModel = config.markingModel = input.markingModel;
+    if (input.tutorModel !== undefined) p.tutorModel = config.tutorModel = input.tutorModel;
     if (input.strongModel) p.strongModel = config.strongModel = input.strongModel;
     if (input.refusalFallback) p.refusalFallback = config.refusalFallback = input.refusalFallback;
     kv.setItem(AI_KEY, JSON.stringify(p));

@@ -118,7 +118,7 @@ export function registerStudyRoutes(app: FastifyInstance, { db, ai, storage }: A
         title: z.string().max(200).nullable().optional(),
       }),
     );
-    const conv = createConversation(db, input, ai.model);
+    const conv = createConversation(db, input, ai.modelFor("tutor"));
     return { ...conv, systemPrompt: undefined };
   });
 

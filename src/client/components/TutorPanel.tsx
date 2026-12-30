@@ -199,7 +199,7 @@ export function TutorPanel({ docked }: { docked: boolean }) {
         <Sparkles className="size-5 text-violet-600" aria-hidden />
         <div className="min-w-0 flex-1 pl-1">
           <div className="truncate text-sm font-semibold">{conv.data?.conversation.title ?? "Tutor"}</div>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400">AI tutor{subject ? ` for ${subject.name}` : ""} · {status?.model ?? "model not set"}</div>
+          <div className="truncate text-xs text-slate-500 dark:text-slate-400">AI tutor{subject ? ` for ${subject.name}` : ""} · {status?.tutorModel ?? status?.model ?? "model not set"}</div>
         </div>
         <IconButton label="Conversations" active={showList} onClick={() => setShowList((s) => !s)}>
           <List className="size-5" />

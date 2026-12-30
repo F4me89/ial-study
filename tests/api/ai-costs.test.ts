@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { makeTestApp, multipart, parseSse, PNG_1PX, type TestApp } from "./helpers";
-import { aiUsage, attempts } from "../../src/server/db/schema";
+import { eq } from "drizzle-orm";
+import { aiUsage, attempts, tutorMessages } from "../../src/server/db/schema";
 import { seedPearsonCatalogue } from "../../src/server/services/catalogue";
 import type { FileStorage } from "../../src/server/services/storage";
 import type { ApiResponse } from "../../src/server/ai/service";
@@ -57,8 +58,8 @@ async function handwritten(questionId: string) {
 }
 
 describe("the tutor's history", () => {
-  const say = async (conv: string, text: string, context: Record<string, unknown>, reply: ApiResponse["content"] = [{ type: "text", text: `Reply to ${text}` }]) => {
-    t.fake.next(() => ({ model: "claude-sonnet-5-5", content: reply, stop_reason: "end_turn", usage: {} }));
+  const say = async (conv: string, text: string, context: Record<string, unknown>, reply: ApiResponse["content"] = [{ type: "text", text: `Reply to ${text}` }], usage: ApiResponse["usage"] = {}) => {
+    t.fake.next(() => ({ model: "claude-sonnet-5-5", content: reply, stop_reason: "end_turn", usage }));
     const res = await t.req("POST", `/api/tutor/conversations/${conv}/messages`, { text, clientId: uuid(), context: { screen: "Question", unitId: "WMA11", ...context } });
     expect(parseSse(res.raw).at(-1)!.event, res.raw).toBe("done");
     return last();
@@ -148,6 +149,117 @@ describe("the tutor's history", () => {
     t.fake.next(() => new Error("network down"));
     await t.req("POST", `/api/tutor/conversations/${conv}/messages`, { text: "Help", clientId: uuid(), context: { screen: "Question", unitId: "WMA11", questionId: q.id } });
     expect(count(await say(conv, "Help again", { questionId: q.id }), "document")).toBe(1);
+  });
+
+  describe("when the chat gets long", () => {
+    const size = (n: number) => ({ input_tokens: 1000, cache_read_input_tokens: n - 3000, cache_creation_input_tokens: 1000, output_tokens: 1000 });
+    const text = (p: any) => JSON.stringify(p.messages);
+    /** Three exchanges about a question, the last of them with this many tokens. */
+    const chat = async (tokens: number) => {
+      const conv = await start();
+      const [q] = await officialQuestions();
+      const context = { questionId: q.id, imageFileIds: [await image(1)] };
+      await say(conv, "First", context, thinking(1));
+      await say(conv, "Second", context, thinking(2));
+      return { conv, context, before: await say(conv, "Third", context, thinking(3), size(tokens)) };
+    };
+    const hourLater = (conv: string) =>
+      t.db.select().from(tutorMessages).where(eq(tutorMessages.conversationId, conv)).all().forEach((m) =>
+        t.db.update(tutorMessages).set({ createdAt: new Date(m.createdAt.getTime() - 3_600_000) }).where(eq(tutorMessages.id, m.id)).run());
+
+    it("goes on in full below the limit, and for less long once the cache is over", async () => {
+      const { conv, context } = await chat(59_000);
+      const calls = t.fake.calls.length;
+      expect(text(await say(conv, "Fourth", context, undefined, size(19_000)))).toContain("Reply 1");
+      hourLater(conv);
+      expect(text(await say(conv, "Fifth", context))).toContain("Reply 1");
+      expect(t.fake.calls.length).toBe(calls + 2);
+    });
+
+    it("asks for a summary from the cache, then sends that and the last two exchanges", async () => {
+      const { conv, context, before } = await chat(61_000);
+      const calls = t.fake.calls.length;
+      t.fake.next("The student solves a quadratic. Sign error fixed.");
+      const after = await say(conv, "Fourth", context, thinking(4));
+      expect(t.fake.calls.length).toBe(calls + 2);
+
+      // The request for the summary starts with the whole request before it, and has the same settings.
+      const asked = t.fake.calls[calls].params as any;
+      expect(allOf(asked).startsWith(allOf(before).slice(0, -1))).toBe(true);
+      expect([asked.system, asked.output_config, asked.thinking, asked.cache_control]).toEqual([before.system, before.output_config, before.thinking, before.cache_control]);
+      expect(text(asked)).toContain("Write that summary now");
+
+      expect(after.messages.map((m: any) => m.role)).toEqual(["user", "system"]);
+      const [recap] = after.messages[0].content;
+      expect(recap.text).toContain("Sign error fixed.");
+      expect(recap.text).toContain("Student: Second\n\nTutor: Reply 2\n\nStudent: Third\n\nTutor: Reply 3");
+      expect(recap.text).not.toContain("First");
+      // What the summary cannot hold goes along again.
+      expect([count(after, "document"), count(after, "image")]).toEqual([1, 1]);
+      expect(after.messages[1].content).toContain("Question on screen:");
+      expect(after.messages[1].content).toContain("Learning profile");
+      expect(text(after)).not.toContain("sig");
+
+      // The next message builds on it, and the student still sees every message.
+      const next = await say(conv, "Fifth", context);
+      expect(allOf(next).startsWith(allOf(after).slice(0, -1))).toBe(true);
+      expect(text(next)).toContain("the same as before");
+      expect([count(next, "document"), count(next, "image")]).toEqual([1, 1]);
+      const seen = (await t.req<any>("GET", `/api/tutor/conversations/${conv}`)).body.messages.map((m: any) => m.text);
+      expect(seen).toEqual(["First", "Reply 1", "Second", "Reply 2", "Third", "Reply 3", "Fourth", "Reply 4", "Fifth", "Reply to Fifth"]);
+    });
+
+    it("writes the summary from the words alone once the cache is over or the model has changed", async () => {
+      for (const change of ["hour", "model"]) {
+        const { conv, context } = await chat(21_000);
+        if (change === "hour") hourLater(conv);
+        else t.ctx.config.tutorModel = "claude-haiku-5-5";
+        try {
+          const calls = t.fake.calls.length;
+          t.fake.next("Notes.");
+          const after = await say(conv, "Fourth", context);
+          const asked = t.fake.calls[calls].params as any;
+          expect(asked.model).toBe(change === "hour" ? "claude-sonnet-5-5" : "claude-haiku-5-5");
+          expect(after.model).toBe(asked.model);
+          expect(asked.cache_control).toBeUndefined();
+          expect(asked.output_config.effort).toBe("low");
+          expect([count(asked, "document"), count(asked, "image")]).toEqual([0, 0]);
+          expect(asked.messages[0].content).toContain("Student: First\n\nTutor: Reply 1");
+          expect(after.messages[0].content[0].text).toContain("Notes.");
+        } finally {
+          t.ctx.config.tutorModel = null;
+        }
+      }
+    });
+
+    it("builds a second summary on the first", async () => {
+      const { conv, context } = await chat(61_000);
+      t.fake.next("Notes one.");
+      await say(conv, "Fourth", context, undefined, size(21_000));
+      hourLater(conv);
+      const calls = t.fake.calls.length;
+      t.fake.next("Notes two.");
+      const after = await say(conv, "Fifth", context);
+      expect(JSON.stringify(t.fake.calls[calls].params)).toContain("Notes one.");
+      expect(after.messages[0].content[0].text).toContain("Notes two.");
+      expect(text(after)).not.toContain("Notes one.");
+    });
+
+    it("sends the chat in full when the summary fails, and does not pay twice when the message fails", async () => {
+      const { conv, context } = await chat(61_000);
+      t.fake.next(() => new Error("overloaded"));
+      expect(text(await say(conv, "Fourth", context, undefined, size(61_000)))).toContain("Reply 1");
+
+      t.fake.next("Notes to keep.");
+      t.fake.next(() => new Error("network down"));
+      const failed = await t.req("POST", `/api/tutor/conversations/${conv}/messages`, { text: "Fifth", clientId: uuid(), context: { screen: "Question", unitId: "WMA11", ...context } });
+      expect(parseSse(failed.raw).at(-1)!.event).toBe("error");
+      const calls = t.fake.calls.length;
+      const again = await say(conv, "Fifth again", context);
+      expect(t.fake.calls.length).toBe(calls + 1);
+      expect(again.messages[0].content[0].text).toContain("Notes to keep.");
+      expect(again.messages.map((m: any) => m.role)).toEqual(["user", "system"]);
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CheckCircle2, Download, HardDrive, KeyRound, ShieldCheck, XCircle } from "lucide-react";
@@ -76,6 +76,7 @@ function AiSection() {
   });
   const s = status.data;
   const check = s?.check;
+  const models = s ? [...new Set([s.model, s.tutorModel, s.markingModel].filter((m) => m !== null))] : [];
 
   return (
     <Card title="AI">
@@ -104,6 +105,11 @@ function AiSection() {
               {!LOCAL && (
                 <div className="font-medium">
                   Model: <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.model}</code>
+                  {s.tutorModel && (
+                    <>
+                      , tutor: <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.tutorModel}</code>
+                    </>
+                  )}
                   {s.markingModel && (
                     <>
                       , marking: <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{s.markingModel}</code>
@@ -113,24 +119,23 @@ function AiSection() {
               )}
               {LOCAL ? (
                 <p className="text-slate-600 dark:text-slate-400">
-                  Checks that your key works and that <code>{s.model}</code>
-                  {s.markingModel ? (
-                    <>
-                      {" "}
-                      and <code>{s.markingModel}</code> are
-                    </>
-                  ) : (
-                    " is"
-                  )}{" "}
-                  available to it.
+                  Checks that your key works and that{" "}
+                  {models.map((m, i) => (
+                    <Fragment key={m}>
+                      {i > 0 && (i === models.length - 1 ? " and " : ", ")}
+                      <code>{m}</code>
+                    </Fragment>
+                  ))}{" "}
+                  {models.length > 1 ? "are" : "is"} available to it.
                 </p>
               ) : (
-                <p className="text-slate-600 dark:text-slate-400">Set with CLAUDE_MODEL, and CLAUDE_MARKING_MODEL for marking, on the server. The app uses exactly what is set and never switches to another one without telling you.</p>
+                <p className="text-slate-600 dark:text-slate-400">Set with CLAUDE_MODEL on the server, and CLAUDE_TUTOR_MODEL and CLAUDE_MARKING_MODEL for the tutor and for marking. The app uses exactly what is set and never switches to another one without telling you.</p>
               )}
               {check && <CheckLine check={check} />}
-              {s.markingCheck && <CheckLine check={s.markingCheck} />}
+              {s.tutorCheck && <CheckLine check={s.tutorCheck} />}
+              {s.markingCheck && s.markingModel !== s.tutorModel && <CheckLine check={s.markingCheck} />}
               <Button size="sm" className="mt-2" loading={verify.isPending} disabled={!s.configured} onClick={() => verify.mutate()}>
-                {s.markingModel ? "Check the models now" : "Check the model now"}
+                {models.length > 1 ? "Check the models now" : "Check the model now"}
               </Button>
               <ErrorNote error={verify.error} className="mt-2" />
             </div>

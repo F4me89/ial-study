@@ -13,6 +13,7 @@ import { Button, Card, ErrorNote, Field, Input, Modal, Notice, Select } from "..
 export interface LocalState {
   model: string;
   markingModel: string | null;
+  tutorModel: string | null;
   strongModel: string;
   refusalFallback: "off" | "default";
   keySaved: boolean;
@@ -35,6 +36,7 @@ const MODELS = [
   { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
   { id: "claude-opus-5-6", name: "Claude Opus 5.6 (about twice the price of Sonnet)" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (a tenth of the price of Sonnet, or less)" },
 ];
 const OTHER = "other";
 const SAME = "same";
@@ -97,7 +99,7 @@ export function LocalAiKey() {
   const state = useLocalState();
   const [key, setKey] = useState("");
   const update = useMutation({
-    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; strongModel?: string; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
+    mutationFn: (body: { apiKey?: string | null; model?: string; markingModel?: string | null; tutorModel?: string | null; strongModel?: string; refusalFallback?: "off" | "default" }) => api.patch<AiStatus>("/api/local/ai", body),
     onSuccess: (s) => {
       qc.setQueryData(["ai-status"], s);
       void qc.invalidateQueries({ queryKey: ["local-state"] });
@@ -141,10 +143,18 @@ export function LocalAiKey() {
       <div className="grid gap-4 sm:grid-cols-2">
         <ModelPicker
           label="Main model"
-          hint="Tutor, reading handwriting, lessons, questions and flashcards."
+          hint="Reading handwriting, lessons, questions and flashcards."
           value={st.model}
           busy={update.isPending}
           onChoose={(m) => m && update.mutate({ model: m })}
+        />
+        <ModelPicker
+          label="Tutor model"
+          hint="Answers in the tutor chat. Haiku costs far less, but its explanations can be weaker."
+          value={st.tutorModel}
+          allowSame
+          busy={update.isPending}
+          onChoose={(m) => update.mutate({ tutorModel: m })}
         />
         <ModelPicker
           label="Marking model"

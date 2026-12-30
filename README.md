@@ -109,6 +109,7 @@ All settings are environment variables in `.env`. Restart the server after chang
 | `ANTHROPIC_API_KEY` | empty | Your Anthropic API key. AI features are off without it. |
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | The model used for the AI features. |
 | `CLAUDE_MARKING_MODEL` | empty | A different model for marking answers. Empty means marking uses `CLAUDE_MODEL`. |
+| `CLAUDE_TUTOR_MODEL` | empty | A different model for the tutor, for example `claude-haiku-5-5`. Empty means the tutor uses `CLAUDE_MODEL`. |
 | `CLAUDE_STRONG_MODEL` | `claude-opus-5-6` | The stronger model behind the "Re-mark" button. |
 | `AI_REFUSAL_FALLBACK` | `off` | What happens when Claude's safety checks decline a request. See below. |
 | `AI_EFFORT_TUTOR` | `medium` | Effort for tutor replies. |
@@ -130,11 +131,13 @@ Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. Higher effort give
 
 The app uses Claude Sonnet 5.5, model ID `claude-sonnet-5-5`, through Anthropic's official TypeScript SDK. At startup the server asks Anthropic's Models API whether that model is available to your key, and logs the answer. Settings shows the model and has a button to check it again.
 
-The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. `CLAUDE_MARKING_MODEL` sets a separate model for marking, and `CLAUDE_STRONG_MODEL` the one "Re-mark" uses. In the iPad version, all three are chosen in Settings. Every stored AI output records the model that wrote it.
+The app never switches to another model by itself. If the model is not available, the AI features show the error. To use a different model, set `CLAUDE_MODEL` and restart. `CLAUDE_TUTOR_MODEL` and `CLAUDE_MARKING_MODEL` set a separate model for the tutor and for marking, and `CLAUDE_STRONG_MODEL` the one "Re-mark" uses. In the iPad version, all four are chosen in Settings. Every stored AI output records the model that wrote it.
 
 When Claude's safety checks decline a request, the default (`AI_REFUSAL_FALLBACK=off`) is to tell you it was declined and stop there. With `AI_REFUSAL_FALLBACK=default`, Anthropic's server-side fallback may answer some declined requests with another model. The app then shows which model answered.
 
 AI use is billed to your Anthropic account. Settings shows this month's total in dollars, the average cost of a marked question, the questions that cost most, and the use by feature and model. The app works this out from [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing), stored in `src/shared/aiPrices.ts` with the date they were checked. The figures are before tax. The bill in the Anthropic Console is the one that counts.
+
+Every tutor message sends the chat so far. The app shortens a long chat so that this stays cheap: the tutor writes itself a short summary and goes on with that and the last two exchanges. This happens at about 60,000 tokens, or at 20,000 when the last reply is about an hour old or the model has changed. You still see the whole chat. The tutor can forget a detail from early on.
 
 ## Using it on an iPad
 
